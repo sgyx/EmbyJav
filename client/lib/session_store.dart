@@ -19,7 +19,10 @@ class SessionStore {
     var id = prefs.getString(_deviceId);
     if (id == null) {
       final r = Random.secure();
-      id = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      id = List.generate(
+        16,
+        (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
       await prefs.setString(_deviceId, id);
     }
     return id;
@@ -34,7 +37,12 @@ class SessionStore {
     final token = prefs.getString(_token);
     final userId = prefs.getString(_userId);
     if (server == null || token == null || userId == null) return null;
-    return EmbyClient(server: server, deviceId: await deviceId(), userId: userId, token: token);
+    return EmbyClient(
+      server: server,
+      deviceId: await deviceId(),
+      userId: userId,
+      token: token,
+    );
   }
 
   Future<void> save(EmbyClient client) async {
@@ -51,5 +59,7 @@ class SessionStore {
   }
 
   Future<String?> viewId() async => (await _prefs).getString(_viewId);
-  Future<void> saveViewId(String id) async => (await _prefs).setString(_viewId, id);
+
+  Future<void> saveViewId(String id) async =>
+      (await _prefs).setString(_viewId, id);
 }

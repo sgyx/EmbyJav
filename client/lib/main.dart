@@ -26,10 +26,15 @@ class LocalEmbyApp extends StatelessWidget {
       title: 'localemby',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.pink, brightness: Brightness.dark),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.pink,
+          brightness: Brightness.dark,
+        ),
         useMaterial3: true,
       ),
-      home: client == null ? LoginPage(store: store) : LibraryPage(store: store, client: client!),
+      home: client == null
+          ? LoginPage(store: store)
+          : LibraryPage(store: store, client: client!),
     );
   }
 }

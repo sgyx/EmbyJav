@@ -34,26 +34,44 @@ class PlaybackSession {
   Future<void> open(EmbyItem item) async {
     ticket = await client.playbackInfo(item.id);
     final resume = item.played ? Duration.zero : item.resumePosition;
-    await player.open(Media(ticket!.url, start: resume > Duration.zero ? resume : null));
+    await player.open(
+      Media(ticket!.url, start: resume > Duration.zero ? resume : null),
+    );
 
     _subscriptions
-      ..add(player.stream.playing.listen((playing) {
-        if (!_started && playing) {
-          _started = true;
-          _report(() => client.reportStart(ticket!, player.state.position));
-        } else if (_started) {
-          _report(() => client.reportProgress(ticket!, player.state.position,
-              paused: !playing, event: playing ? 'unpause' : 'pause'));
-        }
-      }))
-      ..add(player.stream.completed.listen((done) {
-        if (done) stop();
-      }))
+      ..add(
+        player.stream.playing.listen((playing) {
+          if (!_started && playing) {
+            _started = true;
+            _report(() => client.reportStart(ticket!, player.state.position));
+          } else if (_started) {
+            _report(
+              () => client.reportProgress(
+                ticket!,
+                player.state.position,
+                paused: !playing,
+                event: playing ? 'unpause' : 'pause',
+              ),
+            );
+          }
+        }),
+      )
+      ..add(
+        player.stream.completed.listen((done) {
+          if (done) stop();
+        }),
+      )
       ..add(player.stream.error.listen((e) => lastError = e));
 
     _timer = Timer.periodic(progressInterval, (_) {
       if (_started && !_stopped) {
-        _report(() => client.reportProgress(ticket!, player.state.position, paused: !player.state.playing));
+        _report(
+          () => client.reportProgress(
+            ticket!,
+            player.state.position,
+            paused: !player.state.playing,
+          ),
+        );
       }
     });
   }
@@ -61,7 +79,14 @@ class PlaybackSession {
   Future<void> seek(Duration position) async {
     await player.seek(position);
     if (_started) {
-      _report(() => client.reportProgress(ticket!, position, paused: !player.state.playing, event: 'timeupdate'));
+      _report(
+        () => client.reportProgress(
+          ticket!,
+          position,
+          paused: !player.state.playing,
+          event: 'timeupdate',
+        ),
+      );
     }
   }
 

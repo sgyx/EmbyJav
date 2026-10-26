@@ -45,32 +45,40 @@ class _SeriesPageState extends State<SeriesPage> {
       body: _error != null
           ? Center(child: Text(_error!))
           : _segments == null
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    if (series.originalTitle != null) Text(series.originalTitle!),
-                    if (series.actors.isNotEmpty) Text('演员：${series.actors.join('、')}'),
-                    const SizedBox(height: 12),
-                    for (final (i, s) in _segments!.indexed)
-                      ListTile(
-                        leading: const Icon(Icons.play_circle_outline),
-                        title: Text('第 ${s.indexNumber ?? i + 1} 段'),
-                        subtitle: Text(s.played
-                            ? '已看完'
-                            : s.positionTicks > 0
-                                ? '看到 ${_format(s.resumePosition)} / ${_format(s.runTime)}'
-                                : _format(s.runTime)),
-                        onTap: () => Navigator.of(context)
-                            .push(MaterialPageRoute(
-                                builder: (_) => PlayerPage(
-                                    client: widget.client,
-                                    itemId: s.id,
-                                    title: '${series.displayCode} 第 ${s.indexNumber ?? i + 1} 段')))
-                            .then((_) => _load()),
-                      ),
-                  ],
-                ),
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (series.originalTitle != null) Text(series.originalTitle!),
+                if (series.actors.isNotEmpty)
+                  Text('演员：${series.actors.join('、')}'),
+                const SizedBox(height: 12),
+                for (final (i, s) in _segments!.indexed)
+                  ListTile(
+                    leading: const Icon(Icons.play_circle_outline),
+                    title: Text('第 ${s.indexNumber ?? i + 1} 段'),
+                    subtitle: Text(
+                      s.played
+                          ? '已看完'
+                          : s.positionTicks > 0
+                          ? '看到 ${_format(s.resumePosition)} / ${_format(s.runTime)}'
+                          : _format(s.runTime),
+                    ),
+                    onTap: () => Navigator.of(context)
+                        .push(
+                          MaterialPageRoute(
+                            builder: (_) => PlayerPage(
+                              client: widget.client,
+                              itemId: s.id,
+                              title:
+                                  '${series.displayCode} 第 ${s.indexNumber ?? i + 1} 段',
+                            ),
+                          ),
+                        )
+                        .then((_) => _load()),
+                  ),
+              ],
+            ),
     );
   }
 }

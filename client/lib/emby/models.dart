@@ -30,9 +30,13 @@ class EmbyItem {
         for (final p in (j['People'] as List?) ?? const [])
           if ((p as Map)['Type'] == 'Actor') p['Name'] as String,
       ],
-      studios: [for (final s in (j['Studios'] as List?) ?? const []) (s as Map)['Name'] as String],
+      studios: [
+        for (final s in (j['Studios'] as List?) ?? const [])
+          (s as Map)['Name'] as String,
+      ],
       imageTags: {
-        for (final e in ((j['ImageTags'] as Map?) ?? const {}).entries) e.key as String: e.value as String,
+        for (final e in ((j['ImageTags'] as Map?) ?? const {}).entries)
+          e.key as String: e.value as String,
       },
       positionTicks: (userData['PlaybackPositionTicks'] as num?)?.toInt() ?? 0,
       played: (userData['Played'] as bool?) ?? false,
@@ -44,7 +48,9 @@ class EmbyItem {
 
   static List<EmbyItem> listFrom(dynamic body) {
     final items = body is Map ? body['Items'] as List : body as List;
-    return [for (final j in items) EmbyItem.fromJson(j as Map<String, dynamic>)];
+    return [
+      for (final j in items) EmbyItem.fromJson(j as Map<String, dynamic>),
+    ];
   }
 
   final String id;
@@ -62,7 +68,9 @@ class EmbyItem {
   final String? collectionType;
 
   bool get isMultiPart => type == 'Series';
+
   Duration get resumePosition => Duration(microseconds: positionTicks ~/ 10);
+
   Duration get runTime => Duration(microseconds: runTimeTicks ~/ 10);
 
   /// 卡片上显示的番号：优先用外部 ID，没有时用名称。

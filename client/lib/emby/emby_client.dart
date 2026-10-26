@@ -64,8 +64,16 @@ class EmbyClient {
     return _decode(res);
   }
 
-  Future<dynamic> _post(String path, Object body, [Map<String, String>? query]) async {
-    final res = await _http.post(_uri(path, query), headers: _headers, body: jsonEncode(body));
+  Future<dynamic> _post(
+    String path,
+    Object body, [
+    Map<String, String>? query,
+  ]) async {
+    final res = await _http.post(
+      _uri(path, query),
+      headers: _headers,
+      body: jsonEncode(body),
+    );
     return _decode(res);
   }
 
@@ -78,7 +86,10 @@ class EmbyClient {
   }
 
   Future<void> login(String username, String password) async {
-    final body = await _post('/Users/AuthenticateByName', {'Username': username, 'Pw': password});
+    final body = await _post('/Users/AuthenticateByName', {
+      'Username': username,
+      'Pw': password,
+    });
     token = body['AccessToken'] as String;
     userId = (body['User'] as Map)['Id'] as String;
   }
@@ -125,7 +136,11 @@ class EmbyClient {
     return EmbyItem.fromJson(body as Map<String, dynamic>);
   }
 
-  String imageUrl(EmbyItem item, {int maxWidth = 400, String type = 'Primary'}) {
+  String imageUrl(
+    EmbyItem item, {
+    int maxWidth = 400,
+    String type = 'Primary',
+  }) {
     final tag = item.imageTags[type];
     return _uri('/Items/${item.id}/Images/$type', {
       'maxWidth': '$maxWidth',
@@ -164,22 +179,34 @@ class EmbyClient {
     );
   }
 
-  Map<String, Object> _progressBody(PlaybackTicket t, Duration position, {bool paused = false, String? event}) => {
-        'ItemId': t.itemId,
-        'MediaSourceId': t.mediaSourceId,
-        'PlaySessionId': t.playSessionId,
-        'PositionTicks': position.inMicroseconds * 10,
-        'IsPaused': paused,
-        'CanSeek': true,
-        'PlayMethod': 'DirectStream',
-        'EventName': ?event,
-      };
+  Map<String, Object> _progressBody(
+    PlaybackTicket t,
+    Duration position, {
+    bool paused = false,
+    String? event,
+  }) => {
+    'ItemId': t.itemId,
+    'MediaSourceId': t.mediaSourceId,
+    'PlaySessionId': t.playSessionId,
+    'PositionTicks': position.inMicroseconds * 10,
+    'IsPaused': paused,
+    'CanSeek': true,
+    'PlayMethod': 'DirectStream',
+    'EventName': ?event,
+  };
 
   Future<void> reportStart(PlaybackTicket t, Duration position) =>
       _post('/Sessions/Playing', _progressBody(t, position));
 
-  Future<void> reportProgress(PlaybackTicket t, Duration position, {required bool paused, String event = 'timeupdate'}) =>
-      _post('/Sessions/Playing/Progress', _progressBody(t, position, paused: paused, event: event));
+  Future<void> reportProgress(
+    PlaybackTicket t,
+    Duration position, {
+    required bool paused,
+    String event = 'timeupdate',
+  }) => _post(
+    '/Sessions/Playing/Progress',
+    _progressBody(t, position, paused: paused, event: event),
+  );
 
   Future<void> reportStopped(PlaybackTicket t, Duration position) =>
       _post('/Sessions/Playing/Stopped', _progressBody(t, position));
@@ -187,13 +214,14 @@ class EmbyClient {
 
 class EmbyException implements Exception {
   EmbyException(this.status, this.message);
+
   final int status;
   final String message;
 
   @override
   String toString() => switch (status) {
-        401 => '登录已失效或账号密码错误',
-        502 || 504 when message.isEmpty => 'Emby 返回错误 $status：请求可能被代理拦截，或服务器不可达',
-        _ => 'Emby 返回错误 $status：$message',
-      };
+    401 => '登录已失效或账号密码错误',
+    502 || 504 when message.isEmpty => 'Emby 返回错误 $status：请求可能被代理拦截，或服务器不可达',
+    _ => 'Emby 返回错误 $status：$message',
+  };
 }
