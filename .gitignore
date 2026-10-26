@@ -1,0 +1,14 @@
+# 本机配置与凭据
+.env
+.env.txt
+
+# 参考仓库、临时文件、摸底结果（含片库路径等个人数据）
+_ref/
+_scratch/
+_survey/
+_survey_in*/
+_dist/
+localemby-survey*.zip
+
+__pycache__/
+.DS_Store

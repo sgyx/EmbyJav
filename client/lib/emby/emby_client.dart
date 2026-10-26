@@ -1,0 +1,199 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
+
+import 'models.dart';
+
+/// Emby 接口层：登录、读片库、取播放地址、上报播放进度。
+///
+/// 只依赖 Emby 自己的 REST 接口，不做缓存；界面层和播放器层都通过它访问服务器。
+class EmbyClient {
+  EmbyClient({
+    required String server,
+    required this.deviceId,
+    this.userId = '',
+    this.token = '',
+  }) : server = _normalize(server);
+
+  static const clientName = 'localemby';
+  static const clientVersion = '0.1.0';
+
+  /// 形如 `http://100.x.x.x:8096`，不带结尾的 `/` 和 `/emby`。
+  final String server;
+  final String deviceId;
+  String userId;
+  String token;
+
+  static String _normalize(String raw) {
+    var s = raw.trim();
+    while (s.endsWith('/')) {
+      s = s.substring(0, s.length - 1);
+    }
+    if (s.toLowerCase().endsWith('/emby')) s = s.substring(0, s.length - 5);
+    if (!s.startsWith('http://') && !s.startsWith('https://')) s = 'http://$s';
+    return s;
+  }
+
+  /// Emby 只在家里内网或 Tailscale 上访问，一律直连：不走系统里配置的 HTTP 代理。
+  /// 代理转发 Tailscale 地址会返回空的 502（本机的 HTTP_PROXY=127.0.0.1:7890 就是这样）。
+  final http.Client _http = IOClient(HttpClient()..findProxy = (_) => 'DIRECT');
+
+  String get _deviceName => Platform.localHostname;
+
+  Map<String, String> get _headers {
+    final auth = StringBuffer('Emby ')
+      ..write(userId.isEmpty ? '' : 'UserId="$userId", ')
+      ..write('Client="$clientName", Device="$_deviceName", ')
+      ..write('DeviceId="$deviceId", Version="$clientVersion"');
+    if (token.isNotEmpty) auth.write(', Token="$token"');
+    return {
+      'X-Emby-Authorization': auth.toString(),
+      if (token.isNotEmpty) 'X-Emby-Token': token,
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+    };
+  }
+
+  Uri _uri(String path, [Map<String, String>? query]) =>
+      Uri.parse('$server/emby$path').replace(queryParameters: query);
+
+  Future<dynamic> _get(String path, [Map<String, String>? query]) async {
+    final res = await _http.get(_uri(path, query), headers: _headers);
+    return _decode(res);
+  }
+
+  Future<dynamic> _post(String path, Object body, [Map<String, String>? query]) async {
+    final res = await _http.post(_uri(path, query), headers: _headers, body: jsonEncode(body));
+    return _decode(res);
+  }
+
+  dynamic _decode(http.Response res) {
+    if (res.statusCode >= 400) {
+      throw EmbyException(res.statusCode, utf8.decode(res.bodyBytes));
+    }
+    if (res.bodyBytes.isEmpty) return null;
+    return jsonDecode(utf8.decode(res.bodyBytes));
+  }
+
+  Future<void> login(String username, String password) async {
+    final body = await _post('/Users/AuthenticateByName', {'Username': username, 'Pw': password});
+    token = body['AccessToken'] as String;
+    userId = (body['User'] as Map)['Id'] as String;
+  }
+
+  Future<void> logout() async {
+    try {
+      await _post('/Sessions/Logout', {});
+    } catch (_) {}
+    token = '';
+    userId = '';
+  }
+
+  /// 媒体库列表（「视频」「电影」等）。
+  Future<List<EmbyItem>> views() async {
+    final body = await _get('/Users/$userId/Views');
+    return EmbyItem.listFrom(body);
+  }
+
+  /// 某个媒体库里的作品：单文件片是 Movie，多段片是 Series。
+  Future<List<EmbyItem>> latestWorks(String parentId, {int limit = 120}) async {
+    final body = await _get('/Users/$userId/Items', {
+      'ParentId': parentId,
+      'Recursive': 'true',
+      'IncludeItemTypes': 'Movie,Series',
+      'SortBy': 'DateCreated,SortName',
+      'SortOrder': 'Descending',
+      'Limit': '$limit',
+      'Fields': 'ProviderIds,OriginalTitle,People,Studios,UserData',
+    });
+    return EmbyItem.listFrom(body);
+  }
+
+  /// 多段片的各个分段。
+  Future<List<EmbyItem>> segments(String seriesId) async {
+    final body = await _get('/Shows/$seriesId/Episodes', {
+      'UserId': userId,
+      'Fields': 'UserData,MediaSources',
+    });
+    return EmbyItem.listFrom(body);
+  }
+
+  Future<EmbyItem> item(String id) async {
+    final body = await _get('/Users/$userId/Items/$id');
+    return EmbyItem.fromJson(body as Map<String, dynamic>);
+  }
+
+  String imageUrl(EmbyItem item, {int maxWidth = 400, String type = 'Primary'}) {
+    final tag = item.imageTags[type];
+    return _uri('/Items/${item.id}/Images/$type', {
+      'maxWidth': '$maxWidth',
+      'tag': ?tag,
+      'quality': '90',
+    }).toString();
+  }
+
+  /// 取播放会话：媒体源 ID 和 PlaySessionId，上报进度时要带上。
+  Future<PlaybackTicket> playbackInfo(String itemId) async {
+    final body = await _post('/Items/$itemId/PlaybackInfo', {}, {
+      'UserId': userId,
+      'IsPlayback': 'true',
+      'AutoOpenLiveStream': 'false',
+    }) as Map<String, dynamic>;
+    final sources = (body['MediaSources'] as List?) ?? const [];
+    if (sources.isEmpty) throw EmbyException(0, '没有可用的媒体源');
+    final source = sources.first as Map<String, dynamic>;
+    final sourceId = source['Id'] as String;
+    final playSessionId = (body['PlaySessionId'] as String?) ?? '';
+    // 原始文件直传（Static=true）：不经过 Emby 转码，解码交给 media_kit。
+    final url = _uri('/Videos/$itemId/stream', {
+      'Static': 'true',
+      'MediaSourceId': sourceId,
+      'PlaySessionId': playSessionId,
+      'DeviceId': deviceId,
+      'api_key': token,
+    }).toString();
+    return PlaybackTicket(
+      itemId: itemId,
+      mediaSourceId: sourceId,
+      playSessionId: playSessionId,
+      url: url,
+      container: source['Container'] as String? ?? '',
+      size: (source['Size'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Map<String, Object> _progressBody(PlaybackTicket t, Duration position, {bool paused = false, String? event}) => {
+        'ItemId': t.itemId,
+        'MediaSourceId': t.mediaSourceId,
+        'PlaySessionId': t.playSessionId,
+        'PositionTicks': position.inMicroseconds * 10,
+        'IsPaused': paused,
+        'CanSeek': true,
+        'PlayMethod': 'DirectStream',
+        'EventName': ?event,
+      };
+
+  Future<void> reportStart(PlaybackTicket t, Duration position) =>
+      _post('/Sessions/Playing', _progressBody(t, position));
+
+  Future<void> reportProgress(PlaybackTicket t, Duration position, {required bool paused, String event = 'timeupdate'}) =>
+      _post('/Sessions/Playing/Progress', _progressBody(t, position, paused: paused, event: event));
+
+  Future<void> reportStopped(PlaybackTicket t, Duration position) =>
+      _post('/Sessions/Playing/Stopped', _progressBody(t, position));
+}
+
+class EmbyException implements Exception {
+  EmbyException(this.status, this.message);
+  final int status;
+  final String message;
+
+  @override
+  String toString() => switch (status) {
+        401 => '登录已失效或账号密码错误',
+        502 || 504 when message.isEmpty => 'Emby 返回错误 $status：请求可能被代理拦截，或服务器不可达',
+        _ => 'Emby 返回错误 $status：$message',
+      };
+}
