@@ -236,29 +236,43 @@ adb shell "dumpsys package <包名> | grep -A8 android.intent.action.VIEW"
 
 ## 10. 测试结果（在这里填写）
 
-测试日期：
-测试的片：DSVR-047（如有更换请注明）
-Quest 型号和系统版本：
+测试日期：2026-10-27
+测试的片：DSVR-047（2 段，8192×4096 HEVC 60fps；开头一段是平面画面，T2 因此要换片复测）
+
+**结论（按第 12 节）**：DeoVR 的 T3、T4、T6 都通过 → **Quest 端以 DeoVR 为主**，客户端生成写明投影、带全部分段的 JSON，通过 `deovr://` 跳转。Skybox 能唤起，但投影要手动切，作为备选。
+**遗留**：① Skybox 的 T2 换一部开头就是 VR 画面的片复测；② DeoVR 运行中不响应新跳转，Quest 上的客户端怎么处理待研究；③ 两个播放器都不记位置，也不上报进度，续播和观看记录怎么接回 Emby 待研究。
+Quest 型号和系统版本：Quest 3（eureka），系统 UP1A.231005.007.A1 / 52433670048800520；Skybox 2.0.2，DeoVR 15.10.3947
 
 | # | 项目 | Skybox | DeoVR | 备注 |
 |---|---|---|---|---|
-| T1 / T3 | 能否被唤起并直接播放 | | | |
-| T2 / T4 | 投影是否自动正确 | | | |
-| — | 投影不对时，手动切换后能否正常看 | | — | |
-| T5 | 片单能否列出分段并切换；是否自动连播 | — | | |
-| T6 | 8K 播放流畅度、拖动响应 | | | |
-| T7 | 退出后浏览器窗口能否回来、状态是否保留 | | | |
-| T8 | 能否记住播放位置（和投影设置） | | | |
+| T1 / T3 | 能否被唤起并直接播放 | ✅ 能，直接开始播放 | ✅ 能，直接开始播放 | Skybox 用 `am start -a VIEW -t video/mp4 -d <Emby 直传地址> xyz.skybox.player.ovr`；DeoVR 用 `deovr://http://<本机IP>:8765/…json`，唤起后几秒才去读 JSON |
+| T2 / T4 | 投影是否自动正确 | ⚠️ 待复测：打开时显示成左右两个平面画面 | ✅ 直接就是 180° 立体（JSON 写了 `screenType: dome`、`stereoMode: sbs`） | DSVR-047 开头本身是平面画面，无法判断 Skybox 是否自动识别；下次换一部开头就是 VR 画面的片复测（文件名不带投影标记，Emby 的 `Video3DFormat` 为空，视频 8192×4096 HEVC 60fps） |
+| — | 投影不对时，手动切换后能否正常看 | ✅ 能：需同时选「3D 左右」和「180°」，只选 3D 会像贴在大屏幕上 | — | |
+| T5 | 片单能否列出分段并切换；是否自动连播 | — | ✅ 列出第 1、2 段，点第 2 段能直接播，第 1 段播完自动接第 2 段 | DeoVR 先读 `_all.json`，再逐个读各段 JSON |
+| T6 | 8K 播放流畅度、拖动响应 | ✅ 不卡（8192×4096 HEVC 60fps，Emby 直传） | ✅ 和 Skybox 一样流畅，拖动响应正常 | |
+| T7 | 退出后浏览器窗口能否回来、状态是否保留 | ⚠️ 不会自动回来，但状态保留 | ⚠️ 和 Skybox 一样：回到桌面，浏览器不会自动回来，从任务栏点开仍在 JSON 页 | Skybox 里按返回键先回 Skybox 菜单，再按一次 Skybox 退出、回到桌面；浏览器任务一直在后台，从任务栏点开后仍停在 JSON 页 |
+| T8 | 能否记住播放位置（和投影设置） | ❌ 都不记：同一地址再打开从头播，投影又变回默认 | ❌ 同一地址（`_part1.json`）再唤起从头播，没有续播提示 | Skybox 第一次只看了 1～2 分钟就退出，第 5 分钟那轮没测（用户决定跳过）；DeoVR 上一次是从片单进入的，退出前播的是不是第 1 段没有确认。两者都不记，续播位置只能由客户端从 Emby 取，再想办法传给播放器 |
 
-Skybox 包名：
+Skybox 包名：`xyz.skybox.player.ovr`（DeoVR 包名：`com.deovr.gearvr`）
 
-Skybox 的打开方式（7.2 的输出）：
+Skybox 的打开方式（7.2 的输出，去重后）：
 
 ```
-（粘贴在这里）
+xyz.skybox.player.ovr/xyz.skybox.player.skyboxplugin.ExternalMediaActivity
+  Action: "android.intent.action.VIEW"
+  Category: "android.intent.category.DEFAULT"
+  Category: "android.intent.category.BROWSABLE"
+  Scheme: "content" / "file" / "http" / "https"
+  StaticType: "video"
+（另有一个 filter：Scheme http/https，StaticType "image"；还接收 SEND_MULTIPLE）
+
+DeoVR：com.deovr.gearvr/com.unity3d.player.UnityPlayerActivity 注册了 Scheme "deovr"（VIEW + DEFAULT + BROWSABLE）
 ```
 
 其他观察：
+
+- **DeoVR 正在运行时，不响应新的 `deovr://` 跳转**：已经在播第 1 段时再发片单命令，画面没变化，文件服务也没收到请求；先 `am force-stop com.deovr.gearvr` 再发同一条命令就正常。客户端跳转前要考虑这一点（Quest 上的客户端没有 adb，强制停止 DeoVR 的办法待研究）。
+- DeoVR 从关闭状态被唤起时，大约十几秒后才去读 JSON（Unity 启动时间）。
 
 ---
 
