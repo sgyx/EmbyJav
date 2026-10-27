@@ -8,7 +8,7 @@
 
 | 目录 | 内容 |
 |---|---|
-| [docs/](docs/) | 方案文档 |
+| [docs/](docs/) | 方案文档 + AI 知识库（入口 `docs/index.json`，AI 协作规范见 [CLAUDE.md](CLAUDE.md)） |
 | [client/](client/) | Flutter + media_kit 客户端（Mac / Windows / Android / Quest），见 [client/README.md](client/README.md) |
 | [tools/](tools/) | 在 Windows 上运行的摸底与维护脚本：Emby 摸底、NAS 摸底、多段片补 `tvshow.nfo`、按路径查 Emby 条目 |
 

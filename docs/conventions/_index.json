@@ -1,0 +1,40 @@
+{
+  "category": "conventions",
+  "description": "协作规范与踩坑档案。每次开工前至少读 ai_collaboration.md；写代码前读 code_style.md；构建 / 网络 / 环境类问题先查 pitfalls.md。",
+  "documents": [
+    {
+      "file": "ai_collaboration.md",
+      "summary": "给 AI 的元规范：入口文件关系（含 方案.md 的定位）、标准工作流、任务→文档映射表、变更→文档同步表、反模式表、和用户协作的方式、自检清单。",
+      "keywords": ["工作流", "任务映射", "文档同步", "反模式", "QA_PENDING", "方案.md", "自检", "Windows 操作步骤", "中文"],
+      "sections": [
+        { "title": "一图流 / 入口关系", "about": "CLAUDE.md / index.json / _index.json / 具体文档 / 方案.md 分别什么时候读" },
+        { "title": "标准工作流（4 步）", "about": "从接到任务到改完代码的固定动作顺序" },
+        { "title": "任务 → 文档映射速查表", "about": "「我要做 X」对应该读哪篇文档" },
+        { "title": "变更 → 文档同步表", "about": "改了哪类代码必须同步改哪篇文档" },
+        { "title": "反模式表", "about": "本项目里真实犯过或最容易犯的错及正解" },
+        { "title": "和用户协作的方式", "about": "中文回答、Windows 操作给完整步骤、结论写进方案" },
+        { "title": "AI 自检 Checklist", "about": "每次回复前逐条过的清单" }
+      ]
+    },
+    {
+      "file": "code_style.md",
+      "summary": "Dart / Python 技术栈基线、中文注释写为什么、命名与用户可见用语、会改文件的脚本必须有的「预览 / --apply / 备份 / --rollback」四件套。",
+      "keywords": ["dart format", "flutter_lints", "注释", "命名", "标准库", "预览", "--apply", "--rollback", "备份", "manifest", "凭据"],
+      "sections": [
+        { "title": "语言与技术栈基线", "about": "客户端、工具脚本、后台程序各用什么" },
+        { "title": "注释", "about": "中文、写为什么、tick 单位、脚本 docstring" },
+        { "title": "命名", "about": "目录按职责分、用户可见用语" },
+        { "title": "会改文件的脚本：四件套", "about": "预览、执行、备份、还原与推荐执行顺序" },
+        { "title": "约定与禁止事项", "about": "不写凭据、脚本不引第三方库、不删 NAS 文件" }
+      ]
+    },
+    {
+      "file": "pitfalls.md",
+      "summary": "真实踩过的坑：代理导致 502、旧 Flutter SDK、CocoaPods 与 SPM、Android NDK 与 sdkmanager、小米天气日志、Tailscale 中转、Emby 搜索不到、NFO 写回选项位置、JavSP 脏标签、番号前导零、zsh 的 = 展开。",
+      "keywords": ["502", "HTTP_PROXY", "flutter-sdks", "CocoaPods", "SPM", "NDK 28.2", "CMake", "sdkmanager", "cmdline-tools", "WeatherContentProvider", "DERP", "VPN", "元数据存储方式", "custom_tags_fields", "前导零", "zsh"],
+      "sections": [
+        { "title": "带日期的条目", "about": "每条含现象、根因、结论；新坑追加到末尾" }
+      ]
+    }
+  ]
+}

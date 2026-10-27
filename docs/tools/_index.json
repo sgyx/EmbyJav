@@ -1,0 +1,32 @@
+{
+  "category": "tools",
+  "description": "在 Windows 主机上运行的 Python 脚本：只读摸底，以及多段片补 tvshow.nfo。改脚本、重新打包、要在 NAS 上动文件之前必读。",
+  "documents": [
+    {
+      "file": "survey_scripts.md",
+      "summary": "Mac 写代码 → 打包 zip → Windows 运行 → 结果拿回分析的流程；survey_emby / survey_nas / emby_find / common / run_survey.bat 各自做什么；.env 键与编码兼容；加新脚本的步骤。",
+      "keywords": ["survey_emby.py", "survey_nas.py", "emby_find.py", "common.py", "run_survey.bat", ".env", "load_env", "CODE_RE", "localemby-survey.zip", "_survey", "mock_emby.py", "Windows"],
+      "sections": [
+        { "title": "一图流", "about": "Mac 与 Windows 之间脚本和结果怎么来回" },
+        { "title": "脚本一览", "about": "每个脚本的输出、是否只读" },
+        { "title": "配置（.env）", "about": "四个键的含义，记事本编码兼容" },
+        { "title": "自测", "about": "假 Emby 的用途和局限" },
+        { "title": "怎么改 / 怎么新增", "about": "加脚本、改番号正则的注意事项" }
+      ]
+    },
+    {
+      "file": "series_nfo.md",
+      "summary": "多段片剧集层没资料的原因；占位文件刮削 → 转换 → 备份写入的三步流程；plan 的五种状态与 has_data 判据；as_tvshow 的字段处理；manifest 备份与回滚；JavSP 参数；执行结果。",
+      "keywords": ["series_nfo.py", "tvshow.nfo", "--prepare-scrape", "--scraped", "--apply", "--rollback", "has_data", "code_key", "as_tvshow", "split_joined", "manifest.json", "_localemby_backup", "JavSP", "占位文件", "IPVR-256", "PRDVR-44"],
+      "sections": [
+        { "title": "背景", "about": "为什么必须重新刮削" },
+        { "title": "一图流", "about": "三步命令与产物位置" },
+        { "title": "判定逻辑", "about": "problem / skip / create / replace / scrape 的条件" },
+        { "title": "转换", "about": "改根标签、删字段、拆脏标签" },
+        { "title": "备份与还原", "about": "manifest、拒绝重复执行、rollback 行为" },
+        { "title": "JavSP 占位刮削的参数", "about": "每个参数为什么要这样设" },
+        { "title": "约定与禁止事项", "about": "不放宽判据、不重复执行、真实视频不参与" }
+      ]
+    }
+  ]
+}

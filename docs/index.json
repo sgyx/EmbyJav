@@ -1,0 +1,65 @@
+{
+  "project": "EmbyJav（localemby）—— 个人 JAV 片库方案：Emby 管理与观看记录，自研 Flutter 客户端展示与播放，Windows 脚本摸底与补资料",
+  "version": "1.0.0",
+  "updated_at": "2026-10-26",
+  "description": "三层索引文档库。AI 工作前先读本文件了解分类，按需进入 _index.json 选具体文档，再加载 .md。不要一次加载全部。设计缘由与摸底数据在 docs/方案.md，本库只写「现在是什么、怎么改」。",
+  "usage": [
+    "1. 读 docs/index.json（本文件）→ 选 1-3 个相关分类",
+    "2. 读对应 docs/<category>/_index.json → 选具体文档（关注 sections 中的 about）",
+    "3. 加载具体 .md → 必要时再回查代码",
+    "4. 想知道「为什么这样定」时查 docs/方案.md；业务问题优先读文档，禁止全仓库盲扫"
+  ],
+  "categories": [
+    {
+      "key": "architecture",
+      "name": "架构与环境",
+      "path": "docs/architecture/_index.json",
+      "about": "系统组成（Emby / NAS / Windows 主机 / 客户端）、仓库目录、路线图与当前进度；Flutter SDK、macOS / Android / Windows 构建环境、网络（Tailscale、代理）",
+      "doc_count": 2,
+      "when_to_read": "第一次进仓库、要判断某件事归哪个组件做、想知道做到哪一步时读 overview.md；搭环境、编译报错、装到手机、连不上 Emby 时读 build_and_env.md",
+      "status": "已完成"
+    },
+    {
+      "key": "emby",
+      "name": "Emby 片库与接口",
+      "path": "docs/emby/_index.json",
+      "about": "「视频」库的目录结构、番号来源（外部 ID num）、多段片的剧集结构、多版本、VR、字幕、NFO 与标签现状；客户端用到的 Emby REST 接口、鉴权头、直传播放与进度上报的请求格式",
+      "doc_count": 2,
+      "when_to_read": "要从 Emby 读任何数据、判断一部片是什么形态时读 library_conventions.md；新增或修改 Emby 请求、处理鉴权和报错时读 api_usage.md",
+      "status": "已完成"
+    },
+    {
+      "key": "client",
+      "name": "Flutter 客户端",
+      "path": "docs/client/_index.json",
+      "about": "三层结构（emby / player / ui）、现有页面与导航、本地存储；media_kit 播放、续播起点、进度上报节奏与状态显示",
+      "doc_count": 2,
+      "when_to_read": "改或新增客户端页面、动本地存储时读 structure.md；动播放器、上报逻辑、续播时读 playback.md",
+      "status": "P0 播放验证版已实现；P3 正式界面未开始"
+    },
+    {
+      "key": "tools",
+      "name": "Windows 工具脚本",
+      "path": "docs/tools/_index.json",
+      "about": "只读摸底脚本（survey_emby / survey_nas / emby_find）、.env 配置、打包给 Windows 的流程；多段片补 tvshow.nfo 的三步流程、备份与还原、JavSP 占位刮削命令",
+      "doc_count": 2,
+      "when_to_read": "改摸底脚本、给 Windows 重新打包、解读摸底报告时读 survey_scripts.md；动 series_nfo.py 或要再补一批 NFO 时读 series_nfo.md",
+      "status": "已完成"
+    },
+    {
+      "key": "conventions",
+      "name": "协作规范",
+      "path": "docs/conventions/_index.json",
+      "about": "AI 协作元规范（工作流、任务映射、变更→文档同步表、反模式）、Dart / Python 代码风格与注释要求、「改文件先预览」规则、踩坑档案",
+      "doc_count": 3,
+      "when_to_read": "每次开工前至少读 ai_collaboration.md；写代码前读 code_style.md；遇到构建 / 网络 / 环境问题先查 pitfalls.md",
+      "status": "已完成"
+    }
+  ],
+  "design_doc": "docs/方案.md",
+  "qa_pending": "docs/QA_PENDING.md",
+  "related_entry_files": {
+    "claude": "CLAUDE.md",
+    "agents": "AGENTS.md"
+  }
+}

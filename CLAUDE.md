@@ -1,0 +1,90 @@
+# CLAUDE.md
+
+> EmbyJav（本地目录 localemby）—— 个人 JAV 片库方案：**Emby 负责管理和观看记录，自研 Flutter 客户端负责按 JAV 的方式展示和播放**，Windows 上的脚本负责摸底与补资料。
+
+## 知识库导航（先读这里，不要盲扫仓库）
+
+- **入口**：`docs/index.json`
+- **流程**：根索引 → 分类 `_index.json` → 具体 `.md` → 必要时再回查代码
+- **方案与决策记录**：`docs/方案.md`（为什么这样设计、摸底数据、每一步的决定）
+- **不确定项一律记入 `docs/QA_PENDING.md`，禁止把猜测当事实回填**
+
+开工前至少读 `docs/conventions/ai_collaboration.md`（含任务→文档映射表、变更→文档同步表）。
+
+| 我要做的事 | 先读 |
+|-----------|------|
+| 搭环境 / 编译报错 / 装到手机 | `docs/architecture/build_and_env.md`、`docs/conventions/pitfalls.md` |
+| 了解整体架构、路线图、做到哪一步了 | `docs/architecture/overview.md` |
+| 读片库数据、判断番号 / 多段 / 多版本 / VR | `docs/emby/library_conventions.md` |
+| 调 Emby 接口、改登录或请求头 | `docs/emby/api_usage.md` |
+| 改客户端页面、加新页面 | `docs/client/structure.md` |
+| 改播放、进度上报、续播 | `docs/client/playback.md` |
+| 改摸底脚本 / 在 Windows 上跑脚本 | `docs/tools/survey_scripts.md` |
+| 改 `series_nfo.py` / 动 NAS 上的 NFO | `docs/tools/series_nfo.md` |
+
+## 项目概览
+
+- **Emby**（群晖 DS920+，4.9.5.0，无 Premiere）是唯一的管理方：文件、元数据、用户、观看记录都以它为准。
+- **客户端**（`client/`，Flutter + media_kit）直连 Emby，直传播放原始文件并按 Emby 规范上报进度，
+  Infuse 等其他客户端能接着看。目标平台 macOS / Windows / Android / Quest3（Android 版）。
+- **工具脚本**（`tools/`，Python，在 Windows 上运行）：只读摸底、多段片补 `tvshow.nfo`、按路径查条目。
+- **Windows 后台程序**（`backend/`，Python + FastAPI）：**还没开始写**，P2 才做。
+
+当前阶段：P0 播放验证 + P1 补资料。详见 `docs/architecture/overview.md` 的「当前进度」。
+
+## 目录表
+
+| 目录 | 内容 | 是否提交 |
+|------|------|---------|
+| `client/lib/emby/` | Emby 接口层：登录、读片库、播放地址、进度上报 | ✅ |
+| `client/lib/player/` | 播放器层：media_kit 播放 + 上报节奏 | ✅ |
+| `client/lib/ui/` | 浏览界面层：登录、片库、多段片、播放页 | ✅ |
+| `client/lib/session_store.dart` | 本地保存服务器地址、令牌、设备 ID、上次选的媒体库 | ✅ |
+| `tools/` | Windows 上运行的摸底与维护脚本 | ✅ |
+| `docs/` | 方案文档 + AI 知识库 | ✅ |
+| `_ref/` | 参考仓库（peach、JavSP fork） | ❌ |
+| `_scratch/` | 临时脚本（如 `mock_emby.py` 假 Emby） | ❌ |
+| `_survey_in*/` | Windows 上跑出的摸底结果，含片库路径等个人数据 | ❌ |
+
+依赖方向（客户端）：`ui/ → player/ → emby/`，`ui/ → emby/`。`emby/` 和 `player/` 不区分内容类型，**不准**引用 `ui/`。
+
+## 常用命令
+
+```bash
+# Flutter 一律用这个 SDK（3.47.8），不要用 ~/flutter（3.13.1）
+~/flutter-sdks/flutter/bin/flutter run -d macos      # 在 client/ 下运行
+~/flutter-sdks/flutter/bin/flutter analyze           # 静态检查
+~/flutter-sdks/flutter/bin/flutter test              # 单测（连真实 Emby 的那条默认跳过）
+python3 tools/check_docs.py                          # 知识库自检
+```
+
+## 最高频硬约束
+
+1. **Emby 是唯一数据源。** 客户端不存片库副本、不存观看记录；进度只通过 Emby 的 `Sessions/Playing*` 接口上报。
+2. **番号读 Emby 外部 ID `num`**，不在客户端写番号识别规则。没有 `num` 时退回名称。
+3. **多段片 = Emby 剧集（Series），分段 = 集（Episode）。** 作品信息取剧集层，播放和进度按集。不要改成多段影片。
+4. **NAS 上现有视频文件一律不动。** 会改文件的脚本必须「默认预览 → `--apply` 执行 → 先备份 → 支持 `--rollback`」。
+5. **请求 Emby 必须直连，不走系统代理。** 本机 `HTTP_PROXY=127.0.0.1:7890` 转发不了 Tailscale 地址，会返回空的 502。
+6. **注释和文档用中文，写「为什么」不写「做了什么」。**
+7. **不提交凭据和个人数据。** `.env`、`_survey_in*/`、`_ref/`、摸底 zip 都在 `.gitignore` 里；仓库是私有的，但也不要在代码里写真实 IP、账号。
+
+## 高风险区域
+
+| 位置 | 为什么危险 |
+|------|-----------|
+| `client/lib/emby/emby_client.dart` 的 `_http` | `findProxy = DIRECT` 是故意的。删掉后在开了代理的机器上全部请求 502，且报错看起来像服务器挂了 |
+| `client/lib/emby/emby_client.dart` 的 `_progressBody` | Emby 的时间单位是 tick（1 tick = 100 ns，`微秒 × 10`）。单位错了不报错，只表现为 Infuse 里续播位置离谱 |
+| `client/lib/player/playback_session.dart` | 上报顺序 Playing → Progress → Stopped 不能乱；漏报 Stopped 时 Emby 会一直显示「正在播放」，续播位置也可能不更新 |
+| `client/lib/emby/models.dart` 的 `fromJson` | 字段名大小写要和 Emby 一致（`ProviderIds.num` 也兼容 `Num`）。取错字段不报错，只是卡片上没番号 |
+| `tools/series_nfo.py` 的 `apply` / `rollback` | 直接写 NAS 上的 `tvshow.nfo`。备份路径是媒体库根目录上一级的 `_localemby_backup/series_nfo/`，改备份逻辑前先读 `docs/tools/series_nfo.md` |
+| `tools/series_nfo.py` 的 `has_data` | 「有演员或番号才算有资料」。放宽判据会拿空壳 NFO 替换空壳，之前真的发生过（方案审查记录第 14 条） |
+| `client/pubspec.yaml` 的 `enable-swift-package-manager: false` | 本机 CocoaPods 1.12.1 读不了 SPM 引用，去掉后 macOS 编不过 |
+
+## 当前进度
+
+- ✅ P0 ①②③ Emby 摸底、设置检查、剧集层检查（结论在 `docs/方案.md` 第 11、12 节）
+- ✅ P1 ① 关闭「视频」库 NFO 写回 ② 220 部多段片补 `tvshow.nfo`，演员 / 番号覆盖 100%
+- 🟡 P0 ④ 客户端播放验证：macOS、Android（小米 15 Pro）能编译运行；播放与 Infuse 续播的验证结果还没回填，Windows 未验证
+- ⬜ P0' Quest + Skybox 验证、P1 ③④ 冲突文件溯源与杂项清理
+- ⬜ P2 后台程序与导入、P3 客户端 MVP、P4 Quest 适配、P5 订阅
+- ✅ AI 知识库（`docs/`）+ `tools/check_docs.py` 自检

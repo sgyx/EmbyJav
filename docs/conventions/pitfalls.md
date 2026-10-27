@@ -1,0 +1,173 @@
+# 踩坑档案
+
+> 类别：conventions · 更新：2026-10-26 · 状态：持续追加
+
+每条都是**真实发生过**的问题，带日期、现象、根因、结论。遇到构建、网络、环境类问题先查这里。
+
+---
+
+## [2026-10-26] 客户端登录 Emby 返回空的 502
+
+**现象**
+
+Mac 上的客户端用 Tailscale 地址登录，报 502，响应体为空。浏览器能打开同一个地址。
+
+**根因**
+
+本机设了环境变量 `HTTP_PROXY=127.0.0.1:7890`，Dart 的 `HttpClient` 默认会用它。代理转发不了 Tailscale 的 `100.x.x.x` 地址，返回空的 502。
+
+**结论**
+
+`EmbyClient` 里用 `IOClient(HttpClient()..findProxy = (_) => 'DIRECT')`，所有 Emby 请求直连。
+`client/test/login_check_test.dart` 用不存在的账号登录，期望 401 而不是 502，可以随时复查。
+
+---
+
+## [2026-10-26] `~/flutter` 太老，编不了本项目
+
+**现象**
+
+本机 `~/flutter` 是 3.13.1（2023 年 8 月），Xcode 27.1 / macOS 26.6 下编 macOS 应用不可靠，新版 media_kit 也要求更新的 Dart。
+
+**结论**
+
+另装 3.47.8 到 `~/flutter-sdks/flutter`（从官方中国镜像 `storage.flutter-io.cn` 下载），`~/flutter` 保持不动。
+命令行一律写完整路径；Android Studio 的 Flutter SDK path 设成新目录。
+
+---
+
+## [2026-10-26] macOS 构建：CocoaPods 读不了 Swift Package Manager 引用
+
+**现象**
+
+新建的 Flutter 工程默认带 SPM 引用，本机 CocoaPods 1.12.1 解析失败。
+
+**结论**
+
+只对本项目关闭 SPM：`client/pubspec.yaml` 里 `flutter.config.enable-swift-package-manager: false`。
+media_kit 的 macOS 插件走 CocoaPods，不受影响。没有全局升级 CocoaPods。
+
+---
+
+## [2026-10-26] Android 构建失败：缺 NDK 28.2，且 SDK 下载器连不上
+
+**现象**
+
+Android Studio 里运行到小米 15 Pro（Android 16），`Gradle task assembleDebug failed`。
+
+**根因**
+
+1. media_kit 的 Android 库要求 NDK **28.2.13676358**，本机只有 21.1 和 28.0。另外还缺 CMake 3.22.1。
+2. Gradle 尝试自动下载，但 `sdkmanager` 不走系统代理，报 `Failed to download any source lists`。
+3. 本机 `cmdline-tools` 是 19.0-alpha01，太老，读不了新的 SDK 列表格式。
+
+**结论**
+
+从带代理的命令行跑一次构建，NDK 28.2 和 CMake 3.22.1 会被自动装上。首次构建约 23 分钟（主要是下载）。
+一劳永逸的做法：Android Studio 里设 HTTP Proxy 为 `127.0.0.1:7890`，并在 SDK Tools 里把 Command-line Tools 升到最新。
+
+---
+
+## [2026-10-26] 小米手机日志里大量 `Wth2:WeatherContentProvider`
+
+**现象**
+
+`flutter run` 到小米手机时，日志刷满 `I/flutter … Wth2:WeatherContentProvider`、`hyper_messenger.cc`。
+
+**根因**
+
+小米系统自带的天气小部件也是 Flutter 写的，日志打到同一个 tag 下。**和本项目无关**，忽略即可。
+
+---
+
+## [2026-10-26] 播放慢、拖动卡，但不是播放器的问题
+
+**现象**
+
+在办公网络下通过 Tailscale 播放，起播慢、拖动卡。
+
+**根因**
+
+本机网络是严格 NAT（`MappingVariesByDestIP: true`），Tailscale 打不通直连，走旧金山 DERP 中转，延迟约 330 ms，带宽有限。
+
+**结论**
+
+这种环境下只验证「能不能用」（登录、列表、起播、进度上报、Infuse 续播），用小文件；流畅度回家在内网测。
+手机上还要注意：Android 只能同时开一个 VPN，开着 Clash 等代理时 Tailscale 连不上。
+
+---
+
+## [2026-10-26] 补完 tvshow.nfo 后，Emby 搜索搜不到 `dsvr-047`
+
+**现象**
+
+`dsvr-047` 补资料后在 Emby 里刷新元数据，资料都显示了，但搜索框搜不到。
+
+**根因**
+
+推测是搜索索引还没更新（按路径能查到条目，名称也是 `DSVR-047`）。
+
+**结论**
+
+用 `tools/emby_find.py` 按路径查。客户端不依赖 Emby 的搜索。
+
+---
+
+## [2026-10-26] 关闭 NFO 写回：选项名字容易找错
+
+**现象**
+
+要关的是「NFO 写回」，Emby 中文界面里没有这个词。
+
+**结论**
+
+位置是媒体库设置里的「**元数据存储方式** → Nfo」，取消勾选。不要动「元数据读取器」，那个必须保持勾选，否则 Emby 不读本地 NFO。
+
+---
+
+## [2026-10-26] 标签被拼成一整条、出现 `精选?综合`
+
+**现象**
+
+刮削出的 NFO 里有 `<tag>スレンダー,主観,単体作品,巨尻</tag>`；另有 `精选?综合` 这样的乱码标签。
+
+**根因**
+
+- JavSP 配置 `custom_tags_fields: ['{genre}', ...]` 会把整个类型列表拼成一条标签。
+- 乱码来自 JavSP 的类型翻译（原本是带中点的「精选・综合」）。
+
+**结论**
+
+`series_nfo.py` 的 `split_joined` 生成时拆回多条。P2 接入导入流程时改 JavSP 的这项配置从源头解决；乱码交给客户端的标签映射表。
+
+---
+
+## [2026-10-26] 文件夹名缺前导零，刮削结果匹配不上
+
+**现象**
+
+批量预览时 `PRDVR-44` 一直是「需刮削」，但刮削输出里有它。
+
+**根因**
+
+文件夹名少了一个 0，刮削出来的番号是 `PRDVR-044`。
+
+**结论**
+
+`series_nfo.code_key()` 比较番号时忽略数字部分的前导零。以后任何按番号匹配的逻辑都要这样做。
+
+---
+
+## [2026-10-26] zsh 里 `echo ====` 报错
+
+**现象**
+
+在本机 shell 里跑 `echo ====` 报 `(eval):1: === not found`。
+
+**根因**
+
+zsh 把以 `=` 开头的词当成 `=命令` 展开（等价于 `which`）。
+
+**结论**
+
+分隔线写 `echo '----'` 或加引号。

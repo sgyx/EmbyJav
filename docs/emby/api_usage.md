@@ -1,0 +1,88 @@
+# 客户端用到的 Emby 接口
+
+> 类别：emby · 更新：2026-10-26 · 状态：P0 验证版在用
+
+全部封装在 `client/lib/emby/emby_client.dart` 的 `EmbyClient`。工具脚本里的 Python 版本（`tools/survey_emby.py` 的 `Emby` 类）
+用的是同一套接口，只读。
+
+## 一图流
+
+```
+登录  POST /Users/AuthenticateByName  → AccessToken + User.Id（存进 SessionStore）
+  │
+  ├─ 浏览  GET /Users/{uid}/Views                      媒体库列表
+  │        GET /Users/{uid}/Items?ParentId=…           某库作品（Movie + Series）
+  │        GET /Shows/{seriesId}/Episodes              多段片的分段
+  │        GET /Users/{uid}/Items/{id}                 单个条目（播放前取续播位置）
+  │        GET /Items/{id}/Images/{type}?tag=…         图片（拼 URL 给 Image.network）
+  │
+  └─ 播放  POST /Items/{id}/PlaybackInfo               取 MediaSourceId + PlaySessionId
+           GET  /Videos/{id}/stream?Static=true&…       原始文件直传（给 media_kit）
+           POST /Sessions/Playing                       开始
+           POST /Sessions/Playing/Progress              进度 / 暂停 / 继续 / 拖动
+           POST /Sessions/Playing/Stopped               停止
+退出  POST /Sessions/Logout
+```
+
+所有路径前面都有 `/emby`：`EmbyClient._uri` 拼成 `{server}/emby{path}`。
+
+## 服务器地址
+
+`EmbyClient._normalize` 会：去掉结尾的 `/` 和 `/emby`、没写协议时补 `http://`。登录页可以直接填 `100.x.x.x:8096`。
+
+## 鉴权头
+
+用 **Emby 用户登录**拿令牌，不用 API 密钥。原因：观看记录要记在用户名下，以后加用户不用改。
+
+```
+X-Emby-Authorization: Emby UserId="…", Client="localemby", Device="<主机名>", DeviceId="<本机随机 ID>", Version="0.1.0", Token="…"
+X-Emby-Token: …
+```
+
+- `DeviceId` 由 `SessionStore.deviceId()` 首次生成 16 字节随机 hex 后固定，Emby 后台的「设备」列表靠它区分。
+- 直传地址是给播放器直接打开的，带不了请求头，所以令牌放在查询参数 `api_key` 里。
+
+## 列表请求要带 Fields
+
+Emby 默认只返回很少的字段。`latestWorks` 用的是：
+
+```
+IncludeItemTypes=Movie,Series  Recursive=true  SortBy=DateCreated,SortName  SortOrder=Descending
+Fields=ProviderIds,OriginalTitle,People,Studios,UserData
+```
+
+**漏了 `ProviderIds` 就没有番号，漏了 `UserData` 就没有进度条。** 新增字段时先改这里。
+
+## 播放与上报
+
+- `playbackInfo` 取第一个 `MediaSource`，拼 `Static=true` 的直传地址：**不经过 Emby 转码**（NAS 没有 Premiere，也转不动），解码全靠 media_kit。
+- 上报体（`_progressBody`）：`ItemId`、`MediaSourceId`、`PlaySessionId`、`PositionTicks`、`IsPaused`、`CanSeek`、`PlayMethod: DirectStream`、可选 `EventName`（`pause` / `unpause` / `timeupdate`）。
+- **时间单位是 tick**：1 tick = 100 ns，`PositionTicks = 微秒 × 10`；反过来 `Duration(microseconds: ticks ~/ 10)`。
+- 上报节奏见 `docs/client/playback.md`。
+
+## 错误处理
+
+`_decode` 遇到 `statusCode >= 400` 抛 `EmbyException`，它的 `toString()` 给界面显示用：
+
+| 情况 | 显示 |
+|------|------|
+| 401 | 登录已失效或账号密码错误 |
+| 502 / 504 且响应体为空 | 请求可能被代理拦截，或服务器不可达 |
+| 其他 | `Emby 返回错误 {状态码}：{响应体}` |
+
+## 怎么改 / 怎么新增
+
+**加一个接口：** 在 `EmbyClient` 里加方法，内部用 `_get` / `_post`（自动带鉴权头、自动解码、自动抛 `EmbyException`），
+返回 `EmbyItem` 或新的模型类；不要在 `ui/` 里直接拼 HTTP 请求。加完更新本篇的一图流。
+
+## 约定与禁止事项
+
+- ❌ 禁止改用 API 密钥访问。原因：见「鉴权头」。
+- ❌ 禁止去掉 `IOClient(HttpClient()..findProxy = (_) => 'DIRECT')`。原因：本机代理转发不了 Tailscale 地址，返回空的 502。
+- ❌ 禁止依赖 Emby 的搜索接口找片。原因：Emby 搜索只看显示名称，名称被 NFO 改掉或索引没更新时会搜不到（`dsvr-047` 就搜不到但按路径能查到）。
+- ✅ 接口层不区分内容类型，JAV 专属的逻辑（番号合并、VR 判断、标签映射）放在界面层或单独的领域层。
+  原因：以后要加「普通影视」浏览界面时，接口层和播放器层要能直接复用。
+
+## 已知风险 / 待确认
+
+见 `docs/QA_PENDING.md`。

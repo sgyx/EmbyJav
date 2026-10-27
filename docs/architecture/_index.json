@@ -1,0 +1,31 @@
+{
+  "category": "architecture",
+  "description": "系统组成、路线图与当前进度、构建环境与网络。第一次进仓库、搭环境、编译或连接出问题时必读。",
+  "documents": [
+    {
+      "file": "overview.md",
+      "summary": "Emby / NAS / Windows 主机 / 客户端 / 工具脚本 / 后台程序各自的职责与状态，仓库目录，路线图 P0–P5 的当前进度。",
+      "keywords": ["架构", "Emby", "NAS", "DS920+", "JavSP", "Windows 主机", "backend", "路线图", "P0", "P1", "Tailscale", "Infuse", "Skybox"],
+      "sections": [
+        { "title": "一图流", "about": "组件之间谁调谁、走什么协议" },
+        { "title": "组件职责", "about": "每个组件管什么、现在做到哪" },
+        { "title": "仓库目录", "about": "哪些目录提交、哪些只在本机" },
+        { "title": "路线图与当前进度", "about": "P0–P5 每一项的完成状态" },
+        { "title": "约定与禁止事项", "about": "客户端不依赖后台、自研部分不存片库副本" }
+      ]
+    },
+    {
+      "file": "build_and_env.md",
+      "summary": "Flutter 3.47.8 与旧 SDK 的区分、关闭 SPM 的原因、代理对客户端和构建的相反影响、各平台网络权限、Tailscale 中转与 VPN 冲突、常用命令。",
+      "keywords": ["flutter-sdks", "3.47.8", "3.13.1", "CocoaPods", "enable-swift-package-manager", "HTTP_PROXY", "7890", "NDK", "CMake", "usesCleartextTraffic", "entitlements", "DERP", "Android Studio"],
+      "sections": [
+        { "title": "版本矩阵", "about": "SDK、依赖、平台最低版本与出处" },
+        { "title": "三条必须知道的环境事实", "about": "两个 Flutter、关闭 SPM、代理的两面性" },
+        { "title": "平台网络权限", "about": "macOS entitlements 与 Android 明文 http" },
+        { "title": "网络环境", "about": "内外网地址、Tailscale 中转、手机 VPN 冲突" },
+        { "title": "常用命令", "about": "运行、检查、测试、直连检查" },
+        { "title": "怎么改 / 怎么新增", "about": "加依赖、升 SDK 的步骤" }
+      ]
+    }
+  ]
+}
