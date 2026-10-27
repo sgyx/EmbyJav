@@ -176,6 +176,46 @@ class EmbyClient {
       url: url,
       container: source['Container'] as String? ?? '',
       size: (source['Size'] as num?)?.toInt() ?? 0,
+      externalSubtitles: [
+        for (final stream in (source['MediaStreams'] as List?) ?? const [])
+          if ((stream as Map)['Type'] == 'Subtitle' &&
+              stream['IsExternal'] == true &&
+              stream['IsTextSubtitleStream'] != false)
+            _externalSubtitle(itemId, sourceId, stream),
+      ],
+    );
+  }
+
+  /// 外挂字幕由 Emby 按原格式提供：`/Videos/{id}/{媒体源}/Subtitles/{序号}/Stream.{格式}`。
+  ExternalSubtitle _externalSubtitle(
+    String itemId,
+    String sourceId,
+    Map stream,
+  ) {
+    final index = (stream['Index'] as num).toInt();
+    final codec = ((stream['Codec'] as String?) ?? 'srt').toLowerCase();
+    final format = switch (codec) {
+      'subrip' || 'srt' => 'srt',
+      'ass' || 'ssa' => 'ass',
+      'webvtt' || 'vtt' => 'vtt',
+      _ => codec,
+    };
+    final url = _uri(
+      '/Videos/$itemId/$sourceId/Subtitles/$index/Stream.$format',
+      {'api_key': token},
+    ).toString();
+    final language = stream['Language'] as String?;
+    final title =
+        (stream['DisplayTitle'] as String?) ??
+        (stream['Title'] as String?) ??
+        language ??
+        '外挂字幕';
+    return ExternalSubtitle(
+      index: index,
+      url: url,
+      label: title,
+      language: language,
+      isDefault: stream['IsDefault'] == true,
     );
   }
 

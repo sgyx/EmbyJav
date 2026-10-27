@@ -10,6 +10,10 @@ import '../emby/models.dart';
 ///
 /// 上报规则：开始播放报一次 Playing；之后每 10 秒、暂停/继续、拖动后各报一次 Progress；
 /// 关闭时报 Stopped。Emby 据此记录续播位置，Infuse 等客户端会读到同一个位置。
+///
+/// 字幕两类来源：视频文件里内嵌的轨道由播放器自己识别；视频旁边的外挂字幕（同名 `.srt`）
+/// 直传播放时播放器看不到，要从 Emby 取地址单独加载。文件加载完成后自动挂上一条外挂字幕，
+/// 优先中文或 Emby 标记为默认的那条。
 class PlaybackSession {
   PlaybackSession(this.client);
 
@@ -25,6 +29,13 @@ class PlaybackSession {
   bool _started = false;
   bool _stopped = false;
 
+  /// 外挂字幕在播放器轨道列表里的标题前缀，用来和内嵌轨道区分。
+  static const externalTitlePrefix = '外挂：';
+
+  /// 当前选中的外挂字幕；选内嵌轨道或关闭字幕时为 null。
+  ExternalSubtitle? activeExternal;
+  bool _subtitleInitialized = false;
+
   /// 最近一次成功上报的位置和时间，界面上显示，用来确认上报在工作。
   Duration? lastReported;
   DateTime? lastReportedAt;
@@ -36,6 +47,16 @@ class PlaybackSession {
     final resume = item.played ? Duration.zero : item.resumePosition;
     await player.open(
       Media(ticket!.url, start: resume > Duration.zero ? resume : null),
+    );
+
+    // 外挂字幕要等文件加载出时长后再挂，否则播放器会丢掉这次加载。
+    _subscriptions.add(
+      player.stream.duration.listen((duration) {
+        if (!_subtitleInitialized && duration > Duration.zero) {
+          _subtitleInitialized = true;
+          _loadDefaultSubtitle();
+        }
+      }),
     );
 
     _subscriptions
@@ -88,6 +109,63 @@ class PlaybackSession {
         ),
       );
     }
+  }
+
+  Future<void> _loadDefaultSubtitle() async {
+    final externals = ticket?.externalSubtitles ?? const [];
+    if (externals.isEmpty) return;
+    final preferred = externals.firstWhere(
+      (s) => s.isChinese,
+      orElse: () => externals.firstWhere(
+        (s) => s.isDefault,
+        orElse: () => externals.first,
+      ),
+    );
+    await selectExternal(preferred);
+  }
+
+  /// 视频文件里内嵌的字幕轨道（不含 auto/no 和已加载的外挂字幕）。
+  List<SubtitleTrack> get embeddedSubtitles => [
+    for (final t in player.state.tracks.subtitle)
+      if (t.id != 'auto' &&
+          t.id != 'no' &&
+          !t.uri &&
+          !t.data &&
+          !(t.title ?? '').startsWith(externalTitlePrefix))
+        t,
+  ];
+
+  /// 当前字幕轨道的显示名。
+  String get currentSubtitleLabel {
+    if (activeExternal != null) return activeExternal!.label;
+    final t = player.state.track.subtitle;
+    if (t.id == 'no') return '关闭';
+    if (t.id == 'auto') return '自动';
+    return t.title ?? t.language ?? '轨道 ${t.id}';
+  }
+
+  Future<void> selectExternal(ExternalSubtitle subtitle) async {
+    await player.setSubtitleTrack(
+      SubtitleTrack.uri(
+        subtitle.url,
+        title: '$externalTitlePrefix${subtitle.label}',
+        language: subtitle.language,
+      ),
+    );
+    activeExternal = subtitle;
+    onReport?.call();
+  }
+
+  Future<void> selectEmbedded(SubtitleTrack track) async {
+    await player.setSubtitleTrack(track);
+    activeExternal = null;
+    onReport?.call();
+  }
+
+  Future<void> disableSubtitles() async {
+    await player.setSubtitleTrack(SubtitleTrack.no());
+    activeExternal = null;
+    onReport?.call();
   }
 
   Future<void> _report(Future<void> Function() call) async {

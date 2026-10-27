@@ -86,6 +86,7 @@ class PlaybackTicket {
     required this.url,
     required this.container,
     required this.size,
+    this.externalSubtitles = const [],
   });
 
   final String itemId;
@@ -94,4 +95,43 @@ class PlaybackTicket {
   final String url;
   final String container;
   final int size;
+
+  /// 视频旁边的外挂字幕（如同名 `.srt`）。直传播放时播放器看不到它们，要单独加载。
+  /// 视频文件里内嵌的字幕轨道由播放器自己识别，不在这里。
+  final List<ExternalSubtitle> externalSubtitles;
+}
+
+/// Emby 识别到的一条外挂字幕。
+class ExternalSubtitle {
+  ExternalSubtitle({
+    required this.index,
+    required this.url,
+    required this.label,
+    this.language,
+    this.isDefault = false,
+  });
+
+  final int index;
+  final String url;
+  final String label;
+  final String? language;
+  final bool isDefault;
+
+  /// 中文字幕优先作为默认加载的那条。
+  bool get isChinese {
+    final lang = (language ?? '').toLowerCase();
+    return const {
+          'chi',
+          'zho',
+          'zh',
+          'chs',
+          'cht',
+          'zh-cn',
+          'zh-tw',
+          'zh-hans',
+          'zh-hant',
+        }.contains(lang) ||
+        label.contains('中') ||
+        label.toLowerCase().contains('chinese');
+  }
 }
