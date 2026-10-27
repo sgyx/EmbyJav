@@ -12,3 +12,4 @@ localemby-survey*.zip
 
 __pycache__/
 .DS_Store
+_quest_test/
