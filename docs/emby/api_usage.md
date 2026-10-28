@@ -1,6 +1,6 @@
 # 客户端用到的 Emby 接口
 
-> 类别：emby · 更新：2026-10-26 · 状态：P0 验证版在用
+> 类别：emby · 更新：2026-10-28 · 状态：P3-1 在用
 
 全部封装在 `client/lib/emby/emby_client.dart` 的 `EmbyClient`。工具脚本里的 Python 版本（`tools/survey_emby.py` 的 `Emby` 类）
 用的是同一套接口，只读。
@@ -11,12 +11,15 @@
 登录  POST /Users/AuthenticateByName  → AccessToken + User.Id（存进 SessionStore）
   │
   ├─ 浏览  GET /Users/{uid}/Views                      媒体库列表
-  │        GET /Users/{uid}/Items?ParentId=…           某库作品（Movie + Series）
+  │        GET /Users/{uid}/Items?ParentId=…           某库全部作品（Movie + Series），分页读完（allWorks）
+  │        GET /Users/{uid}/Items/Resume?ParentId=…    看到一半的条目（resumeItems，首页「继续观看」）
   │        GET /Shows/{seriesId}/Episodes              多段片的分段
   │        GET /Users/{uid}/Items/{id}                 单个条目（播放前取续播位置）
-  │        GET /Items/{id}/Images/{type}?tag=…         图片（拼 URL 给 Image.network）
+  │        GET /Items/{id}/Images/Primary?tag=…        竖版海报 / 演员头像（personId）
+  │        GET /Items/{id}/Images/Backdrop/0?tag=…     横版封面（backdropUrl）
   │
-  └─ 播放  POST /Items/{id}/PlaybackInfo               取 MediaSourceId + PlaySessionId
+  └─ 播放  POST /Items/{id}/PlaybackInfo               取 MediaSourceId + PlaySessionId + 外挂字幕
+           GET  /Videos/{id}/{媒体源}/Subtitles/{序号}/Stream.{格式}   外挂字幕（给 media_kit）
            GET  /Videos/{id}/stream?Static=true&…       原始文件直传（给 media_kit）
            POST /Sessions/Playing                       开始
            POST /Sessions/Playing/Progress              进度 / 暂停 / 继续 / 拖动
@@ -44,20 +47,29 @@ X-Emby-Token: …
 
 ## 列表请求要带 Fields
 
-Emby 默认只返回很少的字段。`latestWorks` 用的是：
+Emby 默认只返回很少的字段。`allWorks` 用的是（`EmbyClient._workFields`）：
 
 ```
-IncludeItemTypes=Movie,Series  Recursive=true  SortBy=DateCreated,SortName  SortOrder=Descending
-Fields=ProviderIds,OriginalTitle,People,Studios,UserData
+IncludeItemTypes=Movie,Series  Recursive=true  StartIndex / Limit=500 分页
+Fields=ProviderIds,OriginalTitle,People,Studios,TagItems,Genres,UserData,DateCreated,PremiereDate,Path,RecursiveItemCount
 ```
 
-**漏了 `ProviderIds` 就没有番号，漏了 `UserData` 就没有进度条。** 新增字段时先改这里。
+| 字段 | 漏了会怎样 |
+|------|-----------|
+| `ProviderIds` | 没有番号，同番号的版本合并不起来 |
+| `UserData` | 没有看过 / 看到一半 / 进度条 |
+| `Path` | 认不出 `-C`、`-4K` 等版本 |
+| `RecursiveItemCount` | 多段片不知道一共几段，进度算不出来 |
+| `TagItems` | Emby 4.8 起标签在这里，只要 `Tags` 会是空的 |
+
+`ImageTags`、`BackdropImageTags`、`RunTimeTicks` 默认就会返回。新增字段时先改 `_workFields`。
 
 ## 播放与上报
 
 - `playbackInfo` 取第一个 `MediaSource`，拼 `Static=true` 的直传地址：**不经过 Emby 转码**（NAS 没有 Premiere，也转不动），解码全靠 media_kit。
 - 上报体（`_progressBody`）：`ItemId`、`MediaSourceId`、`PlaySessionId`、`PositionTicks`、`IsPaused`、`CanSeek`、`PlayMethod: DirectStream`、可选 `EventName`（`pause` / `unpause` / `timeupdate`）。
 - **时间单位是 tick**：1 tick = 100 ns，`PositionTicks = 微秒 × 10`；反过来 `Duration(microseconds: ticks ~/ 10)`。
+- 外挂字幕：`playbackInfo` 从 `MediaSources[0].MediaStreams` 里挑 `Type == Subtitle`、`IsExternal`、`IsTextSubtitleStream != false` 的，地址带 `api_key`。
 - 上报节奏见 `docs/client/playback.md`。
 
 ## 错误处理
@@ -80,7 +92,7 @@ Fields=ProviderIds,OriginalTitle,People,Studios,UserData
 - ❌ 禁止改用 API 密钥访问。原因：见「鉴权头」。
 - ❌ 禁止去掉 `IOClient(HttpClient()..findProxy = (_) => 'DIRECT')`。原因：本机代理转发不了 Tailscale 地址，返回空的 502。
 - ❌ 禁止依赖 Emby 的搜索接口找片。原因：Emby 搜索只看显示名称，名称被 NFO 改掉或索引没更新时会搜不到（`dsvr-047` 就搜不到但按路径能查到）。
-- ✅ 接口层不区分内容类型，JAV 专属的逻辑（番号合并、VR 判断、标签映射）放在界面层或单独的领域层。
+- ✅ 接口层不区分内容类型，JAV 专属的逻辑（番号合并、VR 判断、标签映射）放在 `client/lib/library/`。
   原因：以后要加「普通影视」浏览界面时，接口层和播放器层要能直接复用。
 
 ## 已知风险 / 待确认

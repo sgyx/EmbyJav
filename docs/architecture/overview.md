@@ -1,6 +1,6 @@
 # 系统组成与当前进度
 
-> 类别：architecture · 更新：2026-10-26 · 状态：P0 / P1 进行中
+> 类别：architecture · 更新：2026-10-28 · 状态：P0 / P1 进行中
 
 设计缘由、被否决的方案和摸底数据都在 `docs/方案.md`，本篇只讲「现在是什么样」。
 
@@ -50,13 +50,13 @@
 | 阶段 | 内容 | 状态 |
 |------|------|------|
 | P0 | ① Emby 摸底 ② 设置检查 ③ 剧集层检查 | ✅ |
-| P0 | ④ Flutter + media_kit 播放验证（Mac / Android / Windows 播放 + 进度在 Infuse 可见） | 🟡 Mac、Android 能编译运行；验证结果未回填；Windows 未做 |
-| P0' | Quest：Skybox 能否被「打开方式」唤起、投影是否正确 | ⬜ Quest 不在身边 |
+| P0 | ④ Flutter + media_kit 播放验证（Mac / Android / Windows 播放 + 进度在 Infuse 可见） | ✅ Mac、Android 通过（2026-10-27）；字幕已实现待实测；Windows 白屏暂缓 |
+| P0' | Quest：Skybox / DeoVR 唤起、投影、多段、流畅度 | ✅ 定为 DeoVR（2026-10-27，`docs/Quest测试流程.md`） |
 | P1 | ① 关闭「视频」库 NFO 写回 ② 多段片补 `tvshow.nfo` | ✅ 220 部全部补齐 |
 | P1 | ③ 查清 `_Conflict.nfo` 冲突文件来源 ④ 清理 `.torrent`、`.db` 缩略图缓存等杂项 | ⬜ |
 | P2 | 后台程序 + 一键导入（番号识别规则合并、预览 / 执行 / 撤回） | ⬜ |
-| P3 | 客户端 MVP（首页、演员、厂牌、系列、详情、VR 专区、导入页） | ⬜ |
-| P4 | Quest 适配（VR 专区、跳转 Skybox） | ⬜ |
+| P3 | 客户端 MVP。P3-1 导航、首页、片库、详情、搜索；P3-2 演员 / 厂牌 / 系列、标签映射；P3-3 VR 专区与 Quest 布局（`docs/P3界面设计.md`） | 🟡 P3-1 代码完成，连真实 Emby 的界面验证未完成 |
+| P4 | Quest 适配（VR 专区、跳转 DeoVR） | ⬜ |
 | P5 | 演员订阅 + 想要清单 + 红点提醒 | ⬜ |
 
 ## 怎么改 / 怎么新增

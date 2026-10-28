@@ -1,7 +1,7 @@
 {
   "project": "EmbyJav（localemby）—— 个人 JAV 片库方案：Emby 管理与观看记录，自研 Flutter 客户端展示与播放，Windows 脚本摸底与补资料",
   "version": "1.0.0",
-  "updated_at": "2026-10-26",
+  "updated_at": "2026-10-28",
   "description": "三层索引文档库。AI 工作前先读本文件了解分类，按需进入 _index.json 选具体文档，再加载 .md。不要一次加载全部。设计缘由与摸底数据在 docs/方案.md，本库只写「现在是什么、怎么改」。",
   "usage": [
     "1. 读 docs/index.json（本文件）→ 选 1-3 个相关分类",
@@ -32,10 +32,10 @@
       "key": "client",
       "name": "Flutter 客户端",
       "path": "docs/client/_index.json",
-      "about": "三层结构（emby / player / ui）、现有页面与导航、本地存储；media_kit 播放、续播起点、进度上报节奏与状态显示",
+      "about": "四层结构（emby / player / library / ui）、导航框架与页面、同番号合并与版本识别、本地筛选搜索、本地存储；media_kit 播放、续播起点、进度上报、字幕",
       "doc_count": 2,
       "when_to_read": "改或新增客户端页面、动本地存储时读 structure.md；动播放器、上报逻辑、续播时读 playback.md",
-      "status": "P0 播放验证版已实现；P3 正式界面未开始"
+      "status": "P3-1 已实现（导航、首页、片库、详情、搜索），待连真实 Emby 验证"
     },
     {
       "key": "tools",

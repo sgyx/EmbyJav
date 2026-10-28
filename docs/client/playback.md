@@ -1,6 +1,6 @@
 # 播放与进度上报
 
-> 类别：client · 更新：2026-10-26 · 状态：已实现；Infuse 续播的验证结果待回填
+> 类别：client · 更新：2026-10-28 · 状态：已实现并验证（2026-10-27：Mac、Android 播放、上报、Infuse 续播都通过）；字幕已实现，真实片子待测
 
 核心目标：**在自研客户端看到一半，换到 Infuse 或 Emby 网页能接着看。** 观看记录只存在 Emby 里。
 
@@ -9,9 +9,10 @@
 ```
 PlayerPage.initState
   └── client.item(id)                  取最新的 UserData（续播位置、是否已看完）
-  └── PlaybackSession.open(item)
-        ├── client.playbackInfo(id)    → PlaybackTicket（直传地址 + 会话 ID）
+  └── PlaybackSession.open(item, fromStart:)
+        ├── client.playbackInfo(id)    → PlaybackTicket（直传地址 + 会话 ID + 外挂字幕列表）
         ├── player.open(Media(url, start: 续播位置))
+        ├── 时长加载出来后            → 自动挂一条外挂字幕（中文优先）
         ├── 监听 playing：
         │     首次变成 playing → reportStart（Playing）
         │     之后每次切换    → reportProgress（event = pause / unpause）
@@ -24,7 +25,7 @@ PlayerPage.initState
 
 ## 续播起点
 
-- `item.played == true`（已看完）→ 从头播。
+- `fromStart == true`（详情页的「从头播放」）或 `item.played == true`（已看完）→ 从头播。
 - 否则从 `UserData.PlaybackPositionTicks` 开始；为 0 时不传 `start`。
 - **进页面时重新取一次条目**（`client.item`），不用列表页传过来的旧数据，因为别的客户端可能刚更新过进度。
 
@@ -41,16 +42,26 @@ PlayerPage.initState
 - 上报失败**不打断播放**：`_report` 吞掉异常，写进 `lastError`，底部状态条显示「上报失败：…」。
 - `lastReported` / `lastReportedAt` 只为了在状态条上确认上报在工作，正式界面可以去掉。
 
-## Quest3 / VR（计划，未实现）
+## 字幕
 
-- Quest 上装 Android 版，平面窗口浏览；VR 片通过 Android「打开方式」把 Emby 直传地址交给 Skybox。
-- Skybox 不回传进度，所以 VR 片只能记「已播放」。
-- Skybox 不认外部地址或投影时：地址加 `_180_sbs` 后缀；再不行改用 DeoVR（`deovr://` 跳转 + JSON 写投影）。
+- **外挂字幕**（视频旁边的同名 `.srt` 等）：直传播放时播放器看不到，`playbackInfo` 从 `MediaStreams` 里挑出 `IsExternal` 且是文本的字幕，拼成 Emby 字幕地址（`/Videos/{id}/{媒体源}/Subtitles/{序号}/Stream.{格式}`）。图形字幕（PGS）跳过。
+- **自动加载**：等 `player.stream.duration` 第一次大于 0 再挂，太早挂会被播放器丢掉。优先中文（语言码或标题含「中」），其次 Emby 标记为默认的，否则第一条。
+- **内嵌字幕**：视频文件里的轨道由 media_kit 自己识别；外挂字幕挂上后也会出现在轨道列表里，用标题前缀 `外挂：` 区分。
+- **切换**：播放页右上角菜单：关闭 / 外挂 / 内嵌。状态条显示当前字幕。
+- `-C` 版大多是字幕烧在画面里，没有字幕轨道，菜单会显示「这部片没有字幕轨道」，这是正常的。
+
+## Quest3 / VR（已定方案，P3-3 / P4 实现）
+
+- 2026-10-27 实测后定为 **DeoVR**：客户端生成写明投影（180° 左右分屏）、包含全部分段的 JSON，通过 `deovr://` 跳转。Skybox 作备选。测试记录见 `docs/Quest测试流程.md`。
+- **VR 不做续播**：每次从头播，跳转时把作品在 Emby 里标记为「已播放」。
+- 待解决：DeoVR 运行中不响应新的跳转；Quest 上的客户端怎么在本机提供 JSON（`docs/方案.md` 第 15 节）。
+- 手机、电脑上播 VR 片会持续掉帧（8K HEVC），不作为主要场景；详情页会提示去 Quest 看。
 
 ## 怎么改 / 怎么新增
 
 - **改上报间隔**：只改 `PlaybackSession.progressInterval`。间隔太长会让「换设备接着看」差出一大截；太短会刷 Emby 日志。
-- **加外挂字幕、切音轨、切版本**：在 `PlaybackSession` 里加，`PlayerPage` 只负责界面。切版本时要重新 `playbackInfo` 换 `MediaSourceId`。
+- **切音轨**：在 `PlaybackSession` 里加，`PlayerPage` 只负责界面。
+- **切版本**：同番号的版本是不同的 Emby 条目，由详情页选版本后用对应条目的 ID 打开 `PlayerPage`，不在播放器里切。
 - **加「标记已看 / 未看」**：走 Emby 的 `UserPlayedItems` 接口，加到 `EmbyClient`，不要在本地记。
 
 ## 约定与禁止事项

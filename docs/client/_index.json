@@ -4,27 +4,112 @@
   "documents": [
     {
       "file": "structure.md",
-      "summary": "emby / player / ui 三层与依赖方向、每个文件的职责、页面导航、EmbyItem 派生属性、setState 状态管理、现有测试、加页面和加本地设置的步骤。",
-      "keywords": ["main.dart", "SessionStore", "LoginPage", "LibraryPage", "SeriesPage", "PlayerPage", "EmbyItem", "displayCode", "isMultiPart", "shared_preferences", "widget_test", "login_check_test"],
+      "summary": "四层结构与依赖方向、每个文件的职责、AppShell 导航（宽屏侧边栏 / 手机底栏）、片库一次读完放内存的理由、作品（Work）的合并与版本规则、AppServices 状态传递、测试、加页面 / 筛选 / 本地设置的步骤。",
+      "keywords": [
+        "main.dart",
+        "StartupPage",
+        "SessionStore",
+        "AppShell",
+        "AppServices",
+        "HomePage",
+        "LibraryBrowserPage",
+        "WorkDetailPage",
+        "SearchPage",
+        "SettingsPage",
+        "PlayerPage",
+        "LibraryRepository",
+        "Work",
+        "WorkVersion",
+        "codeKey",
+        "searchKey",
+        "WorkFlag",
+        "WorkQuery",
+        "EmbyItem",
+        "library_test",
+        "login_check_test",
+        "subtitle_test"
+      ],
       "sections": [
-        { "title": "一图流", "about": "启动分支、页面跳转、三层关系" },
-        { "title": "文件职责", "about": "每个 dart 文件干什么" },
-        { "title": "状态管理", "about": "现在怎么做、引入状态管理库前要确认" },
-        { "title": "测试", "about": "两个测试分别验证什么" },
-        { "title": "怎么改 / 怎么新增", "about": "加页面、加本地设置" },
-        { "title": "约定与禁止事项", "about": "接口层和播放器层不写 JAV 逻辑、不存密码、验证版界面不堆功能" }
+        {
+          "title": "一图流",
+          "about": "启动分支、导航、页面跳转、分层"
+        },
+        {
+          "title": "文件职责",
+          "about": "每个 dart 文件干什么"
+        },
+        {
+          "title": "片库为什么一次读完、放在内存里",
+          "about": "两千部一次读完本地筛选；只放内存不落盘；观看状态何时刷新"
+        },
+        {
+          "title": "作品（Work）的规则",
+          "about": "同番号合并、版本后缀、主版本、VR、中文字幕、看过 / 看到一半、搜索"
+        },
+        {
+          "title": "状态管理",
+          "about": "setState + AppServices，引入状态管理库前要确认"
+        },
+        {
+          "title": "测试",
+          "about": "四个测试文件分别验证什么"
+        },
+        {
+          "title": "怎么改 / 怎么新增",
+          "about": "加页面、加筛选条件、加本地设置"
+        },
+        {
+          "title": "约定与禁止事项",
+          "about": "接口层和播放器层不写 JAV 逻辑、不落盘片库、不存密码"
+        }
       ]
     },
     {
       "file": "playback.md",
-      "summary": "PlaybackSession 的打开流程、续播起点、Playing / Progress / Stopped 的上报时机与防重入、失败不打断播放；Quest 跳 Skybox 的计划。",
-      "keywords": ["PlaybackSession", "media_kit", "Player", "VideoController", "progressInterval", "reportStart", "reportProgress", "reportStopped", "续播", "Infuse", "Skybox", "DeoVR", "VR"],
+      "summary": "PlaybackSession 的打开流程、续播起点（含从头播放）、Playing / Progress / Stopped 的上报时机与防重入、外挂 / 内嵌字幕、Quest 定为 DeoVR 且 VR 不做续播。",
+      "keywords": [
+        "PlaybackSession",
+        "media_kit",
+        "Player",
+        "VideoController",
+        "progressInterval",
+        "reportStart",
+        "reportProgress",
+        "reportStopped",
+        "续播",
+        "Infuse",
+        "Skybox",
+        "DeoVR",
+        "VR",
+        "字幕",
+        "ExternalSubtitle",
+        "fromStart"
+      ],
       "sections": [
-        { "title": "一图流", "about": "从进页面到停止的调用顺序" },
-        { "title": "续播起点", "about": "已看完从头播，否则从 Emby 记录的位置开始" },
-        { "title": "上报规则", "about": "每种事件报哪个接口、什么条件" },
-        { "title": "Quest3 / VR", "about": "跳转 Skybox 的计划与退路" },
-        { "title": "怎么改 / 怎么新增", "about": "改间隔、加字幕 / 音轨 / 版本、标记已看" }
+        {
+          "title": "一图流",
+          "about": "从进页面到停止的调用顺序"
+        },
+        {
+          "title": "续播起点",
+          "about": "从头播放或已看完从头播，否则从 Emby 记录的位置开始"
+        },
+        {
+          "title": "上报规则",
+          "about": "每种事件报哪个接口、什么条件"
+        },
+        {
+          "title": "字幕",
+          "about": "外挂字幕的来源、自动加载时机、内嵌轨道、切换菜单"
+        },
+        {
+          "title": "Quest3 / VR（已定方案，P3-3 / P4 实现）",
+          "about": "DeoVR 跳转、VR 不做续播、待解决问题"
+        },
+        {
+          "title": "怎么改 / 怎么新增",
+          "about": "改间隔、切音轨、切版本、标记已看"
+        }
       ]
     }
   ]

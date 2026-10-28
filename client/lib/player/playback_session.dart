@@ -42,9 +42,11 @@ class PlaybackSession {
   String? lastError;
   void Function()? onReport;
 
-  Future<void> open(EmbyItem item) async {
+  Future<void> open(EmbyItem item, {bool fromStart = false}) async {
     ticket = await client.playbackInfo(item.id);
-    final resume = item.played ? Duration.zero : item.resumePosition;
+    final resume = fromStart || item.played
+        ? Duration.zero
+        : item.resumePosition;
     await player.open(
       Media(ticket!.url, start: resume > Duration.zero ? resume : null),
     );

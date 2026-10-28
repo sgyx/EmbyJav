@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../emby/emby_client.dart';
 import '../session_store.dart';
-import 'library_page.dart';
+import 'app_shell.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, required this.store});
@@ -43,7 +43,7 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => LibraryPage(store: widget.store, client: client),
+          builder: (_) => AppShell(store: widget.store, client: client),
         ),
       );
     } catch (e) {

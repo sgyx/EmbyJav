@@ -8,7 +8,7 @@
   2. 每个 _index.json 列出的 file 都存在，且没有 .md 被漏收
   3. 文档和 CLAUDE.md / AGENTS.md 里出现的代码路径都能打开（路径写错比不写更糟）
 
-第 3 项对下列内容不报错：含 < > 或 ... 的模板占位、docs/ 下的文档互链、
+第 3 项对下列内容不报错：含 < > 或 ... / … 的模板占位、网址（含 ://，如测试流程里的 deovr:// 示例）、docs/ 下的文档互链、
 只写了文件名没写目录的裸引用（那是行文提及，不是路径），以及以 _ 开头的本机目录（不提交）。
 """
 from __future__ import annotations
@@ -55,7 +55,7 @@ def check_code_paths() -> None:
         for m in re.finditer(rf"`([^`\s]+\.{EXT})`", md.read_text(encoding="utf-8")):
             raw = m.group(1)
             # 模板占位、通配符、不含目录的裸文件名，以及 _survey/ 这类运行时才生成、不提交的目录一律跳过
-            if any(c in raw for c in "<>*") or "..." in raw or "/" not in raw or raw.startswith("_"):
+            if any(c in raw for c in "<>*…") or "..." in raw or "://" in raw or "/" not in raw or raw.startswith("_"):
                 continue
             if raw.startswith("docs/") and (ROOT / raw).exists():
                 continue

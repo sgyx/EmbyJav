@@ -7,13 +7,24 @@ class EmbyItem {
     this.originalTitle,
     this.code,
     this.actors = const [],
+    this.cast = const [],
     this.studios = const [],
+    this.tags = const [],
     this.imageTags = const {},
+    this.backdropTags = const [],
     this.positionTicks = 0,
     this.played = false,
+    this.playCount = 0,
+    this.lastPlayed,
+    this.unplayedCount,
+    this.childCount,
     this.runTimeTicks = 0,
     this.indexNumber,
     this.collectionType,
+    this.path,
+    this.dateCreated,
+    this.premiereDate,
+    this.seriesId,
   });
 
   factory EmbyItem.fromJson(Map<String, dynamic> j) {
@@ -30,19 +41,50 @@ class EmbyItem {
         for (final p in (j['People'] as List?) ?? const [])
           if ((p as Map)['Type'] == 'Actor') p['Name'] as String,
       ],
+      cast: [
+        for (final p in (j['People'] as List?) ?? const [])
+          if ((p as Map)['Type'] == 'Actor')
+            EmbyPerson(
+              id: p['Id']?.toString() ?? '',
+              name: p['Name'] as String,
+              imageTag: p['PrimaryImageTag'] as String?,
+            ),
+      ],
       studios: [
         for (final s in (j['Studios'] as List?) ?? const [])
           (s as Map)['Name'] as String,
       ],
+      // Emby 4.8 起标签在 TagItems，旧版本是 Tags；类型（Genres）也算标签。
+      tags: {
+        for (final t in (j['TagItems'] as List?) ?? const [])
+          (t as Map)['Name'] as String,
+        for (final t in (j['Tags'] as List?) ?? const []) t as String,
+        for (final g in (j['Genres'] as List?) ?? const []) g as String,
+      }.toList(),
       imageTags: {
         for (final e in ((j['ImageTags'] as Map?) ?? const {}).entries)
           e.key as String: e.value as String,
       },
+      backdropTags: [
+        for (final t in (j['BackdropImageTags'] as List?) ?? const [])
+          t as String,
+      ],
       positionTicks: (userData['PlaybackPositionTicks'] as num?)?.toInt() ?? 0,
       played: (userData['Played'] as bool?) ?? false,
+      playCount: (userData['PlayCount'] as num?)?.toInt() ?? 0,
+      lastPlayed: DateTime.tryParse(
+        userData['LastPlayedDate'] as String? ?? '',
+      ),
+      unplayedCount: (userData['UnplayedItemCount'] as num?)?.toInt(),
+      childCount: ((j['RecursiveItemCount'] ?? j['ChildCount']) as num?)
+          ?.toInt(),
       runTimeTicks: (j['RunTimeTicks'] as num?)?.toInt() ?? 0,
       indexNumber: (j['IndexNumber'] as num?)?.toInt(),
       collectionType: j['CollectionType'] as String?,
+      path: j['Path'] as String?,
+      dateCreated: DateTime.tryParse(j['DateCreated'] as String? ?? ''),
+      premiereDate: DateTime.tryParse(j['PremiereDate'] as String? ?? ''),
+      seriesId: j['SeriesId'] as String?,
     );
   }
 
@@ -59,13 +101,30 @@ class EmbyItem {
   final String? originalTitle;
   final String? code;
   final List<String> actors;
+  final List<EmbyPerson> cast;
   final List<String> studios;
+  final List<String> tags;
   final Map<String, String> imageTags;
+  final List<String> backdropTags;
   final int positionTicks;
   final bool played;
+  final int playCount;
+  final DateTime? lastPlayed;
+
+  /// 剧集（多段片）里还没看的分段数。
+  final int? unplayedCount;
+
+  /// 剧集（多段片）的分段总数。
+  final int? childCount;
   final int runTimeTicks;
   final int? indexNumber;
   final String? collectionType;
+
+  /// 文件路径（影片）或文件夹路径（剧集），用来识别 `-C`、`-4K` 等版本后缀。
+  final String? path;
+  final DateTime? dateCreated;
+  final DateTime? premiereDate;
+  final String? seriesId;
 
   bool get isMultiPart => type == 'Series';
 
@@ -134,4 +193,13 @@ class ExternalSubtitle {
         label.contains('中') ||
         label.toLowerCase().contains('chinese');
   }
+}
+
+/// 作品里的一位演员。头像用 `/Items/{id}/Images/Primary` 取。
+class EmbyPerson {
+  EmbyPerson({required this.id, required this.name, this.imageTag});
+
+  final String id;
+  final String name;
+  final String? imageTag;
 }

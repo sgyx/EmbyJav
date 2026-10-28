@@ -1,83 +1,108 @@
 # 客户端结构与页面
 
-> 类别：client · 更新：2026-10-26 · 状态：P0 播放验证版；P3 正式界面未开始
+> 类别：client · 更新：2026-10-28 · 状态：P3-1 已实现（导航框架、首页、片库、作品详情、搜索）；连真实 Emby 的界面验证未完成
 
 ## 一图流
 
 ```
-main.dart
+main.dart  StartupPage：先画界面，再初始化（失败时把错误显示在窗口里）
   ├── MediaKit.ensureInitialized()
-  ├── SessionStore.restore()  ── 有令牌 → LibraryPage
-  │                           └─ 没有   → LoginPage
-  │
-  ├── ui/  浏览界面层（JAV 专属）
-  │     LoginPage ──登录成功──▶ LibraryPage ──Movie──▶ PlayerPage
-  │                                   │
-  │                                   └──Series──▶ SeriesPage ──分段──▶ PlayerPage
-  │
-  ├── player/  播放器层（不区分内容类型）
-  │     PlaybackSession：media_kit Player + 上报节奏
-  │
-  └── emby/  接口层（不区分内容类型）
-        EmbyClient、EmbyItem、PlaybackTicket、EmbyException
+  └── SessionStore.restore()  ── 有令牌 → AppShell
+                              └─ 没有   → LoginPage ──登录成功──▶ AppShell
+
+AppShell（ui/app_shell.dart）
+  ├── 选媒体库（默认「视频」）→ LibraryRepository.load() 一次读完全部作品
+  ├── 宽度 ≥ 600（navBreakpoint）：左侧 NavigationRail（首页、片库、演员、厂牌、系列、VR、想要、设置）
+  │   窄屏：底部 NavigationBar（首页、片库、演员、想要），设置在首页右上角
+  ├── HomePage            继续观看 / 最近入库 / 常看演员 / VR 新入库
+  ├── LibraryBrowserPage  片库；VR 专区 = 固定 VR 筛选的同一个页面
+  ├── SettingsPage        服务器、重新读取片库、退出登录
+  └── 演员 / 厂牌 / 系列（P3-2）、想要（P5）目前是占位页
+
+任意页面 ──作品卡片──▶ WorkDetailPage ──播放──▶ PlayerPage
+任意页面 ──搜索图标──▶ SearchPage
+
+分层：ui/ → library/ → emby/，ui/ → player/ → emby/
 ```
 
-依赖方向：`ui/ → player/ → emby/`，`ui/ → emby/`。`emby/`、`player/` 不准引用 `ui/`。
+依赖方向：`ui/ → library/ → emby/`、`ui/ → player/ → emby/`。`emby/`、`player/` 不准引用 `ui/` 和 `library/`。
 
 ## 文件职责
 
 | 文件 | 职责 |
 |------|------|
-| `client/lib/main.dart` | 初始化 media_kit，按是否有保存的令牌决定首页；深色主题，种子色粉色 |
+| `client/lib/main.dart` | `StartupPage`：先显示启动页再初始化 media_kit、读登录状态；初始化失败时显示错误和调用栈（排查 Windows 白屏用） |
 | `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID。**不存密码** |
 | `client/lib/emby/emby_client.dart` | 全部 Emby 请求，见 `docs/emby/api_usage.md` |
-| `client/lib/emby/models.dart` | `EmbyItem`（只保留用得到的字段）、`PlaybackTicket` |
-| `client/lib/player/playback_session.dart` | 播放与上报，见 `docs/client/playback.md` |
+| `client/lib/emby/models.dart` | `EmbyItem`、`EmbyPerson`、`PlaybackTicket`、`ExternalSubtitle` |
+| `client/lib/library/work.dart` | **JAV 专属**：`codeKey` / `searchKey` 番号规范化、`WorkVersion`（从文件夹或文件名后缀认版本）、`Work`（同番号合并的一部作品）、`groupWorks` |
+| `client/lib/library/library_repository.dart` | **JAV 专属**：一次读完媒体库、按番号归并、本地筛选 / 排序 / 搜索、继续观看、常看演员 |
+| `client/lib/player/playback_session.dart` | 播放、上报、字幕，见 `docs/client/playback.md` |
+| `client/lib/ui/app_shell.dart` | `AppServices`（各页面共用的 client / store / repo，以及打开详情、搜索的方法）、导航框架、读库进度和失败重试 |
+| `client/lib/ui/home_page.dart` | 首页四块 |
+| `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序 |
+| `client/lib/ui/work_detail_page.dart` | 封面、资料、版本切换、播放按钮（继续 / 从头）、分段列表、同演员作品 |
+| `client/lib/ui/search_page.dart` | 输入即搜 |
+| `client/lib/ui/settings_page.dart` | 服务器、重新读取片库、退出登录 |
+| `client/lib/ui/widgets.dart` | 共用控件：`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
 | `client/lib/ui/login_page.dart` | 服务器地址 + 用户名 + 密码；上次的服务器地址会预填 |
-| `client/lib/ui/library_page.dart` | 选媒体库（过滤掉合集和播放列表，默认「视频」）、按加入时间倒序列 120 部、卡片显示番号 + 演员 + 进度条 + 「多段」角标 |
-| `client/lib/ui/series_page.dart` | 多段片：原标题、演员、各段的播放状态 |
-| `client/lib/ui/player_page.dart` | media_kit 自带控件 + 底部状态条（直传格式、文件大小、最近上报的位置和时间、错误） |
+| `client/lib/ui/player_page.dart` | media_kit 自带控件 + 右上角字幕菜单 + 底部状态条（直传格式、文件大小、最近上报、当前字幕、错误）；`fromStart` 参数用于「从头播放」 |
 
-## `EmbyItem` 的派生属性
+## 片库为什么一次读完、放在内存里
 
-| 属性 | 含义 |
+- 「视频」库约两千部，一次分页读完（`EmbyClient.allWorks`，每页 500）后，筛选、排序、搜索、同番号合并都在本地做，切换筛选是瞬时的。
+- **只放内存，不落盘**，App 重启或在设置里点「重新读取」时重新拉。这不违反「客户端不存片库副本」：没有持久化的副本，数据源仍然只有 Emby。
+- 观看状态在读库那一刻定格。播放回来后，详情页会重新取当前版本（`client.item` / `client.segments`），首页的「继续观看」每次进首页都重新请求；片库网格上的进度条要等「重新读取」才更新。
+
+## 作品（Work）的规则
+
+| 规则 | 实现 |
 |------|------|
-| `isMultiPart` | `type == 'Series'`，即多段片 |
-| `displayCode` | 卡片上的番号：`code`（外部 ID `num`）优先，没有用 `name`，统一大写 |
-| `resumePosition` / `runTime` | tick 换算成 `Duration` |
+| 同一部作品 | 按 `codeKey(ProviderIds.num ?? Name)` 归并：大写、`_` 和空格换成 `-`、数字去前导零 |
+| 版本标记 | 在文件夹名或文件名里定位番号，看它后面的后缀：`C` / `CH` → 中文字幕，`UC` / `U` → 无码，`4K` / `2160P` → 4K，都没有 → 原版 |
+| 主版本 | 有演员资料的优先，其次中文字幕版、原版、4K；卡片和详情页的资料取自主版本 |
+| VR | 番号前缀含 `VR`，或带 `VR` 标签 |
+| 中文字幕 | 有中文字幕版本，或标签含「中文字幕」「内嵌字幕」 |
+| 看过 / 看到一半 | 单文件片看 `UserData.Played` / `PlaybackPositionTicks`；多段片看剧集的 `UnplayedItemCount` 和 `RecursiveItemCount` |
+| 搜索 | 纯字母数字的输入按番号比对（忽略大小写、连字符、前导零）；含中文、日文的输入只比对演员、标题、厂牌 |
+
+番号本身仍然读 Emby 的外部 ID `num`，这里只做规范化和后缀识别，不从文件名里识别番号。
 
 ## 状态管理
 
-目前全部是 `StatefulWidget` + `setState`，`EmbyClient` 和 `SessionStore` 通过构造参数一路传下去。
-页面返回时（`Navigator.push(...).then`）重新拉列表，以刷新进度条。
-
-P3 页面变多后是否引入状态管理库**还没定**，引入前先登记到 `docs/QA_PENDING.md` 与用户确认。
+`StatefulWidget` + `setState`。各页面共用的东西放在 `AppServices`（`app_shell.dart`），通过构造参数传下去，没有引入状态管理库。
+引入状态管理库前先登记到 `docs/QA_PENDING.md` 与用户确认。
 
 ## 测试
 
 | 文件 | 内容 |
 |------|------|
 | `client/test/widget_test.dart` | `EmbyItem.fromJson`：Series 识别、番号取外部 ID、演员、续播位置换算 |
+| `client/test/library_test.dart` | 番号规范化、版本后缀识别（含番号里本身带 C、文件夹缺前导零）、同番号合并与主版本、VR / 多段 / 看过 / 看到一半、筛选、排序、搜索 |
+| `client/test/subtitle_test.dart` | 本机假 Emby：只列外挂文本字幕，字幕地址拼接 |
 | `client/test/login_check_test.dart` | 连真实 Emby 用不存在的账号登录，期望 401（证明请求没被代理拦成 502）。不传 `--dart-define=EMBY=…` 时跳过 |
 
 ## 怎么改 / 怎么新增
 
 **加一个页面：**
 
-1. 放在 `client/lib/ui/`，构造参数接收 `EmbyClient`（需要的话再加 `SessionStore`）。
-2. 数据一律通过 `EmbyClient` 取；需要新接口先加到接口层（`docs/emby/api_usage.md`）。
-3. 有播放入口的，push `PlayerPage(client:, itemId:, title:)`，返回时刷新数据。
-4. 更新本篇的一图流和文件职责表。
+1. 放在 `client/lib/ui/`，构造参数接收 `AppServices`。
+2. 作品数据从 `services.repo` 取；需要新的 Emby 接口先加到接口层（`docs/emby/api_usage.md`）。
+3. 打开作品用 `services.openWork(context, work)`，播放 push `PlayerPage(client:, itemId:, title:, fromStart:)`。
+4. 要出现在导航里的，加到 `app_shell.dart` 的 `_Dest` 和 `_page`；手机底部只放 4 个，其余从片库或首页进入。
+5. 更新本篇的一图流和文件职责表。
 
-**加一个本地设置：** 在 `SessionStore` 加 key 常量和读写方法。只存 Emby 存不下的东西，不缓存片库数据。
+**加一个筛选条件：** 在 `library_repository.dart` 的 `WorkFlag`（开关）或 `WorkQuery`（下拉）加字段，`query()` 里加判断，`library_test.dart` 加用例。
+
+**加一个本地设置：** 在 `SessionStore` 加 key 常量和读写方法。只存 Emby 存不下的东西，不持久化片库数据。
 
 ## 约定与禁止事项
 
-- ❌ 禁止在 `emby/`、`player/` 里写 JAV 专属逻辑（番号合并、VR 判断、标签映射）。
+- ❌ 禁止在 `emby/`、`player/` 里写 JAV 专属逻辑（番号合并、VR 判断、标签映射），这些放 `library/`。
   原因：方案里这两层要给以后的「普通影视」界面复用（`docs/方案.md` 5.3）。
+- ❌ 禁止把片库数据写到磁盘缓存。原因：Emby 是唯一数据源，落盘的副本会和 Infuse 等客户端对不上。
 - ❌ 禁止保存用户密码。原因：令牌够用；令牌失效时让用户重新登录。
 - ✅ 界面文案用中文。
-- ✅ 当前页面标题写着「localemby 播放验证」，是 P0 验证版的临时界面，**P3 会重做**，不要在它上面堆功能。
 
 ## 已知风险 / 待确认
 

@@ -30,7 +30,7 @@
 - **工具脚本**（`tools/`，Python，在 Windows 上运行）：只读摸底、多段片补 `tvshow.nfo`、按路径查条目。
 - **Windows 后台程序**（`backend/`，Python + FastAPI）：**还没开始写**，P2 才做。
 
-当前阶段：P0 播放验证 + P1 补资料。详见 `docs/architecture/overview.md` 的「当前进度」。
+当前阶段：P3-1 客户端界面。详见 `docs/architecture/overview.md` 的「当前进度」。
 
 ## 目录表
 
@@ -38,7 +38,8 @@
 |------|------|---------|
 | `client/lib/emby/` | Emby 接口层：登录、读片库、播放地址、进度上报 | ✅ |
 | `client/lib/player/` | 播放器层：media_kit 播放 + 上报节奏 | ✅ |
-| `client/lib/ui/` | 浏览界面层：登录、片库、多段片、播放页 | ✅ |
+| `client/lib/library/` | JAV 领域层：番号规范化、同番号合并、版本识别、本地筛选 / 排序 / 搜索 | ✅ |
+| `client/lib/ui/` | 浏览界面层：导航框架、首页、片库、详情、搜索、设置、播放页 | ✅ |
 | `client/lib/session_store.dart` | 本地保存服务器地址、令牌、设备 ID、上次选的媒体库 | ✅ |
 | `tools/` | Windows 上运行的摸底与维护脚本 | ✅ |
 | `docs/` | 方案文档 + AI 知识库 | ✅ |
@@ -46,7 +47,7 @@
 | `_scratch/` | 临时脚本（如 `mock_emby.py` 假 Emby） | ❌ |
 | `_survey_in*/` | Windows 上跑出的摸底结果，含片库路径等个人数据 | ❌ |
 
-依赖方向（客户端）：`ui/ → player/ → emby/`，`ui/ → emby/`。`emby/` 和 `player/` 不区分内容类型，**不准**引用 `ui/`。
+依赖方向（客户端）：`ui/ → library/ → emby/`，`ui/ → player/ → emby/`。`emby/` 和 `player/` 不区分内容类型，**不准**引用 `ui/`、`library/`。
 
 ## 常用命令
 
@@ -84,7 +85,8 @@ python3 tools/check_docs.py                          # 知识库自检
 
 - ✅ P0 ①②③ Emby 摸底、设置检查、剧集层检查（结论在 `docs/方案.md` 第 11、12 节）
 - ✅ P1 ① 关闭「视频」库 NFO 写回 ② 220 部多段片补 `tvshow.nfo`，演员 / 番号覆盖 100%
-- 🟡 P0 ④ 客户端播放验证：macOS、Android（小米 15 Pro）能编译运行；播放与 Infuse 续播的验证结果还没回填，Windows 未验证
-- ⬜ P0' Quest + Skybox 验证、P1 ③④ 冲突文件溯源与杂项清理
-- ⬜ P2 后台程序与导入、P3 客户端 MVP、P4 Quest 适配、P5 订阅
+- ✅ P0 ④ 客户端播放验证：Mac、Android 播放、上报、Infuse 续播通过；字幕已实现待实测；Windows 白屏暂缓
+- ✅ P0' Quest 播放器定为 DeoVR（VR 不做续播）
+- 🟡 P3-1 导航、首页、片库、详情、搜索：代码完成、测试通过，连真实 Emby 的界面验证未完成
+- ⬜ P1 ③④ 冲突文件溯源与杂项清理、P2 后台程序与导入、P3-2 / P3-3、P4 Quest 适配、P5 订阅
 - ✅ AI 知识库（`docs/`）+ `tools/check_docs.py` 自检

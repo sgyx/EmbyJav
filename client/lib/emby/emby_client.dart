@@ -109,15 +109,37 @@ class EmbyClient {
   }
 
   /// 某个媒体库里的作品：单文件片是 Movie，多段片是 Series。
-  Future<List<EmbyItem>> latestWorks(String parentId, {int limit = 120}) async {
-    final body = await _get('/Users/$userId/Items', {
+  static const _workFields =
+      'ProviderIds,OriginalTitle,People,Studios,TagItems,Genres,UserData,'
+      'DateCreated,PremiereDate,Path,RecursiveItemCount';
+
+  /// 媒体库里的全部作品：单文件片是 Movie，多段片是 Series。分页读完。
+  Future<List<EmbyItem>> allWorks(String parentId, {int pageSize = 500}) async {
+    final all = <EmbyItem>[];
+    while (true) {
+      final body = await _get('/Users/$userId/Items', {
+        'ParentId': parentId,
+        'Recursive': 'true',
+        'IncludeItemTypes': 'Movie,Series',
+        'Fields': _workFields,
+        'StartIndex': '${all.length}',
+        'Limit': '$pageSize',
+      }) as Map<String, dynamic>;
+      final page = EmbyItem.listFrom(body);
+      all.addAll(page);
+      final total = (body['TotalRecordCount'] as num?)?.toInt() ?? all.length;
+      if (page.isEmpty || all.length >= total) return all;
+    }
+  }
+
+  /// 看到一半的条目（影片或多段片的某一段），最近播放的在前。
+  Future<List<EmbyItem>> resumeItems(String parentId, {int limit = 40}) async {
+    final body = await _get('/Users/$userId/Items/Resume', {
       'ParentId': parentId,
       'Recursive': 'true',
-      'IncludeItemTypes': 'Movie,Series',
-      'SortBy': 'DateCreated,SortName',
-      'SortOrder': 'Descending',
+      'MediaTypes': 'Video',
       'Limit': '$limit',
-      'Fields': 'ProviderIds,OriginalTitle,People,Studios,UserData',
+      'Fields': 'UserData,ProviderIds',
     });
     return EmbyItem.listFrom(body);
   }
@@ -134,6 +156,26 @@ class EmbyClient {
   Future<EmbyItem> item(String id) async {
     final body = await _get('/Users/$userId/Items/$id');
     return EmbyItem.fromJson(body as Map<String, dynamic>);
+  }
+
+  /// 横版封面（fanart）；没有时退回竖版海报。
+  String backdropUrl(EmbyItem item, {int maxWidth = 800}) {
+    if (item.backdropTags.isEmpty) return imageUrl(item, maxWidth: maxWidth);
+    return _uri('/Items/${item.id}/Images/Backdrop/0', {
+      'maxWidth': '$maxWidth',
+      'tag': item.backdropTags.first,
+      'quality': '90',
+    }).toString();
+  }
+
+  /// 演员头像；Emby 里没有头像时返回 null。
+  String? personImageUrl(EmbyPerson person, {int maxWidth = 200}) {
+    if (person.id.isEmpty || person.imageTag == null) return null;
+    return _uri('/Items/${person.id}/Images/Primary', {
+      'maxWidth': '$maxWidth',
+      'tag': person.imageTag!,
+      'quality': '90',
+    }).toString();
   }
 
   String imageUrl(

@@ -1,6 +1,6 @@
 # 「视频」库的片库约定
 
-> 类别：emby · 更新：2026-10-26 · 状态：P1 补资料后的现状
+> 类别：emby · 更新：2026-10-28 · 状态：P1 补资料后的现状
 
 数据来自三次 Windows 摸底（`docs/方案.md` 第 11–13 节）。本篇说**客户端读数据时该怎么理解它**。
 
@@ -37,12 +37,16 @@
 | 番号 | `ProviderIds.num` | 单文件 99% 有，多段片剧集层 220/220 有。没有时退回 `Name`。**文件夹名大小写不统一、可能缺前导零**（`PRDVR-44` 实为 `PRDVR-044`），不要用文件夹名当番号 |
 | 另一种番号 | `ProviderIds.cid` | DMM 的内部 ID，如 `13dsvr00047` |
 | 标题 | `OriginalTitle`（日文原标题） | `Name` 通常就是番号 |
-| 演员 | `People` 里 `Type == "Actor"` 的 | |
+| 演员 | `People` 里 `Type == "Actor"` 的 | 头像用 `People[].Id` + `PrimaryImageTag`（`EmbyPerson`）；头像覆盖率还没统计 |
 | 厂牌 | `Studios` | |
-| 类型 / 标签 | `Genres` / `Tags` | 很脏，见下文「标签」 |
+| 类型 / 标签 | `Genres` + `TagItems`（4.8 起；旧版本是 `Tags`） | 客户端合并成 `EmbyItem.tags`。很脏，见下文「标签」 |
 | 系列 | 合集（BoxSet） | 媒体库列表里 `CollectionType == "boxsets"` 的视图 |
-| 海报 / 背景图 | `ImageTags.Primary` / `BackdropImageTags` | 100% 都有。客户端目前只读了 `ImageTags` |
+| 海报 / 背景图 | `ImageTags.Primary` / `BackdropImageTags` | 100% 都有。竖版卡片用 Primary，横版卡片和详情页大图用 Backdrop |
 | 续播位置 | `UserData.PlaybackPositionTicks` | tick 单位，见 `docs/emby/api_usage.md` |
+| 看过 / 播放次数 / 最近播放 | `UserData.Played` / `PlayCount` / `LastPlayedDate` | 首页「常看演员」按播放次数排 |
+| 多段片进度 | 剧集的 `UserData.UnplayedItemCount` + `RecursiveItemCount` | 还剩几段没看 / 一共几段 |
+| 版本后缀 | `Path`（文件夹名或文件名） | `-C` 中文字幕、`-UC` 无码、`-4K` 4K；规则在 `client/lib/library/work.dart` |
+| 入库 / 发行日期 | `DateCreated` / `PremiereDate` | 片库按这两个排序 |
 
 ## 多段片
 
@@ -54,8 +58,7 @@
 ## 多版本
 
 - 一个版本 = 一个文件夹 = 一个 Emby 条目，文件夹名后缀表示版本：`-C`（内嵌中文字幕）、`-4K`、`-UC` 等。
-- **不依赖 Emby 的多版本识别**（它要求文件名以文件夹名开头，现有结构不满足）。客户端按 `num` 合并成一张卡，卡内切换版本。
-  （当前 P0 验证版还没做合并，片库页是一个条目一张卡。）
+- **不依赖 Emby 的多版本识别**（它要求文件名以文件夹名开头，现有结构不满足）。客户端按 `num` 合并成一张卡，详情页切换版本（P3-1 已实现，`client/lib/library/work.dart`）。
 
 ## VR
 

@@ -11,11 +11,15 @@ class PlayerPage extends StatefulWidget {
     required this.client,
     required this.itemId,
     required this.title,
+    this.fromStart = false,
   });
 
   final EmbyClient client;
   final String itemId;
   final String title;
+
+  /// 从头播放，忽略 Emby 记录的续播位置。
+  final bool fromStart;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -40,7 +44,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _start() async {
     try {
       final item = await widget.client.item(widget.itemId);
-      await _session.open(item);
+      await _session.open(item, fromStart: widget.fromStart);
       setState(() => _ready = true);
     } catch (e) {
       setState(() => _error = '$e');
