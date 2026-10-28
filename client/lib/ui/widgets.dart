@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../emby/emby_client.dart';
+import '../emby/image_cache.dart';
 import '../emby/models.dart';
 import '../library/library_repository.dart';
 import '../library/work.dart';
@@ -34,7 +35,7 @@ String formatDate(DateTime? d) => d == null
     ? '-'
     : '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-/// 网络图片：加载中和失败都显示低一档的底色块；按显示宽度解码，省内存。
+/// 网络图片：加载中和失败都显示低一档的底色块；按显示宽度解码，省内存；落盘缓存。
 class NetImage extends StatelessWidget {
   const NetImage(
     this.url, {
@@ -50,10 +51,14 @@ class NetImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final placeholder = ColoredBox(color: AppTokens.of(context).sunk);
-    return Image.network(
-      url,
+    return Image(
+      // 磁盘缓存，键不含服务器地址：内网和 Tailscale 两个地址共用一份（emby/image_cache.dart）
+      image: ResizeImage.resizeIfNeeded(
+        decodeWidth,
+        null,
+        EmbyImageProvider.of(url),
+      ),
       fit: fit,
-      cacheWidth: decodeWidth,
       gaplessPlayback: true,
       errorBuilder: (_, _, _) => placeholder,
       frameBuilder: (_, child, frame, wasSync) =>
@@ -677,7 +682,7 @@ class PersonAvatar extends StatelessWidget {
     return CircleAvatar(
       radius: radius,
       backgroundColor: t.sunk,
-      foregroundImage: url == null ? null : NetworkImage(url),
+      foregroundImage: url == null ? null : EmbyImageProvider.of(url),
       child: Text(
         person.name.isEmpty ? '?' : person.name.characters.first,
         style: TextStyle(fontSize: radius * 0.7, color: t.ink2),

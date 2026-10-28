@@ -42,6 +42,7 @@ AppShell（ui/app_shell.dart）
 | `client/lib/platform.dart` | `AppPlatform`：`isQuest`（Mac 上可用 `--dart-define=QUEST=true` 假装）、`isInstalled`、`launch`。安卓实现在 `MainActivity.kt` |
 | `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID、深浅色偏好（退出登录时保留）、用户名、最近用过的服务器地址。**不存密码** |
 | `client/lib/emby/emby_client.dart` | 全部 Emby 请求，见 `docs/emby/api_usage.md` |
+| `client/lib/emby/image_cache.dart` | 封面、头像的磁盘缓存（`EmbyImageCache` + `EmbyImageProvider`），见下文「图片缓存」 |
 | `client/lib/emby/models.dart` | `EmbyItem`、`EmbyPerson`、`PlaybackTicket`、`ExternalSubtitle` |
 | `client/lib/library/work.dart` | **JAV 专属**：`codeKey` / `searchKey` 番号规范化、`WorkVersion`（从文件夹或文件名后缀认版本）、`Work`（同番号合并的一部作品）、`groupWorks` |
 | `client/lib/library/library_repository.dart` | **JAV 专属**：一次读完媒体库、按番号归并、本地筛选 / 排序 / 搜索（`query` 可限定在一组作品里）、继续观看、演员统计与常合作演员、厂牌分组、系列（合集）读取与反查、标签整理开关 |
@@ -53,7 +54,7 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序 |
 | `client/lib/ui/work_detail_page.dart` | 封面、资料（番号大标题、厂牌 / 系列（可点）/ 发行 / 时长、演员胶囊（可点）、标签）、版本切换（`Pill`）、播放按钮（继续 / 从头）、分段列表、同系列作品、同演员作品。窗口宽 ≥ 760 时左封面右资料，内容最宽 1280 |
 | `client/lib/ui/search_page.dart` | 输入即搜；顶部是和一级页面同款的胶囊输入框 |
-| `client/lib/ui/settings_page.dart` | 服务器、重新读取片库、标签整理入口、外观（跟随系统 / 浅色 / 深色）、退出登录 |
+| `client/lib/ui/settings_page.dart` | 服务器（更换地址）、重新读取片库、图片缓存（占用 / 清除）、标签整理入口、外观（跟随系统 / 浅色 / 深色）、退出登录 |
 | `client/lib/ui/actors_page.dart` | 演员列表（按名字过滤、按作品数 / 最近入库 / 名字排序、头像覆盖率）、`ActorTile`、演员页（`actorPage`：头像、统计、常合作演员 + 作品网格） |
 | `client/lib/ui/group_list_page.dart` | 厂牌、系列列表：并排三张海报的卡片，异步加载（系列要等合集读完） |
 | `client/lib/ui/work_collection_page.dart` | 一组作品的页面（演员、厂牌、系列共用）：可自定义页头 + 筛选（未看、看到一半、中文字幕、VR）+ 排序（默认发行日期）+ 网格，页头跟着网格滚 |
@@ -99,6 +100,13 @@ AppShell（ui/app_shell.dart）
 - **只放内存，不落盘**，App 重启或在设置里点「重新读取」时重新拉。这不违反「客户端不存片库副本」：没有持久化的副本，数据源仍然只有 Emby。
 - 观看状态在读库那一刻定格。播放回来后，详情页会重新取当前版本（`client.item` / `client.segments`），首页的「继续观看」每次进首页都重新请求；片库网格上的进度条要等「重新读取」才更新。
 
+## 图片缓存
+
+- 封面、头像都经过 `EmbyImageProvider` → `EmbyImageCache.load`：先查磁盘，没有再下载（直连、10 秒连接超时），写临时文件再改名落盘。
+- **缓存键不含服务器地址**：`{条目 ID}_{图片类型}{序号}_{Emby 图片 tag}_w{宽度}`。在家用内网地址、在外面用 Tailscale 地址看到的同一部片、同一位演员只存一份；Emby 换图后 tag 变了，自然取新图。没有 tag 的地址不缓存。内存缓存（Flutter 的 ImageCache）也按这个键认图。
+- 目录：系统缓存目录下的 `emby_images/`（macOS 在 `~/Library/Containers/com.localemby.localemby/Data/Library/Caches/…`）。**不设上限、不自动清理**（用户决定，2026-10-28）；设置页「图片缓存」显示占用、可手动清除。
+- 只缓存图片，不缓存片库数据，不违反「Emby 是唯一数据源」。
+
 ## 作品（Work）的规则
 
 | 规则 | 实现 |
@@ -143,6 +151,7 @@ AppShell（ui/app_shell.dart）
 | `client/test/connection_test.dart` | 连不上时的异常和文案（不含 Socket 原文）、Emby 长堆栈只留第一行、换地址时带原令牌验证。要真的发网络请求，**不能和 testWidgets 放一个文件**（那会把 HttpClient 换成一律返回 400 的假实现） |
 | `client/test/login_page_test.dart` | 最近地址去重和排序；登录页显示原因、预填用户名、列出最近地址、点胶囊换地址 |
 | `client/test/exit_guard_test.dart` | 安卓上返回：先交给 onBack（回首页），再提示，两秒内第二次才退出 |
+| `client/test/image_cache_test.dart` | 换地址缓存键不变、换图键变、没 tag 不缓存；第一次下载落盘、换地址直接读磁盘；要真的发网络请求，不和 testWidgets 放一起 |
 | `client/test/login_check_test.dart` | 连真实 Emby 用不存在的账号登录，期望 401（证明请求没被代理拦成 502）。不传 `--dart-define=EMBY=…` 时跳过 |
 
 ## 怎么改 / 怎么新增

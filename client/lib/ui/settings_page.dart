@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../emby/image_cache.dart';
 import 'app_shell.dart';
 import 'login_page.dart';
 import 'tag_review_page.dart';
@@ -60,6 +61,7 @@ class SettingsPage extends StatelessWidget {
               child: const Text('重新读取'),
             ),
           ),
+          const _ImageCacheTile(),
           ListTile(
             leading: const Icon(Icons.sell_outlined),
             title: const Text('标签整理'),
@@ -165,6 +167,52 @@ class _ThemeModePicker extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// 图片缓存：显示占用、可清除。清除后图片会重新从 Emby 下载。
+class _ImageCacheTile extends StatefulWidget {
+  const _ImageCacheTile();
+
+  @override
+  State<_ImageCacheTile> createState() => _ImageCacheTileState();
+}
+
+class _ImageCacheTileState extends State<_ImageCacheTile> {
+  int? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _measure();
+  }
+
+  Future<void> _measure() async {
+    try {
+      final bytes = await EmbyImageCache.instance.size();
+      if (mounted) setState(() => _bytes = bytes);
+    } catch (_) {
+      // 取不到缓存目录（比如测试环境）时只是不显示大小
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mb = _bytes == null
+        ? '…'
+        : (_bytes! / 1024 / 1024).toStringAsFixed(0);
+    return ListTile(
+      leading: const Icon(Icons.image_outlined),
+      title: const Text('图片缓存'),
+      subtitle: Text('$mb MB，不设上限；内网和 Tailscale 地址共用'),
+      trailing: TextButton(
+        onPressed: () async {
+          await EmbyImageCache.instance.clear();
+          await _measure();
+        },
+        child: const Text('清除'),
       ),
     );
   }

@@ -20,7 +20,7 @@ Future<void> main() async {
   runApp(const LocalEmbyApp());
 }
 
-/// 封面、头像走的是 Flutter 自带的 `Image.network`，它的 HttpClient 会读环境变量里的代理，
+/// 封面、头像以前走 Flutter 自带的 `Image.network`（现在是 emby/image_cache.dart 自己下载），它们的 HttpClient 会读环境变量里的代理，
 /// 不经过 `EmbyClient._http`。本机代理转发 Tailscale 地址时会偶发 502，所以全局直连。
 /// 以后要访问外网（如 Gfriends 头像）时，那一处单独配代理，不要去掉这里。
 class _DirectHttpOverrides extends HttpOverrides {

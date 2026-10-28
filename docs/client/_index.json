@@ -66,7 +66,14 @@
         "预测性返回",
         "enableOnBackInvokedCallback",
         "FadeForwardsPageTransitionsBuilder",
-        "exit_guard_test"
+        "exit_guard_test",
+        "EmbyImageCache",
+        "EmbyImageProvider",
+        "image_cache.dart",
+        "图片缓存",
+        "emby_images",
+        "image_cache_test",
+        "path_provider"
       ],
       "sections": [
         {
@@ -84,6 +91,10 @@
         {
           "title": "Quest 布局",
           "about": "isQuest 时默认 VR 专区、字放大、卡片放大"
+        },
+        {
+          "title": "图片缓存",
+          "about": "磁盘缓存、键不含服务器地址、上限与清理"
         },
         {
           "title": "作品（Work）的规则",

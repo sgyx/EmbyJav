@@ -78,6 +78,7 @@ python3 tools/check_docs.py                          # 知识库自检
 | `client/lib/emby/emby_client.dart` 的 `_http`、`client/lib/main.dart` 的 `_DirectHttpOverrides` | `findProxy = DIRECT` 是故意的（后者管封面、头像）。删掉后在开了代理的机器上请求 502，且报错看起来像服务器挂了 |
 | `client/lib/emby/emby_client.dart` 的 `_progressBody` | Emby 的时间单位是 tick（1 tick = 100 ns，`微秒 × 10`）。单位错了不报错，只表现为 Infuse 里续播位置离谱 |
 | `client/lib/player/playback_session.dart` | 上报顺序 Playing → Progress → Stopped 不能乱；漏报 Stopped 时 Emby 会一直显示「正在播放」，续播位置也可能不更新 |
+| `client/lib/emby/image_cache.dart` 的 `keyFor` | 缓存键故意不含服务器地址（内网 / Tailscale 共用一份）。键里要留着 Emby 的图片 tag，去掉的话换了封面也一直显示旧图 |
 | `client/lib/emby/models.dart` 的 `fromJson` | 字段名大小写要和 Emby 一致（`ProviderIds.num` 也兼容 `Num`）。取错字段不报错，只是卡片上没番号 |
 | `tools/series_nfo.py` 的 `apply` / `rollback` | 直接写 NAS 上的 `tvshow.nfo`。备份路径是媒体库根目录上一级的 `_localemby_backup/series_nfo/`，改备份逻辑前先读 `docs/tools/series_nfo.md` |
 | `tools/gfriends_avatars.py` 的 `apply` | 直接改 Emby 的演员图片。必须先写 `_survey/avatar_backup/manifest.json` 再上传，否则中断后还原不了 |
