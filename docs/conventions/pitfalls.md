@@ -297,3 +297,30 @@ ERR: SwapChain11.cpp … Could not create depthstencil surface for new swap chai
 - Windows 上画面超过 4096×2160 的片打开前就拦下（`PlaybackSession.maxVideoPixels`，宽高取自 Emby 的 PlaybackInfo），
   弹窗「这台电脑放不了这部片」后退出播放页；没开始播，不上报进度。被拦的都是本来就看不了的。
 - 只限 Windows：崩溃只在这里出现过；Mac、安卓没测过，不拦。换了显卡更好的电脑想放开，改 `_windowsMaxPixels`。
+
+---
+
+## [2026-10-29] Windows 上第一次编安卓包，卡在下载 Gradle
+
+**现象**
+
+`flutter build apk` 停在 `Running Gradle task 'assembleRelease'...` 不动。Gradle 在下载 `gradle-9.3.1-all.zip`（约 235 MB），
+直连 GitHub，每秒十几 KB，要下好几个小时。
+
+**根因**
+
+Gradle（包括下载 Gradle 本体的 wrapper）是 Java 程序，**不读 `HTTP_PROXY` 环境变量**，只认 Java 的代理参数。
+本机的 Gradle 目录是 `GRADLE_USER_HOME=D:\gradle-home`，不在用户目录下。
+
+**结论**
+
+- 编译时用 `JAVA_TOOL_OPTIONS` 给所有 Java 进程临时加代理（只对这次命令生效，不改电脑设置），端口按本机代理填：
+
+  ```bash
+  export JAVA_TOOL_OPTIONS="-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=7897 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7897 -Dhttp.nonProxyHosts=localhost|127.*|192.168.*"
+  flutter build apk --release --target-platform android-arm64
+  ```
+
+- 已经卡住时：停掉编译，用 `curl --proxy` 把 zip 下到 `D:\gradle-home\wrapper\dists\gradle-9.3.1-all\<哈希目录>\`，删掉 `.part`，再编。
+- 加了代理后 NDK 28.2、CMake 3.22.1 自动下载安装，整个第一次编译约 11 分钟。Quest 只要 `android-arm64`，少编两种架构。
+

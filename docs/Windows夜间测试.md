@@ -548,6 +548,28 @@ small_video 0、unknown 0、conflict_video 0
      - 或者临时把存储方式打开，再搜。**打开 NFO 写回会改 NAS 上的 `.nfo`**，P1 ① 关掉它就是为了这个，要先想清楚。
      - 另外：客户端自己的搜索不受影响（本地筛选）。
 
+**用户反馈（2026-10-29 凌晨 Quest 3 实测，明天修改）**：
+
+Release 版（`flutter build apk --release --target-platform android-arm64`，本机调试签名）用 adb 装到 Quest 3 上，能打开到登录页。
+
+5. **Quest 上显示成了手机样式（窄屏），应该是宽屏**。
+   - 现状：Quest 上出现的是窄屏布局（底部标签栏），不是左侧侧栏。窄屏 / 宽屏按逻辑宽度 `navBreakpoint = 600` 分（`client/lib/ui/widgets.dart`）。
+   - 原因未查：Quest 屏幕密度 200dpi（`adb shell wm density`），平面窗口的逻辑宽度可能不到 600。Quest 上整体字号还放大了 1.15 倍。
+     明天先连上 Quest 用 `adb shell dumpsys activity top` 看 App 窗口的 `w…dp`，确认原因再改。
+   - 可能的改法（待确认原因后选）：`AppPlatform.isQuest` 时固定用宽屏布局；或者调大 Quest 平面窗口的默认尺寸（`AndroidManifest.xml` 里 Quest 的窗口尺寸声明）。
+     不能只改 `navBreakpoint`，那样手机横屏也会变。
+   - 改完要过 `layout_test.dart`（`docs/client/structure.md`「多端」），Quest 窗口尺寸加进测试。
+6. **普通（非 VR）片也要能交给 DeoVR、Skybox 播放，同时保留直接播放**。
+   - 现状：只有 VR 片在 Quest 上出现「在 DeoVR 播放」「用 Skybox」（`client/lib/ui/work_detail_page.dart` 的 `_vrPlayButtons`），普通片只能在 App 里直接播。
+   - 要的：Quest 上普通片的详情页三个都有：直接播放（继续 / 从头，保留续播和进度上报）、在 DeoVR 播放、用 Skybox 播放。
+   - 怎么交给 DeoVR：沿用 `client/lib/player/vr_handoff.dart`（本机 JSON + `deovr://`），投影换成平面（DeoVR JSON 的 `screenType` 用平面、`stereoMode` 为 `off`），具体写法按 DeoVR 文档核对。
+     Skybox 现在就是把直传地址用 `VIEW` 交出去，普通片应该能直接用，要实测它会不会按 VR 片去显示。
+   - **待用户确认**：
+     - 普通片交给 DeoVR / Skybox 后，要不要像 VR 片一样「跳转成功就标记已看」？那边播放没有进度回报，标了已看会让 Infuse 那边续播位置清零；不标的话在 App 里看不出看过。
+     - 多段片交给 DeoVR：是像 VR 片一样传整个片单，还是只传当前那一段？
+     - 只在 Quest 上出现，还是安卓手机上装了 DeoVR / Skybox 时也出现？
+   - 改完要同步 `docs/client/playback.md`「Quest3 / VR」一节。
+
 ---
 
 ## 9. 常见问题
