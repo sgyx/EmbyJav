@@ -18,3 +18,6 @@ _backend_work/
 
 # Android 发布签名的密钥和密码（只在本机，内容填进 GitHub 仓库的 Secrets）
 _secrets/
+
+# IDE（Android Studio / IntelliJ）自动生成的项目文件，含本机路径
+.idea/
