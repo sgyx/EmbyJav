@@ -234,3 +234,28 @@ Mac 上碰巧来得及，Windows（尤其 Debug 版）来不及。
 - 换硬解方式（`hwdec`）、关 GPU 加速都没用，排查时别往这个方向走。
 - 本机装着 ToDesk、GameViewer 的虚拟显卡，和这个问题无关。
 
+
+---
+
+## [2026-10-28] Windows 上片库滑动、拖进度条「卡卡的」
+
+**现象**
+
+从 Android Studio 点运行（默认 Debug），片库上下滑、播放时拖进度条都觉得卡。
+
+**实测**（`flutter drive` 连真实 Emby，内网，同一台 Windows，Iris Xe）
+
+| | Debug | Profile（≈ Release） |
+|---|---|---|
+| 片库滚轮滑动，超过 16 ms 的帧 | 约 15%（构建最长 41 ms） | 0（构建最长 5 ms） |
+| 拖动跳转后恢复播放 | — | 约 0.6–1 秒 |
+| 方向键 ±10 秒 | — | 约 0.1–0.4 秒 |
+
+**结论**
+
+- 滑动卡是 **Debug 模式**造成的，代码没问题。看流畅度一律用 `flutter run --release`（或 `--profile`）或安装包。
+- 跳转约 0.6–1 秒是精确跳转（先到前一个关键帧再解码到目标）的固定开销，和网络、解码方式无关：
+  - 网络：随机位置首字节约 35 ms，4 MB 约 100 ms。
+  - `hwdec` 设成 `no` / `d3d11va` / `auto-safe` / 默认（实际是 `d3d11va-copy`）耗时都一样；`cache-on-disk=no` 也一样。
+  - `hr-seek=no`（只跳关键帧）不能用：这些片关键帧间隔长，落点会差好几秒。
+- media_kit 自带的桌面进度条拖动时每移动一下就跳一次（`material_desktop.dart` 的 `onPointerMove`），实测连跳 20 次后松手只比单次跳转慢约 0.2 秒，不值得为此自己写进度条。
