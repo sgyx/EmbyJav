@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../emby/emby_client.dart';
 import '../session_store.dart';
 import 'app_shell.dart';
+import 'theme.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key, required this.store});
@@ -55,53 +56,119 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    Widget field(String label, Widget input) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: t.ink2,
+            ),
+          ),
+          const SizedBox(height: 6),
+          input,
+        ],
+      ),
+    );
+
     return Scaffold(
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '连接 Emby',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 24),
-                TextField(
-                  controller: _server,
-                  decoration: const InputDecoration(
-                    labelText: '服务器地址',
-                    hintText: 'http://100.x.x.x:8096',
-                  ),
-                ),
-                TextField(
-                  controller: _user,
-                  decoration: const InputDecoration(labelText: '用户名'),
-                ),
-                TextField(
-                  controller: _password,
-                  obscureText: true,
-                  decoration: const InputDecoration(labelText: '密码'),
-                  onSubmitted: (_) => _login(),
-                ),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _busy ? null : _login,
-                  child: Text(_busy ? '连接中…' : '登录'),
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 16),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: AutofillGroup(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text(
-                    _error!,
+                    'EMBYJAV',
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.6,
+                      color: t.ink,
                     ),
                   ),
+                  const SizedBox(height: 28),
+                  Text(
+                    '连接 Emby',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '片库和观看记录都在 Emby 上，和 Infuse 等客户端互通。',
+                    style: TextStyle(fontSize: 13, color: t.muted),
+                  ),
+                  const SizedBox(height: 28),
+                  field(
+                    '服务器地址',
+                    TextField(
+                      controller: _server,
+                      keyboardType: TextInputType.url,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        hintText: 'http://100.x.x.x:8096',
+                      ),
+                    ),
+                  ),
+                  field(
+                    '用户名',
+                    TextField(
+                      controller: _user,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.username],
+                    ),
+                  ),
+                  field(
+                    '密码',
+                    TextField(
+                      controller: _password,
+                      obscureText: true,
+                      autofillHints: const [AutofillHints.password],
+                      onSubmitted: (_) => _login(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(42),
+                    ),
+                    onPressed: _busy ? null : _login,
+                    child: Text(_busy ? '连接中…' : '登录'),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.error.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(
+                          AppTokens.radiusControl,
+                        ),
+                      ),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

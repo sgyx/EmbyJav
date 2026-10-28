@@ -3,8 +3,11 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../emby/emby_client.dart';
 import '../player/playback_session.dart';
+import 'theme.dart';
+import 'widgets.dart';
 
 /// 播放页：media_kit 自带的桌面/移动控件，底部显示进度上报状态，便于验证。
+/// 不管 App 是深色还是浅色，播放页固定用深色：画面四周是黑边，浅色的顶栏会很刺眼。
 class PlayerPage extends StatefulWidget {
   const PlayerPage({
     super.key,
@@ -58,11 +61,36 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   /// 字幕菜单：外挂字幕（来自 Emby）、内嵌轨道（来自视频文件）、关闭。
-  Widget _subtitleMenu() {
+  Widget _subtitleMenu(BuildContext context) {
+    final t = AppTokens.of(context);
     return PopupMenuButton<void Function()>(
-      icon: const Icon(Icons.subtitles_outlined),
       tooltip: '字幕',
+      position: PopupMenuPosition.under,
       onSelected: (action) => action(),
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: t.line),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.subtitles_outlined, size: 16, color: t.ink2),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 180),
+              child: Text(
+                _session.currentSubtitleLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: t.ink2),
+              ),
+            ),
+          ],
+        ),
+      ),
       itemBuilder: (_) {
         final externals = _session.ticket?.externalSubtitles ?? const [];
         final embedded = _session.embeddedSubtitles;
@@ -75,7 +103,11 @@ class _PlayerPageState extends State<PlayerPage> {
           value: action,
           child: Row(
             children: [
-              Icon(selected ? Icons.check : null, size: 18),
+              Icon(
+                selected ? Icons.check : null,
+                size: 16,
+                color: AppTokens.of(context).accent,
+              ),
               const SizedBox(width: 8),
               Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
             ],
@@ -115,39 +147,84 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   Widget build(BuildContext context) {
+    return Theme(
+      data: buildTheme(Brightness.dark),
+      child: Builder(builder: _build),
+    );
+  }
+
+  Widget _build(BuildContext context) {
+    final t = AppTokens.of(context);
     final ticket = _session.ticket;
     final at = _session.lastReportedAt;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
-        actions: [if (_ready) _subtitleMenu()],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: _error != null
-                ? Center(child: Text(_error!))
-                : !_ready
-                ? const Center(child: CircularProgressIndicator())
-                : Video(controller: _session.controller),
-          ),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: Colors.black54,
-            child: Text(
-              [
-                if (ticket != null)
-                  '直传 ${ticket.container.toUpperCase()} · ${(ticket.size / 1024 / 1024 / 1024).toStringAsFixed(2)} GB',
-                '最近上报 ${_format(_session.lastReported)}'
-                    '${at == null ? '' : '（${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}:${at.second.toString().padLeft(2, '0')}）'}',
-                if (_ready) '字幕 ${_session.currentSubtitleLabel}',
-                if (_session.lastError != null) _session.lastError!,
-              ].join('    '),
-              style: const TextStyle(fontSize: 12),
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Row(
+                children: [
+                  RoundIconButton(
+                    icon: Icons.arrow_back,
+                    tooltip: '返回',
+                    onTap: () => Navigator.of(context).maybePop(),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: t.ink,
+                      ),
+                    ),
+                  ),
+                  if (_ready) _subtitleMenu(context),
+                ],
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              child: _error != null
+                  ? EmptyHint(icon: Icons.error_outline, text: _error!)
+                  : !_ready
+                  ? const Center(
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : Video(controller: _session.controller),
+            ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: t.lineSoft)),
+              ),
+              child: Text(
+                [
+                  if (ticket != null)
+                    '直传 ${ticket.container.toUpperCase()} · ${(ticket.size / 1024 / 1024 / 1024).toStringAsFixed(2)} GB',
+                  '最近上报 ${_format(_session.lastReported)}'
+                      '${at == null ? '' : '（${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}:${at.second.toString().padLeft(2, '0')}）'}',
+                  if (_ready) '字幕 ${_session.currentSubtitleLabel}',
+                  if (_session.lastError != null) _session.lastError!,
+                ].join('    '),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: t.muted,
+                  fontFeatures: tabular,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

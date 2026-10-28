@@ -183,6 +183,120 @@ class SearchPill extends StatelessWidget {
   }
 }
 
+/// 圆形图标按钮：返回、字幕等。带一圈细线，在封面或黑色播放画面上也看得清。
+class RoundIconButton extends StatelessWidget {
+  const RoundIconButton({
+    super.key,
+    required this.icon,
+    required this.onTap,
+    this.tooltip,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    final button = HoverSurface(
+      onTap: onTap,
+      radius: 999,
+      padding: EdgeInsets.zero,
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: t.line),
+        ),
+        child: Icon(icon, size: 18, color: t.ink2),
+      ),
+    );
+    return tooltip == null
+        ? button
+        : Tooltip(
+            message: tooltip!,
+            waitDuration: const Duration(milliseconds: 400),
+            child: button,
+          );
+  }
+}
+
+/// 推进来的二级页面（详情、搜索）顶部：返回按钮 + 标题或任意内容 + 右侧按钮。
+/// 代替 AppBar，和一级页面的 [PageScaffold] 顶部对齐。
+class SubpageBar extends StatelessWidget {
+  const SubpageBar({super.key, this.title, this.child, this.actions = const []});
+
+  final String? title;
+
+  /// 放在标题位置的内容（比如搜索框），给了就不显示 [title]。
+  final Widget? child;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = pagePadding(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(pad - 4, 10, pad - 4, 0),
+      child: SizedBox(
+        height: 40,
+        child: Row(
+          children: [
+            RoundIconButton(
+              icon: Icons.arrow_back,
+              tooltip: '返回',
+              onTap: () => Navigator.of(context).maybePop(),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child:
+                  child ??
+                  Text(
+                    title ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+            ),
+            for (final a in actions) ...[const SizedBox(width: 6), a],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 空状态：一个淡色图标加一行说明，居中。
+class EmptyHint extends StatelessWidget {
+  const EmptyHint({super.key, required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 32, color: t.muted),
+            const SizedBox(height: 10),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: t.muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 可点的区域：悬停时在内容外圈铺一层淡色，几何尺寸不变。没有水波纹。
 class HoverSurface extends StatefulWidget {
   const HoverSurface({

@@ -41,14 +41,14 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/app_shell.dart` | `AppServices`（各页面共用的 client / store / repo，以及打开详情、搜索的方法）、导航框架、读库进度和失败重试 |
 | `client/lib/ui/home_page.dart` | 首页四块 |
 | `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序 |
-| `client/lib/ui/work_detail_page.dart` | 封面、资料、版本切换、播放按钮（继续 / 从头）、分段列表、同演员作品 |
-| `client/lib/ui/search_page.dart` | 输入即搜 |
+| `client/lib/ui/work_detail_page.dart` | 封面、资料（番号大标题、厂牌 / 发行 / 时长、演员胶囊、标签）、版本切换（`Pill`）、播放按钮（继续 / 从头）、分段列表、同演员作品。窗口宽 ≥ 760 时左封面右资料，内容最宽 1280 |
+| `client/lib/ui/search_page.dart` | 输入即搜；顶部是和一级页面同款的胶囊输入框 |
 | `client/lib/ui/settings_page.dart` | 服务器、重新读取片库、外观（跟随系统 / 浅色 / 深色）、退出登录 |
 | `client/lib/ui/theme.dart` | 视觉风格：`AppTokens`（深浅两套颜色、圆角、控件高度）和 `buildTheme`；`themeModeSetting`（当前深浅色模式，全局 `ValueNotifier`） |
 | `client/lib/ui/side_nav.dart` | 宽屏的浮起式侧栏：圆角面板、可收成图标条、悬停 / 选中只铺淡色 |
-| `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 大标题，代替 AppBar）、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
-| `client/lib/ui/login_page.dart` | 服务器地址 + 用户名 + 密码；上次的服务器地址会预填 |
-| `client/lib/ui/player_page.dart` | media_kit 自带控件 + 右上角字幕菜单 + 底部状态条（直传格式、文件大小、最近上报、当前字幕、错误）；`fromStart` 参数用于「从头播放」 |
+| `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 大标题，代替 AppBar）、`SubpageBar`（二级页面顶部：圆形返回按钮 + 标题或输入框）、`RoundIconButton`、`EmptyHint`（空状态）、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
+| `client/lib/ui/login_page.dart` | 服务器地址 + 用户名 + 密码（标签在输入框上方）；上次的服务器地址会预填 |
+| `client/lib/ui/player_page.dart` | **固定深色**（不跟随 App 设置，黑边旁边放浅色顶栏太刺眼）；media_kit 自带控件 + 顶部返回按钮和字幕胶囊菜单 + 底部状态条（直传格式、文件大小、最近上报、当前字幕、错误）；`fromStart` 参数用于「从头播放」 |
 
 ## 视觉风格
 
@@ -58,7 +58,7 @@ AppShell（ui/app_shell.dart）
 - 中性灰底（浅色 `#FFFFFF` / 深色 `#080A0D`），细而淡的分隔线，唯一的强调色是蓝 `#0095F6`，只给激活态。
 - **没有水波纹**：`splashFactory: NoSplash`，悬停和按下只铺一层淡色（`AppTokens.hover`），选中铺 `picked` 加一圈细线；各状态下控件尺寸不变。
 - 圆角分档：角标 4、控件 6、封面 8、浮层 12、侧栏面板 16；胶囊（`Pill`、搜索框）用整圆。
-- 页面不用 AppBar：顶部胶囊搜索框，下面是 28px 粗体大标题，内容用留白分段，不套卡片框。
+- 页面不用 AppBar：一级页面顶部胶囊搜索框，下面是 28px 粗体大标题；推进来的二级页面（详情、搜索、播放）用 `SubpageBar` 的圆形返回按钮。内容用留白分段，不套卡片框。
 - 数量、时长、日期用等宽数字（`tabular`）。
 - 颜色、圆角一律从 `AppTokens` 取，不要在页面里写死颜色。
 

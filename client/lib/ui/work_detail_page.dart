@@ -5,9 +5,11 @@ import '../library/library_repository.dart';
 import '../library/work.dart';
 import 'app_shell.dart';
 import 'player_page.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 /// 作品详情：封面、资料、版本切换、播放、分段、同演员作品。
+/// 宽屏左封面右资料，窄屏上下排；资料区不套卡片框，用字号和留白分层。
 class WorkDetailPage extends StatefulWidget {
   const WorkDetailPage({super.key, required this.services, required this.work});
 
@@ -96,8 +98,15 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
       final target = _resumeSegment;
       if (target == null) {
         return const SizedBox(
-          height: 40,
-          child: Center(child: CircularProgressIndicator()),
+          height: AppTokens.controlHeight,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
         );
       }
       final resume = target.positionTicks > 0 && !target.played;
@@ -106,7 +115,7 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
         runSpacing: 8,
         children: [
           FilledButton.icon(
-            icon: const Icon(Icons.play_arrow),
+            icon: const Icon(Icons.play_arrow_rounded, size: 20),
             label: Text(
               resume
                   ? '继续${_segmentName(target)} ${formatDuration(target.resumePosition)}'
@@ -133,7 +142,7 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
       runSpacing: 8,
       children: [
         FilledButton.icon(
-          icon: const Icon(Icons.play_arrow),
+          icon: const Icon(Icons.play_arrow_rounded, size: 20),
           label: Text(
             resume ? '继续播放 ${formatDuration(item.resumePosition)}' : '播放',
           ),
@@ -150,93 +159,121 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
 
   Widget _info(BuildContext context) {
     final work = widget.work;
-    final theme = Theme.of(context);
+    final t = AppTokens.of(context);
     final s = widget.services;
-    final muted = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    Widget field(String k, String v) => Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: 48, child: Text(k, style: muted)),
-          Expanded(child: Text(v)),
-        ],
-      ),
-    );
     final length = work.isMultiPart
         ? '${work.item.childCount ?? '-'} 段'
         : formatLength((_item ?? _version.item).runTime);
+    Widget label(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 12,
+          color: t.muted,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(work.code, style: theme.textTheme.headlineSmall),
+        SelectableText(
+          work.code,
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
         if (work.title != null) ...[
-          const SizedBox(height: 4),
-          SelectableText(work.title!, style: muted, maxLines: 3),
+          const SizedBox(height: 6),
+          SelectableText(
+            work.title!,
+            maxLines: 3,
+            style: TextStyle(fontSize: 14, height: 1.5, color: t.ink2),
+          ),
         ],
-        const SizedBox(height: 12),
-        if (work.cast.isNotEmpty)
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 20,
+          runSpacing: 6,
+          children: [
+            if (work.studios.isNotEmpty)
+              _Meta('厂牌', work.studios.join('、')),
+            _Meta('发行', formatDate(work.releaseDate)),
+            _Meta('时长', length),
+          ],
+        ),
+        if (work.cast.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          label('演员'),
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
-              for (final p in work.cast)
-                Chip(
-                  avatar: PersonAvatar(person: p, client: s.client, radius: 12),
-                  label: Text(p.name),
-                ),
-            ],
-          ),
-        const SizedBox(height: 8),
-        if (work.studios.isNotEmpty) field('厂牌', work.studios.join('、')),
-        field('发行', formatDate(work.releaseDate)),
-        field('时长', length),
-        if (work.tags.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              for (final t in work.tags.take(16))
-                Chip(
-                  label: Text(t),
-                  visualDensity: VisualDensity.compact,
-                  labelStyle: theme.textTheme.bodySmall,
-                ),
+              for (final p in work.cast) _CastChip(person: p, services: s),
             ],
           ),
         ],
         if (work.versions.length > 1) ...[
-          const SizedBox(height: 12),
-          Text('版本', style: muted),
-          const SizedBox(height: 6),
+          const SizedBox(height: 18),
+          label('版本'),
           Wrap(
             spacing: 6,
+            runSpacing: 6,
             children: [
               for (final v in work.versions)
-                ChoiceChip(
-                  label: Text(v.label),
+                Pill(
+                  label: v.label,
                   selected: v == _version,
-                  onSelected: (_) => _selectVersion(v),
+                  onTap: () => _selectVersion(v),
                 ),
             ],
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 22),
         if (work.isVr)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              'VR 片请在 Quest 上用 DeoVR 观看；这里也可以播放，但画面是左右两个平面',
-              style: muted,
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: t.surface,
+              borderRadius: BorderRadius.circular(AppTokens.radiusSurface),
+              border: Border.all(color: t.lineSoft),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.view_in_ar_outlined, size: 16, color: t.muted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'VR 片请在 Quest 上用 DeoVR 观看；这里也可以播放，但画面是左右两个平面',
+                    style: TextStyle(fontSize: 12.5, color: t.ink2),
+                  ),
+                ),
+              ],
             ),
           ),
         if (_error != null)
-          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              _error!,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ),
         _playButtons(),
+        if (work.tags.isNotEmpty) ...[
+          const SizedBox(height: 22),
+          label('标签'),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [for (final tag in work.tags.take(16)) _Tag(tag)],
+          ),
+        ],
       ],
     );
   }
@@ -244,42 +281,81 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
   Widget _segmentList(BuildContext context) {
     final segs = _segments;
     if (segs == null || segs.isEmpty) return const SizedBox.shrink();
-    final theme = Theme.of(context);
+    final t = AppTokens.of(context);
     return Section(
       title: '分段',
       trailing: '${segs.length} 段',
       child: Column(
         children: [
           for (final s in segs)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                s.played
-                    ? Icons.check_circle
-                    : (s.positionTicks > 0
-                          ? Icons.play_circle
-                          : Icons.circle_outlined),
-                color: s.played
-                    ? Colors.green
-                    : (s.positionTicks > 0 ? theme.colorScheme.primary : null),
-              ),
-              title: Text(_segmentName(s)),
-              subtitle: s.positionTicks > 0 && !s.played
-                  ? LinearProgressIndicator(
-                      value: s.runTimeTicks == 0
-                          ? 0
-                          : s.positionTicks / s.runTimeTicks,
-                    )
-                  : null,
-              trailing: Text(
-                s.played
-                    ? '已看完 · ${formatDuration(s.runTime)}'
-                    : s.positionTicks > 0
-                    ? '${formatDuration(s.resumePosition)} / ${formatDuration(s.runTime)}'
-                    : formatDuration(s.runTime),
-              ),
-              onTap: () => _play(s, '${widget.work.code} ${_segmentName(s)}'),
-            ),
+            () {
+              final inProgress = s.positionTicks > 0 && !s.played;
+              return HoverSurface(
+                radius: AppTokens.radiusSurface,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 10,
+                ),
+                onTap: () => _play(s, '${widget.work.code} ${_segmentName(s)}'),
+                child: Row(
+                  children: [
+                    Icon(
+                      s.played
+                          ? Icons.check_circle
+                          : (inProgress
+                                ? Icons.play_circle_fill
+                                : Icons.play_circle_outline),
+                      size: 20,
+                      color: s.played
+                          ? t.muted
+                          : (inProgress ? t.accent : t.ink2),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _segmentName(s),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: s.played ? t.muted : t.ink,
+                            ),
+                          ),
+                          if (inProgress) ...[
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(2),
+                              child: LinearProgressIndicator(
+                                value: s.runTimeTicks == 0
+                                    ? 0
+                                    : s.positionTicks / s.runTimeTicks,
+                                minHeight: 3,
+                                backgroundColor: t.sunk,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Text(
+                      s.played
+                          ? '已看完 · ${formatDuration(s.runTime)}'
+                          : inProgress
+                          ? '${formatDuration(s.resumePosition)} / ${formatDuration(s.runTime)}'
+                          : formatDuration(s.runTime),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: t.muted,
+                        fontFeatures: tabular,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }(),
         ],
       ),
     );
@@ -299,8 +375,8 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
             title: '$actor 的其他作品',
             trailing: '共 ${others.length + 1} 部',
             child: CardRow(
-              height: 250,
-              itemWidth: 140,
+              height: 296,
+              itemWidth: 160,
               children: [
                 for (final w in others.take(18))
                   PosterCard(
@@ -317,10 +393,16 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final work = widget.work;
-    final wide = MediaQuery.sizeOf(context).width >= 840;
-    final cover = ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+    final t = AppTokens.of(context);
+    final pad = pagePadding(context);
+    // 详情页盖住侧栏、占满窗口，所以按窗口宽度判断；800 宽的 Mac 默认窗口也用左右排
+    final wide = MediaQuery.sizeOf(context).width >= 760;
+    final cover = Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppTokens.radiusSurface),
+        border: Border.all(color: t.lineSoft),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: AspectRatio(
         aspectRatio: 1.5,
         child: NetImage(
@@ -329,31 +411,134 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
         ),
       ),
     );
-
-    return Scaffold(
-      appBar: AppBar(title: Text(work.code)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          if (wide)
-            Row(
+    // 封面和资料不在悬停外圈里，补上卡片那 6px，左边缘和分段、卡片对齐
+    final header = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: wide
+          ? Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(flex: 115, child: cover),
-                const SizedBox(width: 20),
+                const SizedBox(width: 28),
                 Expanded(flex: 100, child: _info(context)),
               ],
             )
-          else ...[
-            cover,
-            const SizedBox(height: 12),
-            _info(context),
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [cover, const SizedBox(height: 18), _info(context)],
+            ),
+    );
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SubpageBar(),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(pad - 6, 16, pad - 6, 32),
+                children: [
+                  Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1280),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          header,
+                          const SizedBox(height: 32),
+                          _segmentList(context),
+                          ..._related(context),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
-          const SizedBox(height: 20),
-          _segmentList(context),
-          ..._related(context),
+        ),
+      ),
+    );
+  }
+}
+
+/// 「厂牌 S1」这样的一对：键用淡色，值用正文色。
+class _Meta extends StatelessWidget {
+  const _Meta(this.k, this.v);
+
+  final String k;
+  final String v;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$k  ',
+            style: TextStyle(color: t.muted),
+          ),
+          TextSpan(
+            text: v,
+            style: TextStyle(color: t.ink),
+          ),
         ],
       ),
+      style: const TextStyle(fontSize: 13, fontFeatures: tabular),
+    );
+  }
+}
+
+/// 演员胶囊：头像 + 名字。演员页（P3-2）做好后点它跳过去。
+class _CastChip extends StatelessWidget {
+  const _CastChip({required this.person, required this.services});
+
+  final EmbyPerson person;
+  final AppServices services;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return Container(
+      height: 34,
+      padding: const EdgeInsets.only(left: 3, right: 12),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: t.line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PersonAvatar(person: person, client: services.client, radius: 13),
+          const SizedBox(width: 8),
+          Text(person.name, style: TextStyle(fontSize: 13, color: t.ink)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 标签：只展示，比筛选胶囊小一号、没有边框，避免看起来能点。
+class _Tag extends StatelessWidget {
+  const _Tag(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: t.sunk,
+        borderRadius: BorderRadius.circular(AppTokens.radiusControl),
+      ),
+      child: Text(text, style: TextStyle(fontSize: 12, color: t.ink2)),
     );
   }
 }
