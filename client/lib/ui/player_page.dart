@@ -102,9 +102,33 @@ class _PlayerPageState extends State<PlayerPage> {
       await session.open(item, fromStart: fromStart);
       if (!mounted || _session != session) return;
       setState(() => _ready = true);
+    } on VideoTooLargeException catch (e) {
+      if (mounted && _session == session) await _tooLarge(e);
     } catch (e) {
       if (mounted && _session == session) setState(() => _error = '$e');
     }
+  }
+
+  /// 画面太大放不动：说明原因后直接退出播放页，不留在一个空的播放页上。
+  Future<void> _tooLarge(VideoTooLargeException e) async {
+    final k = (e.width / 1000).round();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('这台电脑放不了这部片'),
+        content: Text(
+          '画面是 ${e.width}×${e.height}（约 ${k}K），在这台电脑上播放会把显存用光、'
+          '导致程序直接退出。\n\nVR 片请在 Quest 上用 DeoVR 看。',
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
+    if (mounted) Navigator.of(context).maybePop();
   }
 
   bool get _hasNext => _index + 1 < widget.parts.length;

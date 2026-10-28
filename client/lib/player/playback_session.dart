@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -56,8 +57,21 @@ class PlaybackSession {
   /// 字幕延迟（正数 = 字幕晚出现）。只对这一次播放有效：每部片的时间轴偏差不一样，不记住。
   Duration subtitleDelay = Duration.zero;
 
+  /// 这台设备能放的最大画面（宽 × 高，像素数）；null 表示不限。
+  ///
+  /// Windows 上放超过这个大小的片（8K VR）会把核显的显存用光，Flutter 渲染引擎分配不到显存时
+  /// 直接终止整个程序（引擎里的 FATAL，Dart 接不住），所以只能在打开之前拦下来。
+  /// 档位按 2026-10-29 在 Iris Xe 上实测定的，见 docs/conventions/pitfalls.md。
+  static int? maxVideoPixels = Platform.isWindows ? _windowsMaxPixels : null;
+  static const _windowsMaxPixels = 4096 * 2160;
+
   Future<void> open(EmbyItem item, {bool fromStart = false}) async {
     ticket = await client.playbackInfo(item.id);
+    final t = ticket!;
+    final limit = maxVideoPixels;
+    if (limit != null && t.videoWidth * t.videoHeight > limit) {
+      throw VideoTooLargeException(t.videoWidth, t.videoHeight);
+    }
     final resume = fromStart || item.played
         ? Duration.zero
         : item.resumePosition;
@@ -261,4 +275,15 @@ class PlaybackSession {
     }
     await player.dispose();
   }
+}
+
+/// 画面太大、这台设备放不动（见 [PlaybackSession.maxVideoPixels]）。还没开始播，没有上报任何进度。
+class VideoTooLargeException implements Exception {
+  const VideoTooLargeException(this.width, this.height);
+
+  final int width;
+  final int height;
+
+  @override
+  String toString() => '画面 $width×$height 太大，这台设备放不动';
 }

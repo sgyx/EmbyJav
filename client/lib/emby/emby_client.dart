@@ -400,6 +400,7 @@ class EmbyClient {
       container: source['Container'] as String? ?? '',
       size: (source['Size'] as num?)?.toInt() ?? 0,
       videoCodec: (video?['Codec'] as String?) ?? '',
+      videoWidth: (video?['Width'] as num?)?.toInt() ?? 0,
       videoHeight: (video?['Height'] as num?)?.toInt() ?? 0,
       runTimeTicks: (source['RunTimeTicks'] as num?)?.toInt() ?? 0,
       externalSubtitles: [

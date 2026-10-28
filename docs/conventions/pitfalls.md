@@ -259,3 +259,41 @@ Mac 上碰巧来得及，Windows（尤其 Debug 版）来不及。
   - `hwdec` 设成 `no` / `d3d11va` / `auto-safe` / 默认（实际是 `d3d11va-copy`）耗时都一样；`cache-on-disk=no` 也一样。
   - `hr-seek=no`（只跳关键帧）不能用：这些片关键帧间隔长，落点会差好几秒。
 - media_kit 自带的桌面进度条拖动时每移动一下就跳一次（`material_desktop.dart` 的 `onPointerMove`），实测连跳 20 次后松手只比单次跳转慢约 0.2 秒，不值得为此自己写进度条。
+
+---
+
+## [2026-10-29] Windows 上平面播放 8K VR 片，程序直接退出
+
+**现象**
+
+测试新播放页时，在 Windows（Iris Xe 核显）上平面播放 MDVR-439 第 1 段（8192×4096 HEVC）并拖到结尾，整个程序退出。日志：
+
+```
+[hevc] hardware accelerator failed to decode picture
+Error initializing a QSV frame pool
+ERR: SwapChain11.cpp … Could not create depthstencil surface for new swap chain … HRESULT: 0x8007000E（显存不足）
+[FATAL:flutter/impeller/renderer/backend/gles/render_pass_gles.cc] Check failed
+```
+
+**根因**
+
+显存被 8K 解码和画面输出用光后，Flutter 渲染引擎（Impeller）分配不到显存，引擎里的 FATAL 直接终止进程。
+**Dart 代码接不住**，所以做不到「显存不够时提示」，只能在打开之前拦下。
+之后单独放同一个文件（含拖动、反复全屏）9 次都没再崩溃，触发条件没复现，猜测和前面播过别的片、窗口尺寸变化有关（未确认）。
+
+**实测**（2026-10-29，同一台电脑，播放 15 秒）
+
+| 画面 | 解码 | 结果 |
+|---|---|---|
+| 3840×2160（普通 4K） | 硬解 | 正常，几乎不掉帧 |
+| 4096×2048（大部分 VR）H.264 / HEVC | 硬解 | 正常 |
+| 4320×2160 H.264 | 软解（宽度超过硬解上限） | 掉 88 帧 |
+| 5400×2700 VP9 | 硬解 | 掉 880 帧，像幻灯片 |
+| 7680×3840 HEVC | 硬解 | 0.61 倍速 |
+| 8192×4096 HEVC | 硬解 | 0.29 倍速 |
+
+**结论**
+
+- Windows 上画面超过 4096×2160 的片打开前就拦下（`PlaybackSession.maxVideoPixels`，宽高取自 Emby 的 PlaybackInfo），
+  弹窗「这台电脑放不了这部片」后退出播放页；没开始播，不上报进度。被拦的都是本来就看不了的。
+- 只限 Windows：崩溃只在这里出现过；Mac、安卓没测过，不拦。换了显卡更好的电脑想放开，改 `_windowsMaxPixels`。

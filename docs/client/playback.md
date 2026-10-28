@@ -53,6 +53,7 @@ PlayerPage.initState
 | 倍速、字幕延迟不记 | 倍速每次从 1.0 开始是主流习惯；每部片的字幕时间轴偏差不一样 |
 | 多段片每段一个 `PlaybackSession` | 上一段先报 Stopped 再开下一段，Emby 里各段进度互不干扰；`onCompleted` 在报完 Stopped 之后才调 |
 | 播完后再拖动不上报 | 会话已经报过 Stopped，再报 Progress 会让 Emby 以为又在播 |
+| Windows 上超过 4096×2160 的片打开前拦下 | 8K 会把核显显存用光，Flutter 引擎直接终止程序（接不住）；这些片在这台电脑上本来也只有 0.3–0.6 倍速。`PlaybackSession.maxVideoPixels` 抛 `VideoTooLargeException`，播放页弹窗后退出（`pitfalls.md` 2026-10-29） |
 
 ## 续播起点
 
