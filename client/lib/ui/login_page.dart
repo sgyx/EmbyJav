@@ -151,9 +151,8 @@ class _LoginPageState extends State<LoginPage> {
                         vertical: 10,
                       ),
                       decoration: BoxDecoration(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.error.withValues(alpha: 0.08),
+                        color: Theme.of(context).colorScheme.error
+                            .withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(
                           AppTokens.radiusControl,
                         ),

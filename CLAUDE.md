@@ -21,16 +21,17 @@
 | 改播放、进度上报、续播 | `docs/client/playback.md` |
 | 改摸底脚本 / 在 Windows 上跑脚本 | `docs/tools/survey_scripts.md` |
 | 改 `series_nfo.py` / 动 NAS 上的 NFO | `docs/tools/series_nfo.md` |
+| 补演员头像 / 改 `gfriends_avatars.py` | `docs/tools/gfriends_avatars.md` |
 
 ## 项目概览
 
 - **Emby**（群晖 DS920+，4.9.5.0，无 Premiere）是唯一的管理方：文件、元数据、用户、观看记录都以它为准。
 - **客户端**（`client/`，Flutter + media_kit）直连 Emby，直传播放原始文件并按 Emby 规范上报进度，
   Infuse 等其他客户端能接着看。目标平台 macOS / Windows / Android / Quest3（Android 版）。
-- **工具脚本**（`tools/`，Python，在 Windows 上运行）：只读摸底、多段片补 `tvshow.nfo`、按路径查条目。
+- **工具脚本**（`tools/`，Python，在 Windows 上运行）：只读摸底、多段片补 `tvshow.nfo`、按路径查条目、演员头像统计与 Gfriends 补头像。
 - **Windows 后台程序**（`backend/`，Python + FastAPI）：**还没开始写**，P2 才做。
 
-当前阶段：P3-1 客户端界面。详见 `docs/architecture/overview.md` 的「当前进度」。
+当前阶段：P3 客户端界面（P3-1、P3-2 代码完成）。详见 `docs/architecture/overview.md` 的「当前进度」。
 
 ## 目录表
 
@@ -38,8 +39,8 @@
 |------|------|---------|
 | `client/lib/emby/` | Emby 接口层：登录、读片库、播放地址、进度上报 | ✅ |
 | `client/lib/player/` | 播放器层：media_kit 播放 + 上报节奏 | ✅ |
-| `client/lib/library/` | JAV 领域层：番号规范化、同番号合并、版本识别、本地筛选 / 排序 / 搜索 | ✅ |
-| `client/lib/ui/` | 浏览界面层：导航框架、首页、片库、详情、搜索、设置、播放页 | ✅ |
+| `client/lib/library/` | JAV 领域层：番号规范化、同番号合并、版本识别、本地筛选 / 排序 / 搜索、演员 / 厂牌 / 系列、标签整理 | ✅ |
+| `client/lib/ui/` | 浏览界面层：导航框架、首页、片库、详情、搜索、演员、厂牌、系列、标签整理、设置、播放页 | ✅ |
 | `client/lib/session_store.dart` | 本地保存服务器地址、令牌、设备 ID、上次选的媒体库 | ✅ |
 | `tools/` | Windows 上运行的摸底与维护脚本 | ✅ |
 | `docs/` | 方案文档 + AI 知识库 | ✅ |
@@ -78,6 +79,7 @@ python3 tools/check_docs.py                          # 知识库自检
 | `client/lib/player/playback_session.dart` | 上报顺序 Playing → Progress → Stopped 不能乱；漏报 Stopped 时 Emby 会一直显示「正在播放」，续播位置也可能不更新 |
 | `client/lib/emby/models.dart` 的 `fromJson` | 字段名大小写要和 Emby 一致（`ProviderIds.num` 也兼容 `Num`）。取错字段不报错，只是卡片上没番号 |
 | `tools/series_nfo.py` 的 `apply` / `rollback` | 直接写 NAS 上的 `tvshow.nfo`。备份路径是媒体库根目录上一级的 `_localemby_backup/series_nfo/`，改备份逻辑前先读 `docs/tools/series_nfo.md` |
+| `tools/gfriends_avatars.py` 的 `apply` | 直接改 Emby 的演员图片。必须先写 `_survey/avatar_backup/manifest.json` 再上传，否则中断后还原不了 |
 | `tools/series_nfo.py` 的 `has_data` | 「有演员或番号才算有资料」。放宽判据会拿空壳 NFO 替换空壳，之前真的发生过（方案审查记录第 14 条） |
 | `client/pubspec.yaml` 的 `enable-swift-package-manager: false` | 本机 CocoaPods 1.12.1 读不了 SPM 引用，去掉后 macOS 编不过 |
 
@@ -88,5 +90,6 @@ python3 tools/check_docs.py                          # 知识库自检
 - ✅ P0 ④ 客户端播放验证：Mac、Android 播放、上报、Infuse 续播通过；字幕已实现待实测；Windows 白屏暂缓
 - ✅ P0' Quest 播放器定为 DeoVR（VR 不做续播）
 - 🟡 P3-1 导航、首页、片库、详情、搜索：代码完成、测试通过，连真实 Emby 的界面验证未完成
-- ⬜ P1 ③④ 冲突文件溯源与杂项清理、P2 后台程序与导入、P3-2 / P3-3、P4 Quest 适配、P5 订阅
+- 🟡 P3-2 演员、厂牌、系列、标签整理：代码完成、测试通过；映射表待用户核对，`tools/gfriends_avatars.py` 待在 Windows 上跑
+- ⬜ P1 ③④ 冲突文件溯源与杂项清理、P2 后台程序与导入、P3-3、P4 Quest 适配、P5 订阅
 - ✅ AI 知识库（`docs/`）+ `tools/check_docs.py` 自检

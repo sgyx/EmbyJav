@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../library/library_repository.dart';
 import '../library/work.dart';
+import 'actors_page.dart';
 import 'app_shell.dart';
 import 'widgets.dart';
 
@@ -121,29 +122,15 @@ class _HomePageState extends State<HomePage> {
               title: '常看演员',
               trailing: '按观看次数和作品数',
               child: CardRow(
-                height: 96,
-                itemWidth: 72,
+                height: 124,
+                itemWidth: 92,
                 children: [
                   for (final a in actors)
-                    Column(
-                      children: [
-                        PersonAvatar(
-                          person: a.person,
-                          client: s.client,
-                          radius: 26,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          a.person.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        Text(
-                          '${a.works} 部',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                      ],
+                    ActorTile(
+                      stat: a,
+                      services: s,
+                      caption: '${a.works} 部',
+                      onTap: () => s.openActor(context, a.name),
                     ),
                 ],
               ),

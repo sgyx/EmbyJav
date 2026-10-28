@@ -4,7 +4,7 @@
   "documents": [
     {
       "file": "structure.md",
-      "summary": "四层结构与依赖方向、每个文件的职责、AppShell 导航（宽屏侧边栏 / 手机底栏）、片库一次读完放内存的理由、作品（Work）的合并与版本规则、AppServices 状态传递、测试、加页面 / 筛选 / 本地设置的步骤。",
+      "summary": "四层结构与依赖方向、每个文件的职责、AppShell 导航（宽屏侧边栏 / 手机底栏）、视觉风格、片库一次读完放内存的理由、作品（Work）的合并与版本规则、演员 / 厂牌 / 系列 / 标签整理、AppServices 状态传递、测试、加页面 / 筛选 / 本地设置的步骤。",
       "keywords": [
         "main.dart",
         "StartupPage",
@@ -27,7 +27,23 @@
         "EmbyItem",
         "library_test",
         "login_check_test",
-        "subtitle_test"
+        "subtitle_test",
+        "ActorsPage",
+        "GroupListPage",
+        "WorkCollectionPage",
+        "TagReviewPage",
+        "tag_map.dart",
+        "unifyTags",
+        "actorStats",
+        "coActors",
+        "studioGroups",
+        "loadSeries",
+        "SeriesInfo",
+        "BoxSet",
+        "browse_test",
+        "SubpageBar",
+        "FilterPanel",
+        "SortButtons"
       ],
       "sections": [
         {
@@ -47,12 +63,16 @@
           "about": "同番号合并、版本后缀、主版本、VR、中文字幕、看过 / 看到一半、搜索"
         },
         {
+          "title": "演员、厂牌、系列、标签",
+          "about": "统计口径、系列为什么后台逐个读合集、标签整理规则与开关"
+        },
+        {
           "title": "状态管理",
           "about": "setState + AppServices，引入状态管理库前要确认"
         },
         {
           "title": "测试",
-          "about": "四个测试文件分别验证什么"
+          "about": "五个测试文件分别验证什么"
         },
         {
           "title": "怎么改 / 怎么新增",

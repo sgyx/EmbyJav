@@ -23,6 +23,7 @@ Mac：用户把 _survey 打包发回 → 解压到 _survey_in*/ 分析 → 结�
 | `tools/survey_nas.py` | 遍历 `NAS_ROOTS`，统计目录层级、扩展名、刮削附属文件、NFO 字段、下载临时文件、路径长度。输出 `_survey/nas_report.md` + 抽样 NFO | 只读 |
 | `tools/emby_find.py` | 按路径或名称找 Emby 条目，打印类型、外部 ID、演员、厂牌、标签 | 只读 |
 | `tools/series_nfo.py` | 多段片补 `tvshow.nfo`，见 `docs/tools/series_nfo.md` | **默认预览，`--apply` 才写** |
+| `tools/gfriends_avatars.py` | 演员头像覆盖率统计，缺的和外链坏的用 Gfriends 补，见 `docs/tools/gfriends_avatars.md`。需要能访问 GitHub | **默认只读，`--apply` 才上传到 Emby** |
 | `tools/common.py` | 读 `.env`、宽松的番号正则 `CODE_RE`、文件夹 / 文件命名形态分类 | — |
 | `run_survey.bat` | 找 Python（先 `py -3` 再 `python`），依次跑两个摸底脚本 | — |
 | `tools/check_docs.py` | 知识库自检，在 Mac 上跑，**不打进**给 Windows 的 zip | 只读 |

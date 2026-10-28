@@ -2,10 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../library/library_repository.dart';
 import 'app_shell.dart';
-import 'theme.dart';
 import 'widgets.dart';
 
-/// 片库浏览：快速筛选、演员 / 厂牌 / 年份筛选、排序。VR 专区也用它（固定 VR 筛选）。
+/// 片库浏览：快速筛选、演员 / 厂牌 / 标签 / 年份筛选、排序。VR 专区也用它（固定 VR 筛选）。
 class LibraryBrowserPage extends StatefulWidget {
   const LibraryBrowserPage({
     super.key,
@@ -48,6 +47,24 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
     if (picked != null) onPicked(picked.isEmpty ? null : picked);
   }
 
+  /// 下拉胶囊：点开带搜索的候选弹层，选中后显示值和清除按钮。
+  Widget _dropdown({
+    required String label,
+    required String? value,
+    required List<(String, int)> Function() options,
+    required WorkQuery Function(String?) set,
+  }) => Pill(
+    label: value ?? label,
+    selected: value != null,
+    trailingIcon: Icons.expand_more,
+    onClear: value == null ? null : () => setState(() => _q = set(null)),
+    onTap: () => _pick(
+      title: label,
+      options: options(),
+      onPicked: (v) => setState(() => _q = set(v)),
+    ),
+  );
+
   void _sort(WorkSort sort) => setState(() {
     _q = _q.copyWith(
       sort: sort,
@@ -57,150 +74,96 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppTokens.of(context);
     final query = _q.copyWith(flags: {..._q.flags, ...widget.fixed});
     final works = _repo.query(query);
     final flags = WorkFlag.values.where((f) => !widget.fixed.contains(f));
-    final pad = pagePadding(context);
 
     return PageScaffold(
       title: widget.title,
       subtitle: '${works.length} 部',
       onSearch: () => widget.services.openSearch(context),
+      // 手机底部标签放不下厂牌、系列、VR，从这里进
+      titleTrailing:
+          widget.fixed.isEmpty &&
+              MediaQuery.sizeOf(context).width < navBreakpoint
+          ? Wrap(
+              spacing: 6,
+              children: [
+                Pill(
+                  label: '厂牌',
+                  onTap: () => widget.services.openStudiosPage(context),
+                ),
+                Pill(
+                  label: '系列',
+                  onTap: () => widget.services.openSeriesPage(context),
+                ),
+                Pill(
+                  label: 'VR',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => LibraryBrowserPage(
+                        services: widget.services,
+                        title: 'VR',
+                        fixed: const {WorkFlag.vr},
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : null,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 筛选区：一个圆角容器，上排是开关和下拉，下排是数量和排序。用一层底色区分，不再套框
-          Container(
-            margin: EdgeInsets.fromLTRB(pad, 0, pad, 10),
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-            decoration: BoxDecoration(
-              color: t.surface,
-              borderRadius: BorderRadius.circular(AppTokens.radiusFloating),
-              border: Border.all(color: t.lineSoft),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final f in flags)
-                      Pill(
-                        label: f.label,
-                        selected: _q.flags.contains(f),
-                        onTap: () => _toggle(f),
-                      ),
-                    Container(width: 1, height: 30, color: t.line),
-                    Pill(
-                      label: _q.actor ?? '演员',
-                      selected: _q.actor != null,
-                      trailingIcon: Icons.expand_more,
-                      onClear: _q.actor == null
-                          ? null
-                          : () => setState(
-                              () => _q = _q.copyWith(actor: () => null),
-                            ),
-                      onTap: () => _pick(
-                        title: '演员',
-                        options: _repo.actorOptions(),
-                        onPicked: (v) =>
-                            setState(() => _q = _q.copyWith(actor: () => v)),
-                      ),
-                    ),
-                    Pill(
-                      label: _q.studio ?? '厂牌',
-                      selected: _q.studio != null,
-                      trailingIcon: Icons.expand_more,
-                      onClear: _q.studio == null
-                          ? null
-                          : () => setState(
-                              () => _q = _q.copyWith(studio: () => null),
-                            ),
-                      onTap: () => _pick(
-                        title: '厂牌',
-                        options: _repo.studioOptions(),
-                        onPicked: (v) =>
-                            setState(() => _q = _q.copyWith(studio: () => v)),
-                      ),
-                    ),
-                    Pill(
-                      label: _q.year?.toString() ?? '年份',
-                      selected: _q.year != null,
-                      trailingIcon: Icons.expand_more,
-                      onClear: _q.year == null
-                          ? null
-                          : () => setState(
-                              () => _q = _q.copyWith(year: () => null),
-                            ),
-                      onTap: () => _pick(
-                        title: '年份',
-                        options: [
-                          for (final y in _repo.yearOptions()) ('$y', 0),
-                        ],
-                        onPicked: (v) => setState(
-                          () => _q = _q.copyWith(
-                            year: () => v == null ? null : int.parse(v),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+          FilterPanel(
+            count: '${works.length} 部符合',
+            filters: [
+              for (final f in flags)
+                Pill(
+                  label: f.label,
+                  selected: _q.flags.contains(f),
+                  onTap: () => _toggle(f),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Text(
-                      '${works.length} 部符合',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: t.muted,
-                        fontFeatures: tabular,
-                      ),
-                    ),
-                    const Spacer(),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        reverse: true,
-                        child: Row(
-                          children: [
-                            for (final sort in WorkSort.values)
-                              TextButton(
-                                onPressed: () => _sort(sort),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: sort == _q.sort
-                                      ? t.ink
-                                      : t.muted,
-                                  textStyle: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: sort == _q.sort
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                  ),
-                                  minimumSize: const Size(0, 32),
-                                ),
-                                child: Text(
-                                  '${sort.label}${sort == _q.sort ? (_q.descending ? ' ↓' : ' ↑') : ''}',
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              const FilterDivider(),
+              _dropdown(
+                label: '演员',
+                value: _q.actor,
+                options: _repo.actorOptions,
+                set: (v) => _q.copyWith(actor: () => v),
+              ),
+              _dropdown(
+                label: '厂牌',
+                value: _q.studio,
+                options: _repo.studioOptions,
+                set: (v) => _q.copyWith(studio: () => v),
+              ),
+              _dropdown(
+                label: '标签',
+                value: _q.tag,
+                options: _repo.tagOptions,
+                set: (v) => _q.copyWith(tag: () => v),
+              ),
+              _dropdown(
+                label: '年份',
+                value: _q.year?.toString(),
+                options: () => [for (final y in _repo.yearOptions()) ('$y', 0)],
+                set: (v) =>
+                    _q.copyWith(year: () => v == null ? null : int.parse(v)),
+              ),
+            ],
+            sort: SortButtons(
+              values: WorkSort.values,
+              label: (s) => s.label,
+              current: _q.sort,
+              descending: _q.descending,
+              onTap: _sort,
             ),
           ),
           Expanded(
             child: works.isEmpty
-                ? Center(
-                    child: Text('没有符合条件的作品', style: TextStyle(color: t.muted)),
+                ? const EmptyHint(
+                    icon: Icons.filter_alt_off_outlined,
+                    text: '没有符合条件的作品',
                   )
                 : WorkGrid(
                     works: works,

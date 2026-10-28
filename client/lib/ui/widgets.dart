@@ -96,6 +96,15 @@ class PageScaffold extends StatelessWidget {
               padding: EdgeInsets.fromLTRB(pad, 12, pad - 6, 0),
               child: Row(
                 children: [
+                  // 手机上厂牌、系列是从片库推进来的，左上角要能返回
+                  if (ModalRoute.of(context)?.canPop ?? false) ...[
+                    RoundIconButton(
+                      icon: Icons.arrow_back,
+                      tooltip: '返回',
+                      onTap: () => Navigator.of(context).maybePop(),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
                   if (onSearch != null)
                     Expanded(child: SearchPill(onTap: onSearch!))
                   else
@@ -226,7 +235,12 @@ class RoundIconButton extends StatelessWidget {
 /// 推进来的二级页面（详情、搜索）顶部：返回按钮 + 标题或任意内容 + 右侧按钮。
 /// 代替 AppBar，和一级页面的 [PageScaffold] 顶部对齐。
 class SubpageBar extends StatelessWidget {
-  const SubpageBar({super.key, this.title, this.child, this.actions = const []});
+  const SubpageBar({
+    super.key,
+    this.title,
+    this.child,
+    this.actions = const [],
+  });
 
   final String? title;
 
@@ -655,6 +669,45 @@ class PersonAvatar extends StatelessWidget {
   }
 }
 
+/// 作品网格的列宽和比例；[WorkGrid] 和 [WorkSliverGrid] 共用，两处看起来一样。
+const workGridDelegate = SliverGridDelegateWithMaxCrossAxisExtent(
+  maxCrossAxisExtent: 190,
+  childAspectRatio: 0.56,
+  crossAxisSpacing: 4,
+  mainAxisSpacing: 6,
+);
+
+/// 放在 CustomScrollView 里的作品网格：上面有页头（演员、厂牌、系列页）时用，页头跟着一起滚。
+class WorkSliverGrid extends StatelessWidget {
+  const WorkSliverGrid({
+    super.key,
+    required this.works,
+    required this.client,
+    required this.onOpen,
+  });
+
+  final List<Work> works;
+  final EmbyClient client;
+  final void Function(Work) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = pagePadding(context) - 6;
+    return SliverPadding(
+      padding: EdgeInsets.fromLTRB(pad, 4, pad, 24),
+      sliver: SliverGrid.builder(
+        gridDelegate: workGridDelegate,
+        itemCount: works.length,
+        itemBuilder: (_, i) => PosterCard(
+          work: works[i],
+          client: client,
+          onTap: () => onOpen(works[i]),
+        ),
+      ),
+    );
+  }
+}
+
 /// 自适应列数的作品网格。
 class WorkGrid extends StatelessWidget {
   const WorkGrid({
@@ -680,12 +733,7 @@ class WorkGrid extends StatelessWidget {
       padding: padding ?? EdgeInsets.fromLTRB(pad, 4, pad, 24),
       shrinkWrap: shrinkWrap,
       physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 190,
-        childAspectRatio: 0.56,
-        crossAxisSpacing: 4,
-        mainAxisSpacing: 6,
-      ),
+      gridDelegate: workGridDelegate,
       itemCount: works.length,
       itemBuilder: (_, i) => PosterCard(
         work: works[i],
@@ -768,6 +816,237 @@ class CardRow extends StatelessWidget {
         itemCount: children.length,
         separatorBuilder: (_, _) => const SizedBox(width: 2),
         itemBuilder: (_, i) => SizedBox(width: itemWidth, child: children[i]),
+      ),
+    );
+  }
+}
+
+/// 筛选区：一个圆角底色块，上排是开关和下拉，下排是数量和排序。用一层底色区分，不再套框。
+class FilterPanel extends StatelessWidget {
+  const FilterPanel({
+    super.key,
+    required this.filters,
+    required this.count,
+    this.sort,
+    this.margin,
+  });
+
+  final List<Widget> filters;
+  final String count;
+  final Widget? sort;
+  final EdgeInsets? margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    final pad = pagePadding(context);
+    return Container(
+      margin: margin ?? EdgeInsets.fromLTRB(pad, 0, pad, 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(AppTokens.radiusFloating),
+        border: Border.all(color: t.lineSoft),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (filters.isNotEmpty) ...[
+            Wrap(spacing: 6, runSpacing: 6, children: filters),
+            const SizedBox(height: 4),
+          ],
+          Row(
+            children: [
+              Text(
+                count,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: t.muted,
+                  fontFeatures: tabular,
+                ),
+              ),
+              const Spacer(),
+              if (sort != null)
+                Flexible(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    child: sort,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 筛选区里的竖线分隔。
+class FilterDivider extends StatelessWidget {
+  const FilterDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      Container(width: 1, height: 30, color: AppTokens.of(context).line);
+}
+
+/// 一排文字排序按钮；当前项加粗并带箭头，再点一次反向。
+class SortButtons<T> extends StatelessWidget {
+  const SortButtons({
+    super.key,
+    required this.values,
+    required this.label,
+    required this.current,
+    required this.descending,
+    required this.onTap,
+  });
+
+  final List<T> values;
+  final String Function(T) label;
+  final T current;
+  final bool descending;
+  final ValueChanged<T> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final v in values)
+          TextButton(
+            onPressed: () => onTap(v),
+            style: TextButton.styleFrom(
+              foregroundColor: v == current ? t.ink : t.muted,
+              textStyle: TextStyle(
+                fontSize: 12.5,
+                fontWeight: v == current ? FontWeight.w600 : FontWeight.w400,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 32),
+            ),
+            child: Text(
+              '${label(v)}${v == current ? (descending ? ' ↓' : ' ↑') : ''}',
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 厂牌、系列的卡片：并排三张最新作品的海报，下面是名称和作品数。
+class GroupTile extends StatelessWidget {
+  const GroupTile({
+    super.key,
+    required this.name,
+    required this.works,
+    required this.client,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final String name;
+  final List<Work> works;
+  final EmbyClient client;
+  final VoidCallback onTap;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    final covers = works.take(3).toList();
+    return HoverSurface(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppTokens.radiusSurface),
+              child: ColoredBox(
+                color: t.sunk,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < 3; i++) ...[
+                      if (i > 0) const SizedBox(width: 2),
+                      Expanded(
+                        child: i < covers.length
+                            ? NetImage(
+                                client.imageUrl(covers[i].item, maxWidth: 240),
+                                decodeWidth: 240,
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: t.ink,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle ?? '${works.length} 部',
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 12,
+              color: t.muted,
+              fontFeatures: tabular,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 页面内的小搜索框：演员、厂牌、系列列表里按名字过滤。
+class InlineSearchField extends StatelessWidget {
+  const InlineSearchField({
+    super.key,
+    required this.hint,
+    required this.onChanged,
+  });
+
+  final String hint;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    final pill = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(999),
+      borderSide: BorderSide(color: t.line),
+    );
+    return SizedBox(
+      width: 200,
+      height: 30,
+      child: TextField(
+        onChanged: onChanged,
+        style: TextStyle(fontSize: 12.5, color: t.ink),
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: TextStyle(fontSize: 12.5, color: t.muted),
+          prefixIcon: Icon(Icons.search, size: 15, color: t.muted),
+          prefixIconConstraints: const BoxConstraints(minWidth: 32),
+          contentPadding: EdgeInsets.zero,
+          fillColor: t.ground,
+          border: pill,
+          enabledBorder: pill,
+          focusedBorder: pill.copyWith(borderSide: BorderSide(color: t.ink2)),
+        ),
       ),
     );
   }

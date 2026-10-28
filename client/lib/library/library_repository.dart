@@ -1,5 +1,6 @@
 import '../emby/emby_client.dart';
 import '../emby/models.dart';
+import 'tag_map.dart';
 import 'work.dart';
 
 /// 片库：一次读完媒体库里的全部作品（两千部左右），筛选、排序、搜索都在本地做。
@@ -15,6 +16,17 @@ class LibraryRepository {
   final _byItemId = <String, Work>{};
   DateTime? loadedAt;
 
+  /// 是否用整理后的标签（tag_map.dart）。用户在设置里核对过映射表才打开。
+  bool get useUnifiedTags => _useUnifiedTags;
+  bool _useUnifiedTags = false;
+  set useUnifiedTags(bool v) {
+    _useUnifiedTags = v;
+    _tagCache.clear();
+  }
+
+  final _tagCache = <String, List<String>>{};
+  List<ActorStat>? _actorStats;
+
   Future<void> load() async {
     final items = await client.allWorks(libraryId);
     works = groupWorks(items);
@@ -24,8 +36,20 @@ class LibraryRepository {
         for (final w in works)
           for (final v in w.versions) MapEntry(v.item.id, w),
       ]);
+    _tagCache.clear();
+    _actorStats = null;
+    _seriesLoad = null;
+    _seriesLoaded = false;
+    _series = const [];
+    _seriesByWork.clear();
+    _generation++;
     loadedAt = DateTime.now();
   }
+
+  /// 作品的标签：打开整理时是统一后的，否则是 Emby 里的原样。
+  List<String> tagsOf(Work w) => _useUnifiedTags
+      ? _tagCache.putIfAbsent(w.key, () => unifyTags(w.tags))
+      : w.tags;
 
   Work? byItemId(String id) => _byItemId[id];
 
@@ -48,16 +72,7 @@ class LibraryRepository {
 
   /// 常看演员：按观看次数，其次按作品数。
   List<ActorStat> topActors({int limit = 12}) {
-    final stats = <String, ActorStat>{};
-    for (final w in works) {
-      for (final person in w.cast) {
-        final s = stats.putIfAbsent(person.name, () => ActorStat(person));
-        s.works++;
-        s.plays += w.playCount;
-        if (w.watched) s.watched++;
-      }
-    }
-    final list = stats.values.toList()
+    final list = [...actorStats()]
       ..sort((a, b) {
         final byPlays = b.plays.compareTo(a.plays);
         return byPlays != 0 ? byPlays : b.works.compareTo(a.works);
@@ -65,8 +80,124 @@ class LibraryRepository {
     return list.take(limit).toList();
   }
 
-  List<Work> query(WorkQuery q) {
-    final result = works.where((w) {
+  /// 全部演员的统计，按作品数从多到少。头像取任意一部作品里带头像的那条记录。
+  List<ActorStat> actorStats() => _actorStats ??= () {
+    final stats = <String, ActorStat>{};
+    for (final w in works) {
+      for (final person in w.cast) {
+        final s = stats.putIfAbsent(person.name, () => ActorStat(person));
+        if (s.person.imageTag == null && person.imageTag != null) {
+          s.person = person;
+        }
+        s.works++;
+        s.plays += w.playCount;
+        if (w.watched) s.watched++;
+        if (w.isVr) s.vr++;
+        final added = w.dateAdded;
+        if (added != null &&
+            (s.lastAdded == null || added.isAfter(s.lastAdded!))) {
+          s.lastAdded = added;
+        }
+      }
+    }
+    return stats.values.toList()..sort((a, b) => b.works.compareTo(a.works));
+  }();
+
+  ActorStat? actor(String name) =>
+      actorStats().where((a) => a.person.name == name).firstOrNull;
+
+  /// 常合作演员：和这位演员同时出现次数最多的人。
+  List<(ActorStat, int)> coActors(String name, {int limit = 12}) {
+    final counts = <String, int>{};
+    for (final w in works) {
+      if (!w.actors.contains(name)) continue;
+      for (final other in w.actors) {
+        if (other != name) counts[other] = (counts[other] ?? 0) + 1;
+      }
+    }
+    final byName = {for (final a in actorStats()) a.person.name: a};
+    final list = [
+      for (final e in counts.entries)
+        if (byName[e.key] != null) (byName[e.key]!, e.value),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    return list.take(limit).toList();
+  }
+
+  /// 厂牌：每个厂牌的作品，新入库的在前。按作品数从多到少。
+  List<WorkGroup> studioGroups() {
+    final groups = <String, List<Work>>{};
+    for (final w in works) {
+      for (final s in w.studios) {
+        groups.putIfAbsent(s, () => []).add(w);
+      }
+    }
+    return [for (final e in groups.entries) WorkGroup(e.key, _byAdded(e.value))]
+      ..sort((a, b) => b.works.length.compareTo(a.works.length));
+  }
+
+  // ---- 系列：Emby 合集（JavSP 把 NFO 的 <set> 写成合集） ----
+
+  Future<void>? _seriesLoad;
+  List<SeriesInfo> _series = const [];
+  final _seriesByWork = <String, List<SeriesInfo>>{};
+
+  /// 已经读到的系列，只含本媒体库里有作品的合集，按作品数从多到少。
+  List<SeriesInfo> get series => _series;
+  bool get seriesLoaded => _seriesLoaded;
+  bool _seriesLoaded = false;
+
+  /// 每次重新读片库加一；读系列读到一半片库被重读时，丢掉旧结果。
+  int _generation = 0;
+
+  List<SeriesInfo> seriesOf(Work w) => _seriesByWork[w.key] ?? const [];
+
+  /// 合集不能按媒体库筛，也没法从作品反查所属合集，只能逐个读成员。
+  /// 一百多个合集，6 个并发；读完缓存到下次重新读片库。失败了下次调用会重试。
+  Future<void> loadSeries() =>
+      _seriesLoad ??= _loadSeries().catchError((Object e) {
+        _seriesLoad = null;
+        throw e;
+      });
+
+  Future<void> _loadSeries() async {
+    final generation = _generation;
+    final sets = await client.collections();
+    final result = <SeriesInfo>[];
+    var next = 0;
+    Future<void> worker() async {
+      while (next < sets.length) {
+        final set = sets[next++];
+        final ids = await client.collectionItemIds(set.id);
+        final members = <String, Work>{};
+        for (final id in ids) {
+          final w = byItemId(id);
+          if (w != null) members[w.key] = w;
+        }
+        if (members.isNotEmpty) {
+          result.add(SeriesInfo(set, _byAdded(members.values.toList())));
+        }
+      }
+    }
+
+    await Future.wait([for (var i = 0; i < 6; i++) worker()]);
+    if (generation != _generation) return;
+    result.sort((a, b) => b.works.length.compareTo(a.works.length));
+    _seriesByWork.clear();
+    for (final s in result) {
+      for (final w in s.works) {
+        _seriesByWork.putIfAbsent(w.key, () => []).add(s);
+      }
+    }
+    _series = result;
+    _seriesLoaded = true;
+  }
+
+  static List<Work> _byAdded(List<Work> list) =>
+      list..sort((a, b) => _cmpDate(b.dateAdded, a.dateAdded));
+
+  /// 筛选和排序；[from] 给了就只在这些作品里筛（演员、厂牌、系列页用）。
+  List<Work> query(WorkQuery q, {Iterable<Work>? from}) {
+    final result = (from ?? works).where((w) {
       for (final flag in q.flags) {
         final ok = switch (flag) {
           WorkFlag.unwatched => !w.watched,
@@ -81,6 +212,7 @@ class LibraryRepository {
       if (q.actor != null && !w.actors.contains(q.actor)) return false;
       if (q.studio != null && !w.studios.contains(q.studio)) return false;
       if (q.year != null && w.year != q.year) return false;
+      if (q.tag != null && !tagsOf(w).contains(q.tag)) return false;
       return w.matches(q.text);
     }).toList();
 
@@ -104,6 +236,7 @@ class LibraryRepository {
   /// 筛选下拉框的候选：按作品数从多到少。
   List<(String, int)> actorOptions() => _count((w) => w.actors);
   List<(String, int)> studioOptions() => _count((w) => w.studios);
+  List<(String, int)> tagOptions() => _count(tagsOf);
   List<int> yearOptions() => ({
     for (final w in works)
       if (w.year != null) w.year!,
@@ -149,6 +282,7 @@ class WorkQuery {
     this.actor,
     this.studio,
     this.year,
+    this.tag,
     this.text = '',
     this.sort = WorkSort.dateAdded,
     this.descending = true,
@@ -158,6 +292,7 @@ class WorkQuery {
   final String? actor;
   final String? studio;
   final int? year;
+  final String? tag;
   final String text;
   final WorkSort sort;
   final bool descending;
@@ -167,6 +302,7 @@ class WorkQuery {
     String? Function()? actor,
     String? Function()? studio,
     int? Function()? year,
+    String? Function()? tag,
     String? text,
     WorkSort? sort,
     bool? descending,
@@ -175,6 +311,7 @@ class WorkQuery {
     actor: actor != null ? actor() : this.actor,
     studio: studio != null ? studio() : this.studio,
     year: year != null ? year() : this.year,
+    tag: tag != null ? tag() : this.tag,
     text: text ?? this.text,
     sort: sort ?? this.sort,
     descending: descending ?? this.descending,
@@ -196,8 +333,29 @@ class ResumeEntry {
 class ActorStat {
   ActorStat(this.person);
 
-  final EmbyPerson person;
+  EmbyPerson person;
   int works = 0;
   int watched = 0;
   int plays = 0;
+  int vr = 0;
+  DateTime? lastAdded;
+
+  String get name => person.name;
+}
+
+/// 按某个字段归在一起的作品（厂牌）。
+class WorkGroup {
+  WorkGroup(this.name, this.works);
+
+  final String name;
+
+  /// 新入库的在前。
+  final List<Work> works;
+}
+
+/// 一个系列（Emby 合集）及其在本媒体库里的作品。
+class SeriesInfo extends WorkGroup {
+  SeriesInfo(this.collection, List<Work> works) : super(collection.name, works);
+
+  final EmbyItem collection;
 }

@@ -37,10 +37,10 @@
 | 番号 | `ProviderIds.num` | 单文件 99% 有，多段片剧集层 220/220 有。没有时退回 `Name`。**文件夹名大小写不统一、可能缺前导零**（`PRDVR-44` 实为 `PRDVR-044`），不要用文件夹名当番号 |
 | 另一种番号 | `ProviderIds.cid` | DMM 的内部 ID，如 `13dsvr00047` |
 | 标题 | `OriginalTitle`（日文原标题） | `Name` 通常就是番号 |
-| 演员 | `People` 里 `Type == "Actor"` 的 | 头像用 `People[].Id` + `PrimaryImageTag`（`EmbyPerson`）；头像覆盖率还没统计 |
+| 演员 | `People` 里 `Type == "Actor"` 的 | 头像用 `People[].Id` + `PrimaryImageTag`（`EmbyPerson`）。覆盖率：客户端演员页显示「有头像 X / Y」，详细统计和补头像用 `tools/gfriends_avatars.py` |
 | 厂牌 | `Studios` | |
 | 类型 / 标签 | `Genres` + `TagItems`（4.8 起；旧版本是 `Tags`） | 客户端合并成 `EmbyItem.tags`。很脏，见下文「标签」 |
-| 系列 | 合集（BoxSet） | 媒体库列表里 `CollectionType == "boxsets"` 的视图 |
+| 系列 | 合集（BoxSet） | 合集不属于某个媒体库，要读每个合集的成员再按本库作品过滤（`LibraryRepository.loadSeries`）；电影库的合集也在里面 |
 | 海报 / 背景图 | `ImageTags.Primary` / `BackdropImageTags` | 100% 都有。竖版卡片用 Primary，横版卡片和详情页大图用 Backdrop |
 | 续播位置 | `UserData.PlaybackPositionTicks` | tick 单位，见 `docs/emby/api_usage.md` |
 | 看过 / 播放次数 / 最近播放 | `UserData.Played` / `PlayCount` / `LastPlayedDate` | 首页「常看演员」按播放次数排 |

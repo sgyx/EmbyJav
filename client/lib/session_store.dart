@@ -13,6 +13,7 @@ class SessionStore {
   static const _deviceId = 'deviceId';
   static const _viewId = 'viewId';
   static const _themeMode = 'themeMode';
+  static const _unifiedTags = 'unifiedTags';
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
 
@@ -76,4 +77,11 @@ class SessionStore {
 
   Future<void> saveThemeMode(ThemeMode mode) async =>
       (await _prefs).setString(_themeMode, mode.name);
+
+  /// 是否用整理后的标签。默认关：映射表要用户核对过才启用（P3 设计决定第 3 条）。
+  Future<bool> unifiedTags() async =>
+      (await _prefs).getBool(_unifiedTags) ?? false;
+
+  Future<void> saveUnifiedTags(bool on) async =>
+      (await _prefs).setBool(_unifiedTags, on);
 }

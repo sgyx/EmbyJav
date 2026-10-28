@@ -5,12 +5,15 @@ import '../emby/models.dart';
 import '../library/library_repository.dart';
 import '../library/work.dart';
 import '../session_store.dart';
+import 'actors_page.dart';
+import 'group_list_page.dart';
 import 'home_page.dart';
 import 'library_browser_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'side_nav.dart';
 import 'widgets.dart';
+import 'work_collection_page.dart';
 import 'work_detail_page.dart';
 
 /// 各页面共用的东西：Emby 连接、片库、本地设置。
@@ -31,6 +34,59 @@ class AppServices {
   Future<void> openSearch(BuildContext context) =>
       Navigator.of(context)
           .push(MaterialPageRoute(builder: (_) => SearchPage(services: this)));
+
+  Future<void> openActor(BuildContext context, String name) =>
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => actorPage(this, name)));
+
+  Future<void> openGroup(
+    BuildContext context,
+    WorkGroup group, {
+    required String kind,
+  }) => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => WorkCollectionPage(
+        services: this,
+        title: group.name,
+        subtitle: '$kind · ${group.works.length} 部',
+        works: group.works,
+      ),
+    ),
+  );
+
+  Future<void> openStudio(BuildContext context, String name) {
+    final group = repo.studioGroups().where((g) => g.name == name).firstOrNull;
+    if (group == null) return Future.value();
+    return openGroup(context, group, kind: '厂牌');
+  }
+
+  Widget studiosPage() => GroupListPage(
+    key: const ValueKey('studios'),
+    services: this,
+    title: '厂牌',
+    load: () async => repo.studioGroups(),
+    onOpen: (context, g) => openGroup(context, g, kind: '厂牌'),
+  );
+
+  Widget seriesPage() => GroupListPage(
+    key: const ValueKey('series'),
+    services: this,
+    title: '系列',
+    loadingText: '正在读取 Emby 合集',
+    load: () async {
+      await repo.loadSeries();
+      return repo.series;
+    },
+    onOpen: (context, g) => openGroup(context, g, kind: '系列'),
+  );
+
+  Future<void> openStudiosPage(BuildContext context) =>
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => studiosPage()));
+
+  Future<void> openSeriesPage(BuildContext context) =>
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => seriesPage()));
 }
 
 /// 登录后的主框架：先选媒体库、读完片库，再显示导航。
@@ -61,7 +117,7 @@ enum _Dest {
   final IconData selectedIcon;
 }
 
-/// 手机底部只放 4 个，厂牌、系列、VR 从片库筛选进入，设置在首页右上角。
+/// 手机底部只放 4 个，厂牌、系列、VR 从片库页标题右侧进入，设置在首页右上角。
 const _mobileDests = [_Dest.home, _Dest.library, _Dest.actors, _Dest.wants];
 
 class _AppShellState extends State<AppShell> {
@@ -105,8 +161,11 @@ class _AppShellState extends State<AppShell> {
         _step = '读取「${view.name}」的作品';
         _libraryName = view.name;
       });
-      final repo = LibraryRepository(widget.client, view.id);
+      final repo = LibraryRepository(widget.client, view.id)
+        ..useUnifiedTags = await widget.store.unifiedTags();
       await repo.load();
+      // 系列要逐个读合集，放到后台；详情页的「同系列作品」和系列页会等它
+      repo.loadSeries().ignore();
       setState(
         () => _services = AppServices(
           client: widget.client,
@@ -120,7 +179,9 @@ class _AppShellState extends State<AppShell> {
   }
 
   Future<void> _reload() async {
-    await _services?.repo.load();
+    final repo = _services?.repo;
+    await repo?.load();
+    repo?.loadSeries().ignore();
     setState(() => _homeVersion++);
   }
 
@@ -145,9 +206,18 @@ class _AppShellState extends State<AppShell> {
       fixed: const {WorkFlag.vr},
     ),
     _Dest.settings => SettingsPage(services: s, onReload: _reload),
-    _Dest.actors ||
-    _Dest.studios ||
-    _Dest.series => _ComingSoon(_dest.label, 'P3-2'),
+    _Dest.actors => ActorsPage(
+      key: ValueKey('actors$_homeVersion'),
+      services: s,
+    ),
+    _Dest.studios => KeyedSubtree(
+      key: ValueKey('studios$_homeVersion'),
+      child: s.studiosPage(),
+    ),
+    _Dest.series => KeyedSubtree(
+      key: ValueKey('series$_homeVersion'),
+      child: s.seriesPage(),
+    ),
     _Dest.wants => const _ComingSoon('想要', 'P5'),
   };
 

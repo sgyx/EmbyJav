@@ -1,6 +1,6 @@
 # 客户端结构与页面
 
-> 类别：client · 更新：2026-10-28 · 状态：P3-1 已实现（导航框架、首页、片库、作品详情、搜索）；连真实 Emby 的界面验证未完成
+> 类别：client · 更新：2026-10-28 · 状态：P3-1、P3-2 已实现（导航框架、首页、片库、作品详情、搜索、演员、厂牌、系列、标签整理）；连真实 Emby 的界面验证未完成
 
 ## 一图流
 
@@ -11,15 +11,19 @@ main.dart  StartupPage：先画界面，再初始化（失败时把错误显示�
                               └─ 没有   → LoginPage ──登录成功──▶ AppShell
 
 AppShell（ui/app_shell.dart）
-  ├── 选媒体库（默认「视频」）→ LibraryRepository.load() 一次读完全部作品
+  ├── 选媒体库（默认「视频」）→ LibraryRepository.load() 一次读完全部作品 → 后台 loadSeries() 逐个读合集
   ├── 宽度 ≥ 600（navBreakpoint）：左侧浮起式侧栏 SideNav（首页、片库、演员、厂牌、系列、VR、想要；设置在底部），可收成图标条
-  │   窄屏：底部 NavigationBar（首页、片库、演员、想要），设置在首页右上角
+  │   窄屏：底部 NavigationBar（首页、片库、演员、想要），设置在首页右上角，厂牌 / 系列 / VR 在片库标题右侧
   ├── HomePage            继续观看 / 最近入库 / 常看演员 / VR 新入库
   ├── LibraryBrowserPage  片库；VR 专区 = 固定 VR 筛选的同一个页面
-  ├── SettingsPage        服务器、重新读取片库、外观、退出登录
-  └── 演员 / 厂牌 / 系列（P3-2）、想要（P5）目前是占位页
+  ├── ActorsPage          演员头像网格（含头像覆盖率）
+  ├── GroupListPage       厂牌 / 系列列表
+  ├── SettingsPage        服务器、重新读取片库、标签整理、外观、退出登录
+  └── 想要（P5）目前是占位页
 
 任意页面 ──作品卡片──▶ WorkDetailPage ──播放──▶ PlayerPage
+演员头像 / 演员胶囊 ──▶ 演员页（WorkCollectionPage + 演员页头）
+厂牌、系列卡片 / 详情页的厂牌、系列 ──▶ WorkCollectionPage
 任意页面 ──搜索图标──▶ SearchPage
 
 分层：ui/ → library/ → emby/，ui/ → player/ → emby/
@@ -36,17 +40,22 @@ AppShell（ui/app_shell.dart）
 | `client/lib/emby/emby_client.dart` | 全部 Emby 请求，见 `docs/emby/api_usage.md` |
 | `client/lib/emby/models.dart` | `EmbyItem`、`EmbyPerson`、`PlaybackTicket`、`ExternalSubtitle` |
 | `client/lib/library/work.dart` | **JAV 专属**：`codeKey` / `searchKey` 番号规范化、`WorkVersion`（从文件夹或文件名后缀认版本）、`Work`（同番号合并的一部作品）、`groupWorks` |
-| `client/lib/library/library_repository.dart` | **JAV 专属**：一次读完媒体库、按番号归并、本地筛选 / 排序 / 搜索、继续观看、常看演员 |
+| `client/lib/library/library_repository.dart` | **JAV 专属**：一次读完媒体库、按番号归并、本地筛选 / 排序 / 搜索（`query` 可限定在一组作品里）、继续观看、演员统计与常合作演员、厂牌分组、系列（合集）读取与反查、标签整理开关 |
+| `client/lib/library/tag_map.dart` | **JAV 专属**：标签整理规则（拆分、繁简 / 日文新字体转换、同义词、丢弃表），见下文「演员、厂牌、系列、标签」 |
 | `client/lib/player/playback_session.dart` | 播放、上报、字幕，见 `docs/client/playback.md` |
 | `client/lib/ui/app_shell.dart` | `AppServices`（各页面共用的 client / store / repo，以及打开详情、搜索的方法）、导航框架、读库进度和失败重试 |
 | `client/lib/ui/home_page.dart` | 首页四块 |
 | `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序 |
-| `client/lib/ui/work_detail_page.dart` | 封面、资料（番号大标题、厂牌 / 发行 / 时长、演员胶囊、标签）、版本切换（`Pill`）、播放按钮（继续 / 从头）、分段列表、同演员作品。窗口宽 ≥ 760 时左封面右资料，内容最宽 1280 |
+| `client/lib/ui/work_detail_page.dart` | 封面、资料（番号大标题、厂牌 / 系列（可点）/ 发行 / 时长、演员胶囊（可点）、标签）、版本切换（`Pill`）、播放按钮（继续 / 从头）、分段列表、同系列作品、同演员作品。窗口宽 ≥ 760 时左封面右资料，内容最宽 1280 |
 | `client/lib/ui/search_page.dart` | 输入即搜；顶部是和一级页面同款的胶囊输入框 |
-| `client/lib/ui/settings_page.dart` | 服务器、重新读取片库、外观（跟随系统 / 浅色 / 深色）、退出登录 |
+| `client/lib/ui/settings_page.dart` | 服务器、重新读取片库、标签整理入口、外观（跟随系统 / 浅色 / 深色）、退出登录 |
+| `client/lib/ui/actors_page.dart` | 演员列表（按名字过滤、按作品数 / 最近入库 / 名字排序、头像覆盖率）、`ActorTile`、演员页（`actorPage`：头像、统计、常合作演员 + 作品网格） |
+| `client/lib/ui/group_list_page.dart` | 厂牌、系列列表：并排三张海报的卡片，异步加载（系列要等合集读完） |
+| `client/lib/ui/work_collection_page.dart` | 一组作品的页面（演员、厂牌、系列共用）：可自定义页头 + 筛选（未看、看到一半、中文字幕、VR）+ 排序（默认发行日期）+ 网格，页头跟着网格滚 |
+| `client/lib/ui/tag_review_page.dart` | 标签整理：把映射表套在当前片库上，列出合并、丢弃、不变的标签，开关「使用整理后的标签」 |
 | `client/lib/ui/theme.dart` | 视觉风格：`AppTokens`（深浅两套颜色、圆角、控件高度）和 `buildTheme`；`themeModeSetting`（当前深浅色模式，全局 `ValueNotifier`） |
 | `client/lib/ui/side_nav.dart` | 宽屏的浮起式侧栏：圆角面板、可收成图标条、悬停 / 选中只铺淡色 |
-| `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 大标题，代替 AppBar）、`SubpageBar`（二级页面顶部：圆形返回按钮 + 标题或输入框）、`RoundIconButton`、`EmptyHint`（空状态）、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
+| `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 大标题，代替 AppBar）、`SubpageBar`（二级页面顶部：圆形返回按钮 + 标题或输入框）、`RoundIconButton`、`EmptyHint`（空状态）、`FilterPanel` / `FilterDivider` / `SortButtons`（筛选区）、`InlineSearchField`、`GroupTile`、`WorkSliverGrid`、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
 | `client/lib/ui/login_page.dart` | 服务器地址 + 用户名 + 密码（标签在输入框上方）；上次的服务器地址会预填 |
 | `client/lib/ui/player_page.dart` | **固定深色**（不跟随 App 设置，黑边旁边放浅色顶栏太刺眼）；media_kit 自带控件 + 顶部返回按钮和字幕胶囊菜单 + 底部状态条（直传格式、文件大小、最近上报、当前字幕、错误）；`fromStart` 参数用于「从头播放」 |
 
@@ -82,6 +91,18 @@ AppShell（ui/app_shell.dart）
 
 番号本身仍然读 Emby 的外部 ID `num`，这里只做规范化和后缀识别，不从文件名里识别番号。
 
+## 演员、厂牌、系列、标签
+
+| 项目 | 规则 |
+|------|------|
+| 演员 | 按名字归并（同名即同一人，别名要等 P5 小数据库）。作品数、VR 数、看过数、最近入库；头像取任意一部作品里带 `PrimaryImageTag` 的那条记录。列表页的「有头像 X / Y」就是覆盖率 |
+| 常合作演员 | 和这位演员同时出现在同一部作品里的次数，取前 12 |
+| 厂牌 | `Studios` 分组，按作品数排，组内新入库在前 |
+| 系列 | Emby 合集（BoxSet，来自 NFO 的 `<set>`）。合集不属于媒体库、作品也查不到自己在哪个合集，只能逐个读成员：读完片库后在后台 6 个并发读（`loadSeries`），只留成员在本库里的合集（电影库的合集会被过滤掉）。读完缓存到下次「重新读取」 |
+| 标签整理 | `tag_map.dart`：逗号拼起来的拆开 → 繁体、日文新字体转简体，全角转半角 → 查丢弃表（画质 / 版本、发行平台、电影刮削器带进来的类型）和同义词表。**默认关闭**，用户在「设置 → 标签整理」核对后打开（P3 设计决定第 3 条）；开关存在 `SessionStore`。只影响显示和筛选（`repo.tagsOf`），VR / 中文字幕 / 4K 判断仍用原始标签 |
+
+改映射表：直接改 `tag_map.dart` 的 `_synonyms` / 丢弃表，键可以写繁体或日文（查找前会规范化），`browse_test.dart` 加用例。
+
 ## 状态管理
 
 `StatefulWidget` + `setState`。各页面共用的东西放在 `AppServices`（`app_shell.dart`），通过构造参数传下去，没有引入状态管理库。
@@ -94,6 +115,7 @@ AppShell（ui/app_shell.dart）
 | `client/test/widget_test.dart` | `EmbyItem.fromJson`：Series 识别、番号取外部 ID、演员、续播位置换算 |
 | `client/test/library_test.dart` | 番号规范化、版本后缀识别（含番号里本身带 C、文件夹缺前导零）、同番号合并与主版本、VR / 多段 / 看过 / 看到一半、筛选、排序、搜索 |
 | `client/test/subtitle_test.dart` | 本机假 Emby：只列外挂文本字幕，字幕地址拼接 |
+| `client/test/browse_test.dart` | 标签整理（繁简、日文、同义词、丢弃、拆分）；本机假 Emby 上的演员统计与常合作演员、厂牌分组、标签筛选开关、系列只留本库合集并能反查 |
 | `client/test/login_check_test.dart` | 连真实 Emby 用不存在的账号登录，期望 401（证明请求没被代理拦成 502）。不传 `--dart-define=EMBY=…` 时跳过 |
 
 ## 怎么改 / 怎么新增

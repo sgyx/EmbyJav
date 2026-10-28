@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_shell.dart';
 import 'login_page.dart';
+import 'tag_review_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -44,6 +45,17 @@ class SettingsPage extends StatelessWidget {
                 }
               },
               child: const Text('重新读取'),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.sell_outlined),
+            title: const Text('标签整理'),
+            subtitle: const Text('统一繁简、同义词，清掉无用标签；核对后启用'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => TagReviewPage(services: services),
+              ),
             ),
           ),
           ListTile(
@@ -131,8 +143,9 @@ class _ThemeModePicker extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12.5,
                       color: mode == value ? t.ink : t.muted,
-                      fontWeight:
-                          mode == value ? FontWeight.w600 : FontWeight.w400,
+                      fontWeight: mode == value
+                          ? FontWeight.w600
+                          : FontWeight.w400,
                     ),
                   ),
                 ),

@@ -32,6 +32,13 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
   void initState() {
     super.initState();
     _refresh();
+    // 「同系列作品」要等后台把合集读完
+    final repo = widget.services.repo;
+    if (!repo.seriesLoaded) {
+      repo.loadSeries().then((_) {
+        if (mounted) setState(() {});
+      }, onError: (_) {});
+    }
   }
 
   Future<void> _refresh() async {
@@ -197,7 +204,17 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
           runSpacing: 6,
           children: [
             if (work.studios.isNotEmpty)
-              _Meta('厂牌', work.studios.join('、')),
+              _Meta(
+                '厂牌',
+                work.studios.first,
+                onTap: () => s.openStudio(context, work.studios.first),
+              ),
+            for (final series in s.repo.seriesOf(work).take(1))
+              _Meta(
+                '系列',
+                series.name,
+                onTap: () => s.openGroup(context, series, kind: '系列'),
+              ),
             _Meta('发行', formatDate(work.releaseDate)),
             _Meta('时长', length),
           ],
@@ -209,7 +226,12 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              for (final p in work.cast) _CastChip(person: p, services: s),
+              for (final p in work.cast)
+                _CastChip(
+                  person: p,
+                  services: s,
+                  onTap: () => s.openActor(context, p.name),
+                ),
             ],
           ),
         ],
@@ -265,13 +287,15 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
             ),
           ),
         _playButtons(),
-        if (work.tags.isNotEmpty) ...[
+        if (s.repo.tagsOf(work).isNotEmpty) ...[
           const SizedBox(height: 22),
           label('标签'),
           Wrap(
             spacing: 6,
             runSpacing: 6,
-            children: [for (final tag in work.tags.take(16)) _Tag(tag)],
+            children: [
+              for (final tag in s.repo.tagsOf(work).take(16)) _Tag(tag),
+            ],
           ),
         ],
       ],
@@ -363,7 +387,31 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
 
   List<Widget> _related(BuildContext context) {
     final s = widget.services;
+    Widget row(String title, List<Work> works, int total) => Section(
+      title: title,
+      trailing: '共 $total 部',
+      child: CardRow(
+        height: 296,
+        itemWidth: 160,
+        children: [
+          for (final w in works.take(18))
+            PosterCard(
+              work: w,
+              client: s.client,
+              onTap: () => s.openWork(context, w),
+            ),
+        ],
+      ),
+    );
     return [
+      for (final series in s.repo.seriesOf(widget.work).take(1))
+        () {
+          final others = series.works
+              .where((w) => w.key != widget.work.key)
+              .toList();
+          if (others.isEmpty) return const SizedBox.shrink();
+          return row('同系列：${series.name}', others, series.works.length);
+        }(),
       for (final actor in widget.work.actors.take(2))
         () {
           final others = s.repo
@@ -371,22 +419,7 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
               .where((w) => w.key != widget.work.key)
               .toList();
           if (others.isEmpty) return const SizedBox.shrink();
-          return Section(
-            title: '$actor 的其他作品',
-            trailing: '共 ${others.length + 1} 部',
-            child: CardRow(
-              height: 296,
-              itemWidth: 160,
-              children: [
-                for (final w in others.take(18))
-                  PosterCard(
-                    work: w,
-                    client: s.client,
-                    onTap: () => s.openWork(context, w),
-                  ),
-              ],
-            ),
-          );
+          return row('$actor 的其他作品', others, others.length + 1);
         }(),
     ];
   }
@@ -465,49 +498,72 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
   }
 }
 
-/// 「厂牌 S1」这样的一对：键用淡色，值用正文色。
-class _Meta extends StatelessWidget {
-  const _Meta(this.k, this.v);
+/// 「厂牌 S1」这样的一对：键用淡色，值用正文色。能点的值悬停时加下划线。
+class _Meta extends StatefulWidget {
+  const _Meta(this.k, this.v, {this.onTap});
 
   final String k;
   final String v;
+  final VoidCallback? onTap;
+
+  @override
+  State<_Meta> createState() => _MetaState();
+}
+
+class _MetaState extends State<_Meta> {
+  bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
     final t = AppTokens.of(context);
-    return Text.rich(
+    final text = Text.rich(
       TextSpan(
         children: [
           TextSpan(
-            text: '$k  ',
+            text: '${widget.k}  ',
             style: TextStyle(color: t.muted),
           ),
           TextSpan(
-            text: v,
-            style: TextStyle(color: t.ink),
+            text: widget.v,
+            style: TextStyle(
+              color: t.ink,
+              decoration: _hover ? TextDecoration.underline : null,
+              decorationColor: t.ink2,
+            ),
           ),
         ],
       ),
       style: const TextStyle(fontSize: 13, fontFeatures: tabular),
     );
+    if (widget.onTap == null) return text;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(onTap: widget.onTap, child: text),
+    );
   }
 }
 
-/// 演员胶囊：头像 + 名字。演员页（P3-2）做好后点它跳过去。
+/// 演员胶囊：头像 + 名字，点了进演员页。
 class _CastChip extends StatelessWidget {
-  const _CastChip({required this.person, required this.services});
+  const _CastChip({
+    required this.person,
+    required this.services,
+    required this.onTap,
+  });
 
   final EmbyPerson person;
   final AppServices services;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = AppTokens.of(context);
-    return Container(
+    final chip = Container(
       height: 34,
       padding: const EdgeInsets.only(left: 3, right: 12),
       decoration: BoxDecoration(
-        color: t.surface,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: t.line),
       ),
@@ -519,6 +575,12 @@ class _CastChip extends StatelessWidget {
           Text(person.name, style: TextStyle(fontSize: 13, color: t.ink)),
         ],
       ),
+    );
+    return HoverSurface(
+      onTap: onTap,
+      radius: 999,
+      padding: EdgeInsets.zero,
+      child: chip,
     );
   }
 }

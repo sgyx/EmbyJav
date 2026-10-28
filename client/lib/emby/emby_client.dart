@@ -132,6 +132,27 @@ class EmbyClient {
     }
   }
 
+  /// 全部合集（BoxSet）。合集不属于某个媒体库，调用方要按成员自己过滤。
+  Future<List<EmbyItem>> collections() async {
+    final body = await _get('/Users/$userId/Items', {
+      'IncludeItemTypes': 'BoxSet',
+      'Recursive': 'true',
+      'Fields': 'ChildCount',
+      'SortBy': 'SortName',
+    });
+    return EmbyItem.listFrom(body);
+  }
+
+  /// 合集里的条目 ID。只要 ID，不要图片和观看记录，一百多个合集一起读时省流量。
+  Future<List<String>> collectionItemIds(String collectionId) async {
+    final body = await _get('/Users/$userId/Items', {
+      'ParentId': collectionId,
+      'EnableImages': 'false',
+      'EnableUserData': 'false',
+    });
+    return [for (final i in EmbyItem.listFrom(body)) i.id];
+  }
+
   /// 看到一半的条目（影片或多段片的某一段），最近播放的在前。
   Future<List<EmbyItem>> resumeItems(String parentId, {int limit = 40}) async {
     final body = await _get('/Users/$userId/Items/Resume', {

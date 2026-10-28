@@ -60,9 +60,7 @@ class _SearchPageState extends State<SearchPage> {
                     decoration: InputDecoration(
                       hintText: '搜索番号、演员、标题',
                       prefixIcon: Icon(Icons.search, size: 18, color: t.muted),
-                      prefixIconConstraints: const BoxConstraints(
-                        minWidth: 40,
-                      ),
+                      prefixIconConstraints: const BoxConstraints(minWidth: 40),
                       suffixIcon: _text.isEmpty
                           ? null
                           : IconButton(
@@ -101,10 +99,7 @@ class _SearchPageState extends State<SearchPage> {
                       text: '番号可以不带连字符，比如 ssis001',
                     )
                   : results.isEmpty
-                  ? EmptyHint(
-                      icon: Icons.search_off,
-                      text: '没有找到「$_text」',
-                    )
+                  ? EmptyHint(icon: Icons.search_off, text: '没有找到「$_text」')
                   : WorkGrid(
                       works: [...results],
                       client: widget.services.client,

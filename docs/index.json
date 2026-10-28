@@ -35,15 +35,15 @@
       "about": "四层结构（emby / player / library / ui）、导航框架与页面、同番号合并与版本识别、本地筛选搜索、本地存储；media_kit 播放、续播起点、进度上报、字幕",
       "doc_count": 2,
       "when_to_read": "改或新增客户端页面、动本地存储时读 structure.md；动播放器、上报逻辑、续播时读 playback.md",
-      "status": "P3-1 已实现（导航、首页、片库、详情、搜索），待连真实 Emby 验证"
+      "status": "P3-1、P3-2 已实现（导航、首页、片库、详情、搜索、演员、厂牌、系列、标签整理），待连真实 Emby 验证"
     },
     {
       "key": "tools",
       "name": "Windows 工具脚本",
       "path": "docs/tools/_index.json",
-      "about": "只读摸底脚本（survey_emby / survey_nas / emby_find）、.env 配置、打包给 Windows 的流程；多段片补 tvshow.nfo 的三步流程、备份与还原、JavSP 占位刮削命令",
-      "doc_count": 2,
-      "when_to_read": "改摸底脚本、给 Windows 重新打包、解读摸底报告时读 survey_scripts.md；动 series_nfo.py 或要再补一批 NFO 时读 series_nfo.md",
+      "about": "只读摸底脚本（survey_emby / survey_nas / emby_find）、.env 配置、打包给 Windows 的流程；多段片补 tvshow.nfo 的三步流程、备份与还原、JavSP 占位刮削命令；演员头像统计与 Gfriends 补头像",
+      "doc_count": 3,
+      "when_to_read": "改摸底脚本、给 Windows 重新打包、解读摸底报告时读 survey_scripts.md；动 series_nfo.py 或要再补一批 NFO 时读 series_nfo.md；补演员头像、动 gfriends_avatars.py 时读 gfriends_avatars.md",
       "status": "已完成"
     },
     {

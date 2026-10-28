@@ -14,6 +14,8 @@
   │        GET /Users/{uid}/Items?ParentId=…           某库全部作品（Movie + Series），分页读完（allWorks）
   │        GET /Users/{uid}/Items/Resume?ParentId=…    看到一半的条目（resumeItems，首页「继续观看」）
   │        GET /Shows/{seriesId}/Episodes              多段片的分段
+  │        GET /Users/{uid}/Items?IncludeItemTypes=BoxSet  全部合集（系列，collections）
+  │        GET /Users/{uid}/Items?ParentId={合集}       合集成员 ID（collectionItemIds，不要图片和观看记录）
   │        GET /Users/{uid}/Items/{id}                 单个条目（播放前取续播位置）
   │        GET /Items/{id}/Images/Primary?tag=…        竖版海报 / 演员头像（personId）
   │        GET /Items/{id}/Images/Backdrop/0?tag=…     横版封面（backdropUrl）
