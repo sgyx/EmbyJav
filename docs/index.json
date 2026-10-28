@@ -39,12 +39,12 @@
     },
     {
       "key": "backend",
-      "name": "导入、刮削与安装包",
+      "name": "导入、刮削、片库体检与安装包",
       "path": "docs/backend/_index.json",
-      "about": "backend/：Windows 版客户端按需运行的导入工具（预览、执行、撤回）、并入的 JavSP 刮削、设置传递；PyInstaller 打包与 GitHub Actions 安装程序",
-      "doc_count": 1,
-      "when_to_read": "改 backend/（含 javsp/）、客户端导入页或导入设置、打包流程，或第一次在 Windows 上装 EmbyJav 时读 import.md",
-      "status": "代码完成；Windows 安装包待 GitHub Actions 实际跑"
+      "about": "backend/：Windows 版客户端按需运行的导入工具（预览、执行、撤回）和片库体检（杂项移到备份、能撤回）、并入的 JavSP 刮削、设置传递；PyInstaller 打包与 GitHub Actions 安装程序",
+      "doc_count": 2,
+      "when_to_read": "改 backend/（含 javsp/）、客户端导入页或导入设置、打包流程，或第一次在 Windows 上装 EmbyJav 时读 import.md；做片库体检、清理杂项、管理备份时读 health.md",
+      "status": "导入代码完成，Windows 安装包待 GitHub Actions 实际跑；片库体检代码完成，待在真实片库上跑"
     },
     {
       "key": "tools",

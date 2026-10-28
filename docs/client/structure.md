@@ -56,7 +56,9 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序 |
 | `client/lib/ui/work_detail_page.dart` | 封面、资料（番号大标题、厂牌 / 系列（可点）/ 发行 / 时长、演员胶囊（可点）、标签）、版本切换（`Pill`）、播放按钮（继续 / 从头）、分段列表、同系列作品、同演员作品。窗口宽 ≥ 760 时左封面右资料，内容最宽 1280 |
 | `client/lib/ui/search_page.dart` | 输入即搜；顶部是和一级页面同款的胶囊输入框 |
-| `client/lib/ui/settings_page.dart` | 服务器（更换地址）、重新读取片库、导入与刮削入口（Windows）、演员头像入口、图片缓存（占用 / 清除）、标签整理入口、外观（跟随系统 / 浅色 / 深色）、退出登录 |
+| `client/lib/ui/settings_page.dart` | 服务器（更换地址）、重新读取片库、导入与刮削入口、片库体检、备份入口（Windows）、演员头像入口、图片缓存（占用 / 清除）、标签整理入口、外观（跟随系统 / 浅色 / 深色）、退出登录 |
+| `client/lib/ui/library_health_page.dart` | 设置 → 片库体检（只在 Windows 上有）：按类列出杂项和问题文件，勾选的移到备份，撤回上次清理。见 `docs/backend/health.md` |
+| `client/lib/ui/backups_page.dart` | 设置 → 备份（只在 Windows 上有）：按类列出导入、片库体检、补 tvshow.nfo 的备份批次，删除（有视频的要多勾一下确认） |
 | `client/lib/ui/avatar_page.dart` | 设置 → 演员头像：代理、检查（进度、四种状态统计、要补的演员列表）、补全 / 先补 20 位、撤回上一批；不是管理员时只能检查 |
 | `client/lib/ui/actors_page.dart` | 演员列表（按名字过滤、按作品数 / 最近入库 / 名字排序、头像覆盖率）、`ActorTile`、演员页（`actorPage`：头像、统计、常合作演员 + 作品网格） |
 | `client/lib/ui/group_list_page.dart` | 厂牌、系列列表：并排三张海报的卡片，异步加载（系列要等合集读完） |

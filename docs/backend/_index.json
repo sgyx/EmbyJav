@@ -1,6 +1,6 @@
 {
   "category": "backend",
-  "description": "导入、刮削与 Windows 安装包：客户端按需运行的导入工具（预览、执行、撤回）、并入的 JavSP 刮削、设置传递、PyInstaller 与 GitHub Actions 打包。改 backend/、客户端导入相关代码或打包流程前必读。",
+  "description": "导入、刮削、片库体检与 Windows 安装包：客户端按需运行的导入工具（预览、执行、撤回）、并入的 JavSP 刮削、设置传递、PyInstaller 与 GitHub Actions 打包。改 backend/、客户端导入相关代码或打包流程前必读。",
   "documents": [
     {
       "file": "import.md",
@@ -83,6 +83,60 @@
         {
           "title": "约定与禁止事项",
           "about": "不动现有片库、密钥不进仓库、客户端不依赖导入、GPL"
+        }
+      ]
+    },
+    {
+      "file": "health.md",
+      "summary": "片库体检与清理（P1 ③④）：分类规则（杂项、没有视频的文件夹、同步冲突文件、认不出番号、转载站前缀、小视频、不认识的文件）、哪些能移到备份、视频一律不动、清单与撤回、命令和客户端页面；备份管理（设置 → 备份：列出各批备份、删除、有视频的多确认一步）；测试。",
+      "keywords": [
+        "health.py",
+        "片库体检",
+        "清理",
+        "cleanup",
+        "_Conflict",
+        "Thumbs.db",
+        ".torrent",
+        "orphan",
+        "conflict",
+        "CATEGORIES",
+        "clean",
+        "clean-undo",
+        "LibraryHealthPage",
+        "HealthReport",
+        "杂项",
+        "P1",
+        "backups.py",
+        "备份",
+        "BackupsPage",
+        "backup-delete",
+        "_localemby_backup",
+        "删除备份"
+      ],
+      "sections": [
+        {
+          "title": "一图流",
+          "about": "检查、移到备份、撤回的流程和备份目录"
+        },
+        {
+          "title": "备份管理（设置 → 备份）",
+          "about": "备份目录结构、每批显示什么、只删认得的、有视频要多勾一下"
+        },
+        {
+          "title": "分类",
+          "about": "每一类的判据、能否移动、默认勾选"
+        },
+        {
+          "title": "文件",
+          "about": "后端、命令行、客户端各在哪"
+        },
+        {
+          "title": "测试",
+          "about": "后端单测、客户端调用测试、没验证的部分"
+        },
+        {
+          "title": "约定与禁止事项",
+          "about": "视频不动、不直接删、冲突文件默认不勾、怎么加一类"
         }
       ]
     }

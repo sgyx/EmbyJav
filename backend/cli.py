@@ -7,6 +7,11 @@
   cli.py --settings 设置.json override ID [--code ABP-123] [--action replace|keep|skip|auto]
   cli.py --settings 设置.json import [--ids ID,ID]
   cli.py --settings 设置.json undo
+  cli.py --settings 设置.json health                 片库体检（只读）
+  cli.py --settings 设置.json clean --ids ID,ID      选中的杂项移到备份
+  cli.py --settings 设置.json clean-undo             撤回最近一次清理
+  cli.py --settings 设置.json backups                列出备份
+  cli.py --settings 设置.json backup-delete 类型 批次  删掉一批备份（真的删）
 
 设置文件由客户端写（字段见 docs/backend/import.md「设置」），不读 .env。
 输出约定（客户端按这个读）：stdout 每行一个 JSON。
@@ -71,6 +76,14 @@ def main(argv: list[str] | None = None) -> int:
     imp = sub.add_parser("import")
     imp.add_argument("--ids", help="逗号分隔；不给就导入预览里全部可导入的")
     sub.add_parser("undo")
+    sub.add_parser("health")
+    cl = sub.add_parser("clean")
+    cl.add_argument("--ids", required=True, help="逗号分隔，体检结果里的 id")
+    sub.add_parser("clean-undo")
+    sub.add_parser("backups")
+    bd = sub.add_parser("backup-delete")
+    bd.add_argument("kind")
+    bd.add_argument("name")
     args = parser.parse_args(argv)
 
     try:
@@ -93,6 +106,16 @@ def main(argv: list[str] | None = None) -> int:
             emit({"batch": result.batch, "results": [asdict(r) for r in result.items]})
         elif args.cmd == "undo":
             emit(service.undo_latest())
+        elif args.cmd == "health":
+            emit(service.health())
+        elif args.cmd == "clean":
+            emit(service.clean([i for i in args.ids.split(",") if i]))
+        elif args.cmd == "clean-undo":
+            emit(service.undo_clean())
+        elif args.cmd == "backups":
+            emit(service.backups())
+        elif args.cmd == "backup-delete":
+            emit(service.delete_backup(args.kind, args.name))
     except Exception as e:  # 客户端只认 {"error"}；详细堆栈打到 stderr 方便排查
         import traceback
         traceback.print_exc()

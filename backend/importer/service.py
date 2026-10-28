@@ -11,6 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
+from . import backups, health
 from .execute import Scraper, Settings, latest_batch, run_batch, undo
 from .plan import Override, PlanItem, build_plan
 
@@ -86,6 +87,30 @@ class ImportService:
             raise ValueError("没有可以撤回的批次")
         problems = undo(manifest, refresh=self.refresh)
         return {"batch": manifest.parent.name, "problems": problems}
+
+    # ---- 片库体检（importer/health.py）。备份和导入分开放，撤回互不影响
+    @property
+    def _cleanup_backup(self) -> Path:
+        return self.settings.backup.parent / "cleanup"
+
+    def health(self) -> dict:
+        report = health.scan(self.settings.library, self.settings.min_video_bytes)
+        return report.to_json(health.latest(self._cleanup_backup))
+
+    def clean(self, ids: list[str]) -> dict:
+        return health.clean(self.settings.library, self._cleanup_backup, ids,
+                            self.settings.min_video_bytes)
+
+    def undo_clean(self) -> dict:
+        return health.undo_latest(self._cleanup_backup)
+
+    # ---- 备份管理（importer/backups.py）。导入、清理、补 tvshow.nfo 的备份都在这一个目录下
+    def backups(self) -> dict:
+        return backups.to_json(self.settings.backup.parent)
+
+    def delete_backup(self, kind: str, name: str) -> dict:
+        backups.delete_batch(self.settings.backup.parent, kind, name)
+        return self.backups()
 
 
 def settings_from_json(data: dict, default_work: Path) -> Settings:

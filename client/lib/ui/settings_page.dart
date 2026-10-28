@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../emby/image_cache.dart';
 import 'app_shell.dart';
 import 'avatar_page.dart';
+import 'backups_page.dart';
 import 'import_link.dart';
 import 'import_settings_page.dart';
+import 'library_health_page.dart';
 import 'login_page.dart';
 import 'tag_review_page.dart';
 import 'theme.dart';
@@ -73,6 +75,30 @@ class SettingsPage extends StatelessWidget {
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => ImportSettingsPage(services: services),
+                ),
+              ),
+            ),
+          if (ImportLink.supported)
+            ListTile(
+              leading: const Icon(Icons.health_and_safety_outlined),
+              title: const Text('片库体检'),
+              subtitle: const Text('找出种子、缩略图缓存、冲突文件等杂项，移到备份；能撤回'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => LibraryHealthPage(services: services),
+                ),
+              ),
+            ),
+          if (ImportLink.supported)
+            ListTile(
+              leading: const Icon(Icons.inventory_2_outlined),
+              title: const Text('备份'),
+              subtitle: const Text('导入、片库体检留下的备份；确认没问题后可以删掉腾空间'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => BackupsPage(services: services),
                 ),
               ),
             ),

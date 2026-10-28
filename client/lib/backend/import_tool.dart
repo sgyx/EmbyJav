@@ -178,6 +178,28 @@ class ImportTool {
     return [for (final p in (body['problems'] as List? ?? const [])) '$p'];
   }
 
+  /// 片库体检（只读）。
+  Future<HealthReport> health() async =>
+      HealthReport.fromJson(await _run(['health']));
+
+  /// 把选中的杂项移到备份。只有能移的几类会动，视频一律不动（后台程序再检查一遍）。
+  Future<CleanResult> clean(List<String> ids) async =>
+      CleanResult.fromJson(await _run(['clean', '--ids', ids.join(',')]));
+
+  /// 撤回最近一次清理；返回没能复原的问题（通常为空）。
+  Future<List<String>> undoClean() async {
+    final body = await _run(['clean-undo']);
+    return [for (final p in (body['problems'] as List? ?? const [])) '$p'];
+  }
+
+  /// 列出备份（导入替换下来的旧版本、片库体检移走的、补 tvshow.nfo 时的）。
+  Future<BackupList> backups() async =>
+      BackupList.fromJson(await _run(['backups']));
+
+  /// 真的删掉一批备份；返回删完后的列表。
+  Future<BackupList> deleteBackup(BackupBatch b) async =>
+      BackupList.fromJson(await _run(['backup-delete', b.kind, b.name]));
+
   List<ImportItem> _items(Map<String, dynamic> body) => [
     for (final i in (body['items'] as List))
       ImportItem.fromJson(i as Map<String, dynamic>),
@@ -324,4 +346,194 @@ class ImportRun {
 
   final String batch;
   final List<ImportResult> results;
+}
+
+/// 片库体检的一类。字段和 backend/importer/health.py 的 CATEGORIES 一一对应。
+class HealthCategory {
+  HealthCategory({
+    required this.id,
+    required this.title,
+    required this.about,
+    required this.movable,
+    required this.selectedByDefault,
+  });
+
+  factory HealthCategory.fromJson(Map<String, dynamic> j) => HealthCategory(
+    id: j['id'] as String,
+    title: j['title'] as String? ?? '',
+    about: j['about'] as String? ?? '',
+    movable: j['movable'] == true,
+    selectedByDefault: j['default'] == true,
+  );
+
+  final String id;
+  final String title;
+  final String about;
+
+  /// 能移到备份；不能的只列出来。
+  final bool movable;
+  final bool selectedByDefault;
+}
+
+class HealthFinding {
+  HealthFinding({
+    required this.id,
+    required this.category,
+    required this.path,
+    required this.size,
+    required this.isDir,
+    required this.note,
+  });
+
+  factory HealthFinding.fromJson(Map<String, dynamic> j) => HealthFinding(
+    id: j['id'] as String,
+    category: j['category'] as String,
+    path: j['path'] as String,
+    size: (j['size'] as num?)?.toInt() ?? 0,
+    isDir: j['is_dir'] == true,
+    note: j['note'] as String? ?? '',
+  );
+
+  final String id;
+  final String category;
+
+  /// 相对片库的路径，用 / 分隔。
+  final String path;
+  final int size;
+  final bool isDir;
+  final String note;
+}
+
+class HealthReport {
+  HealthReport({
+    required this.folders,
+    required this.files,
+    required this.categories,
+    required this.findings,
+    this.undoable,
+  });
+
+  factory HealthReport.fromJson(Map<String, dynamic> j) => HealthReport(
+    folders: (j['folders'] as num?)?.toInt() ?? 0,
+    files: (j['files'] as num?)?.toInt() ?? 0,
+    categories: [
+      for (final c in (j['categories'] as List? ?? const []))
+        HealthCategory.fromJson(c as Map<String, dynamic>),
+    ],
+    findings: [
+      for (final f in (j['findings'] as List? ?? const []))
+        HealthFinding.fromJson(f as Map<String, dynamic>),
+    ],
+    undoable: j['undoable'] as String?,
+  );
+
+  final int folders;
+  final int files;
+  final List<HealthCategory> categories;
+  final List<HealthFinding> findings;
+
+  /// 能撤回的最近一次清理。
+  final String? undoable;
+
+  List<HealthFinding> of(String category) =>
+      findings.where((f) => f.category == category).toList();
+}
+
+class CleanResult {
+  CleanResult({
+    required this.batch,
+    required this.moved,
+    required this.problems,
+  });
+
+  factory CleanResult.fromJson(Map<String, dynamic> j) => CleanResult(
+    batch: j['batch'] as String? ?? '',
+    moved: [for (final m in (j['moved'] as List? ?? const [])) '$m'],
+    problems: [for (final p in (j['problems'] as List? ?? const [])) '$p'],
+  );
+
+  final String batch;
+  final List<String> moved;
+  final List<String> problems;
+}
+
+/// 一批备份。字段和 backend/importer/backups.py 的 Batch 一一对应。
+class BackupBatch {
+  BackupBatch({
+    required this.kind,
+    required this.name,
+    required this.created,
+    required this.undone,
+    required this.undoable,
+    required this.items,
+    required this.files,
+    required this.size,
+    required this.videos,
+  });
+
+  factory BackupBatch.fromJson(Map<String, dynamic> j) => BackupBatch(
+    kind: j['kind'] as String,
+    name: j['name'] as String,
+    created: j['created'] as String? ?? '',
+    undone: j['undone'] == true,
+    undoable: j['undoable'] == true,
+    items: (j['items'] as num?)?.toInt() ?? 0,
+    files: (j['files'] as num?)?.toInt() ?? 0,
+    size: (j['size'] as num?)?.toInt() ?? 0,
+    videos: (j['videos'] as num?)?.toInt() ?? 0,
+  );
+
+  /// import / cleanup / series_nfo
+  final String kind;
+  final String name;
+  final String created;
+
+  /// 已经撤回过，剩下的只是清单。
+  final bool undone;
+
+  /// 现在还能撤回（这一类里最近一批没撤回的）。
+  final bool undoable;
+  final int items;
+  final int files;
+  final int size;
+
+  /// 里面有几个视频（导入替换下来的旧版本）。
+  final int videos;
+}
+
+class BackupKind {
+  BackupKind({required this.id, required this.title, required this.about});
+
+  factory BackupKind.fromJson(Map<String, dynamic> j) => BackupKind(
+    id: j['id'] as String,
+    title: j['title'] as String? ?? '',
+    about: j['about'] as String? ?? '',
+  );
+
+  final String id;
+  final String title;
+  final String about;
+}
+
+class BackupList {
+  BackupList({required this.root, required this.kinds, required this.batches});
+
+  factory BackupList.fromJson(Map<String, dynamic> j) => BackupList(
+    root: j['root'] as String? ?? '',
+    kinds: [
+      for (final k in (j['kinds'] as List? ?? const []))
+        BackupKind.fromJson(k as Map<String, dynamic>),
+    ],
+    batches: [
+      for (final b in (j['batches'] as List? ?? const []))
+        BackupBatch.fromJson(b as Map<String, dynamic>),
+    ],
+  );
+
+  /// 备份根目录（`Z:\_localemby_backup`）。
+  final String root;
+  final List<BackupKind> kinds;
+  final List<BackupBatch> batches;
+
+  int get totalSize => batches.fold(0, (s, b) => s + b.size);
 }

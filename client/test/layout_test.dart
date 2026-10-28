@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:localemby/emby/emby_client.dart';
+import 'package:localemby/backend/import_tool.dart';
 import 'package:localemby/emby/models.dart';
 import 'package:localemby/library/avatar_fill.dart';
 import 'package:localemby/library/library_repository.dart';
@@ -9,7 +10,9 @@ import 'package:localemby/session_store.dart';
 import 'package:localemby/ui/actors_page.dart';
 import 'package:localemby/ui/app_shell.dart';
 import 'package:localemby/ui/avatar_page.dart';
+import 'package:localemby/ui/backups_page.dart';
 import 'package:localemby/ui/home_page.dart';
+import 'package:localemby/ui/library_health_page.dart';
 import 'package:localemby/ui/library_browser_page.dart';
 import 'package:localemby/ui/login_page.dart';
 import 'package:localemby/ui/search_page.dart';
@@ -108,6 +111,74 @@ void main() {
     '设置': (s) => SettingsPage(services: s, onReload: () async {}),
     '标签整理': (s) => TagReviewPage(services: s),
     '演员头像': (s) => AvatarPage(services: s, onReload: () async {}),
+    '片库体检': (s) => LibraryHealthPage(
+      services: s,
+      initialReport: HealthReport(
+        folders: 1985,
+        files: 9900,
+        undoable: '20261028-120000-abcd',
+        categories: [
+          for (final (id, movable) in [
+            ('junk', true),
+            ('conflict', true),
+            ('promo', false),
+          ])
+            HealthCategory(
+              id: id,
+              title: '一个比较长的分类标题，用来看会不会挤出去',
+              about: '说明文字说明文字说明文字说明文字说明文字说明文字说明文字说明文字说明文字。',
+              movable: movable,
+              selectedByDefault: movable,
+            ),
+        ],
+        findings: [
+          for (final c in ['junk', 'conflict', 'promo'])
+            for (var i = 0; i < 3; i++)
+              HealthFinding(
+                id: '$c$i',
+                category: c,
+                path:
+                    'dsvr-1795/dsvr-1795 S01E01_ADMIN_Oct-19-235354-2025_Conflict-$i.nfo',
+                size: 123456789,
+                isDir: false,
+                note: '应为 PRED-792.mp4',
+              ),
+        ],
+      ),
+    ),
+    '备份': (s) => BackupsPage(
+      services: s,
+      initialList: BackupList(
+        root: r'Z:\_localemby_backup',
+        kinds: [
+          for (final id in ['import', 'cleanup', 'series_nfo'])
+            BackupKind(
+              id: id,
+              title: '一个比较长的备份类型标题，看看会不会挤出去',
+              about: '说明文字说明文字说明文字说明文字说明文字说明文字说明文字说明文字。',
+            ),
+        ],
+        batches: [
+          for (final (kind, undone, undoable, videos) in [
+            ('import', false, true, 3),
+            ('import', true, false, 0),
+            ('cleanup', false, false, 0),
+            ('series_nfo', false, false, 0),
+          ])
+            BackupBatch(
+              kind: kind,
+              name: kind == 'series_nfo' ? 'all' : '20261028-120000-abcd',
+              created: '2026-10-28 12:00:00',
+              undone: undone,
+              undoable: undoable,
+              items: 1234,
+              files: 5678,
+              size: 98765432100,
+              videos: videos,
+            ),
+        ],
+      ),
+    ),
     '演员头像检查结果': (s) => AvatarPage(
       services: s,
       onReload: () async {},

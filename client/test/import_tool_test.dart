@@ -82,6 +82,38 @@ void main() {
     );
   });
 
+  test('片库体检 → 移到备份 → 撤回', () async {
+    final video = File('${library.path}/ABP-123/ABP-123.mp4')
+      ..createSync(recursive: true);
+    video.openSync(mode: FileMode.write)
+      ..truncateSync(150 * 1024 * 1024)
+      ..closeSync();
+    File('${library.path}/ABP-123/Thumbs.db').createSync();
+    File('${library.path}/OLD-001/movie.nfo').createSync(recursive: true);
+
+    final report = await tool.health();
+    expect(report.of('junk').single.path, 'ABP-123/Thumbs.db');
+    expect(report.of('orphan').single.isDir, isTrue);
+    final junk = report.categories.firstWhere((c) => c.id == 'junk');
+    expect((junk.movable, junk.selectedByDefault), (true, true));
+
+    final result = await tool.clean([for (final f in report.findings) f.id]);
+    expect(result.moved, hasLength(2));
+    expect(File('${library.path}/ABP-123/ABP-123.mp4').existsSync(), isTrue);
+    final after = await tool.health();
+    expect(after.findings, isEmpty);
+    expect(after.undoable, result.batch);
+
+    expect(await tool.undoClean(), isEmpty);
+    expect(File('${library.path}/OLD-001/movie.nfo').existsSync(), isTrue);
+
+    // 撤回后这批只剩清单；在备份页删掉
+    final list = await tool.backups();
+    final batch = list.batches.singleWhere((b) => b.kind == 'cleanup');
+    expect((batch.undone, batch.videos), (true, 0));
+    expect((await tool.deleteBackup(batch)).batches, isEmpty);
+  });
+
   test('没设置文件夹给中文原因', () async {
     settingsFile.writeAsStringSync(
       jsonEncode(ImportSettings(library: library.path).toJson()),

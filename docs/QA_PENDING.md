@@ -65,8 +65,11 @@ P3-3 代码完成（`docs/client/playback.md`「Quest3 / VR」），安卓包能
 
 `Z:` 是 SMB 映射的网络盘，所以冲突文件不是 Windows 端同步产生的。待查群晖 Synology Drive 管理控制台：
 共享 `sgyx` 是否被启用为团队文件夹、是否有别的设备在同步它。查清之前不要清理这些文件。
+片库体检（`docs/backend/health.md`）里把它们单列为「同步冲突文件」，默认不勾；查清后再决定要不要默认勾上。
 
 ### [2026-10-26] P1 备份什么时候删
+
+2026-10-28 用户定：做成「设置 → 备份」里的删除按钮，自己决定（`docs/backend/health.md`）。Windows 上的 `_scrape` 文件夹不在备份目录里，还是要手动删。
 
 `Z:\_localemby_backup\series_nfo\` 和 Windows 上的 `_scrape` 文件夹，方案里写的是「确认一段时间没有问题后再删」，没有具体时间。
 
