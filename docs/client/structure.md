@@ -59,6 +59,7 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/work_collection_page.dart` | 一组作品的页面（演员、厂牌、系列共用）：可自定义页头 + 筛选（未看、看到一半、中文字幕、VR）+ 排序（默认发行日期）+ 网格，页头跟着网格滚 |
 | `client/lib/ui/vr_page.dart` | VR 专区 |
 | `client/lib/ui/vr_actions.dart` | `projectionOf`（按标签判断投影，JAV 约定所以放在 ui 层而不是 player 层）、`handOffVr`（跳转提示和报错） |
+| `client/lib/ui/exit_guard.dart` | 安卓二次返回退出，见「返回与退出」 |
 | `client/lib/ui/tag_review_page.dart` | 标签整理：把映射表套在当前片库上，列出合并、丢弃、不变的标签，开关「使用整理后的标签」 |
 | `client/lib/ui/theme.dart` | 视觉风格：`AppTokens`（深浅两套颜色、圆角、控件高度）和 `buildTheme`；`themeModeSetting`（当前深浅色模式，全局 `ValueNotifier`） |
 | `client/lib/ui/side_nav.dart` | 宽屏的浮起式侧栏：圆角面板、可收成图标条、悬停 / 选中只铺淡色 |
@@ -85,6 +86,12 @@ AppShell（ui/app_shell.dart）
 - 颜色、圆角一律从 `AppTokens` 取，不要在页面里写死颜色。
 - 固定高度的格子（网格比例、`CardRow` 行高）里，封面 / 头像用 `Expanded` 吃掉剩余高度，不要用固定宽高比：字放大时固定比例会把标题挤出格子（2026-10-28 VR 专区出现过）。改界面后跑一遍 `layout_test.dart`。
 - 宽度会动画变化的容器（侧栏）按 `LayoutBuilder` 给的实际宽度决定显示什么，不要只看目标状态。
+- 行里放名字、标题这类长度不定的文字，一律 `Expanded` / `Flexible` 或限宽 + `maxLines: 1` + 省略号（`Section` 标题、页面大标题、`Pill`、演员胶囊）。2026-10-28 手机上「同系列：彼女のお姉さんは…」溢出过。`layout_test.dart` 的测试数据故意用长名字。
+
+## 返回与退出（安卓）
+
+- **关掉预测性返回**：安卓 16 起系统默认开启，Flutter 的安卓默认页面切换（`PredictiveBackPageTransitionsBuilder`）会跟着手势把当前页缩小、松手才返回，用户觉得别扭。`AndroidManifest.xml` 设 `enableOnBackInvokedCallback="false"`，`theme.dart` 的安卓页面切换换成 `FadeForwardsPageTransitionsBuilder`。
+- **二次返回退出**：`ExitGuard`（`ui/exit_guard.dart`）套在主框架和作为最底层页面的登录页外面。主框架里不在默认页（手机首页、Quest 的 VR 专区）时先回默认页；在默认页按返回提示「再按一次返回键退出」，两秒内再按才退出。
 
 ## 片库为什么一次读完、放在内存里
 
@@ -135,6 +142,7 @@ AppShell（ui/app_shell.dart）
 | `client/test/vr_test.dart` | 直传地址补扩展名；DeoVR 单段 JSON（投影、编码、分辨率、时长）和多段片单（指回本机 JSON 服务）；按标签判断投影 |
 | `client/test/connection_test.dart` | 连不上时的异常和文案（不含 Socket 原文）、Emby 长堆栈只留第一行、换地址时带原令牌验证。要真的发网络请求，**不能和 testWidgets 放一个文件**（那会把 HttpClient 换成一律返回 400 的假实现） |
 | `client/test/login_page_test.dart` | 最近地址去重和排序；登录页显示原因、预填用户名、列出最近地址、点胶囊换地址 |
+| `client/test/exit_guard_test.dart` | 安卓上返回：先交给 onBack（回首页），再提示，两秒内第二次才退出 |
 | `client/test/login_check_test.dart` | 连真实 Emby 用不存在的账号登录，期望 401（证明请求没被代理拦成 502）。不传 `--dart-define=EMBY=…` 时跳过 |
 
 ## 怎么改 / 怎么新增

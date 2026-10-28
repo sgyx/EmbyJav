@@ -639,7 +639,15 @@ class _CastChip extends StatelessWidget {
         children: [
           PersonAvatar(person: person, client: services.client, radius: 13),
           const SizedBox(width: 8),
-          Text(person.name, style: TextStyle(fontSize: 13, color: t.ink)),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 200),
+            child: Text(
+              person.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, color: t.ink),
+            ),
+          ),
         ],
       ),
     );

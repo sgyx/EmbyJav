@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../emby/emby_client.dart';
 import '../session_store.dart';
 import 'app_shell.dart';
+import 'exit_guard.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -135,7 +136,7 @@ class _LoginPageState extends State<LoginPage> {
       ),
     );
 
-    return Scaffold(
+    final page = Scaffold(
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -291,5 +292,7 @@ class _LoginPageState extends State<LoginPage> {
         ),
       ),
     );
+    // 登录页是最底层页面时（启动就要登录、连不上被送回来）也要二次确认退出
+    return Navigator.of(context).canPop() ? page : ExitGuard(child: page);
   }
 }

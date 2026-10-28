@@ -161,6 +161,11 @@ ThemeData buildTheme(Brightness brightness) {
     highlightColor: Colors.transparent,
     hoverColor: t.hover,
     focusColor: t.hover,
+    // 安卓默认的页面切换会跟着返回手势把当前页缩小（预测性返回），松手才真正返回，用户觉得别扭。
+    // 换成普通的淡入右滑；同时 AndroidManifest 关掉了系统的预测性返回
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {TargetPlatform.android: FadeForwardsPageTransitionsBuilder()},
+    ),
     textTheme: TextTheme(
       headlineMedium: withFont(
         text.headlineMedium?.copyWith(

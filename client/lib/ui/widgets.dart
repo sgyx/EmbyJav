@@ -119,25 +119,35 @@ class PageScaffold extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(width: 10),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 5),
-                      child: Text(
-                        subtitle!,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: t.muted,
-                          fontFeatures: tabular,
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.headlineMedium,
+                          ),
                         ),
-                      ),
+                        if (subtitle != null) ...[
+                          const SizedBox(width: 10),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 5),
+                            child: Text(
+                              subtitle!,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: t.muted,
+                                fontFeatures: tabular,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                  const Spacer(),
+                  ),
                   ?titleTrailing,
                 ],
               ),
@@ -396,12 +406,18 @@ class Pill extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: fg,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              // 选中的演员名、标签可能很长；限宽省略。不用 Flexible：胶囊也可能放在横向滚动里，宽度不受限
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 200),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
                 ),
               ),
               if (count != null) ...[
@@ -772,8 +788,16 @@ class Section extends StatelessWidget {
             padding: const EdgeInsets.only(left: 6, right: 6, bottom: 4),
             child: Row(
               children: [
-                Text(title, style: Theme.of(context).textTheme.titleLarge),
-                const Spacer(),
+                // 标题可能很长（「同系列：彼女のお姉さんは…」），占剩下的宽度、放不下就省略
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 if (onMore != null)
                   TextButton(onPressed: onMore, child: Text(trailing ?? '查看全部'))
                 else if (trailing != null)

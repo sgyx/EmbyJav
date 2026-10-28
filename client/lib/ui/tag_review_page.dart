@@ -223,7 +223,9 @@ class _TagReviewPageState extends State<TagReviewPage> {
                       padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(
                         children: [
-                          chip(e.key, count: e.value.$2, strike: true),
+                          Flexible(
+                            child: chip(e.key, count: e.value.$2, strike: true),
+                          ),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(

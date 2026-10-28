@@ -30,8 +30,14 @@ Map<String, dynamic> item(
   String id,
   String num, {
   String type = 'Movie',
-  List<String> actors = const ['石原希望', '伊藤舞雪'],
-  List<String> tags = const ['苗條', '單體作品'],
+  // 故意用很长的名字：手机上「同系列：彼女のお姉さんは…」这种长标题溢出过
+  List<String> actors = const ['石原希望', 'とても長い名前の女優さんテスト（旧芸名・別名義あり）'],
+  List<String> tags = const [
+    '苗條',
+    '單體作品',
+    'スレンダー,主観,単体作品,巨尻',
+    'とても長いタグの名前がここに入りますテストテストテスト',
+  ],
   bool vr = false,
 }) => {
   'Id': id,
@@ -44,7 +50,7 @@ Map<String, dynamic> item(
     for (final a in actors) {'Name': a, 'Type': 'Actor', 'Id': 'p-$a'},
   ],
   'Studios': [
-    {'Name': 'MOODYZ'},
+    {'Name': 'プレステージ・プレミアム（Prestige Premium Label）'},
   ],
   'TagItems': [
     for (final t in [...tags, if (vr) 'VR']) {'Name': t},
@@ -88,6 +94,7 @@ void main() {
     'VR': (s) => VrPage(services: s),
     '演员': (s) => ActorsPage(services: s),
     '演员页': (s) => actorPage(s, '石原希望'),
+    '长名字演员页': (s) => actorPage(s, 'とても長い名前の女優さんテスト（旧芸名・別名義あり）'),
     '厂牌': (s) => s.studiosPage(),
     '系列': (s) => s.seriesPage(),
     '详情': (s) => WorkDetailPage(services: s, work: s.repo.works.first),
@@ -176,6 +183,50 @@ void main() {
       addTearDown(tester.view.reset);
     });
   }
+
+  testWidgets('长标题的分段标题、选中的长胶囊不溢出', (tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const long = '同系列：彼女のお姉さんは巨乳と中出しOKで僕を誘惑する長いタイトル';
+    for (final scale in scales) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(
+              body: Column(
+                children: [
+                  Section(
+                    title: long,
+                    trailing: '共 12 部',
+                    child: const SizedBox(),
+                  ),
+                  Section(title: long, onMore: () {}, child: const SizedBox()),
+                  Wrap(
+                    children: [
+                      Pill(
+                        label: long,
+                        selected: true,
+                        onTap: () {},
+                        onClear: () {},
+                      ),
+                    ],
+                  ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Pill(label: long, onTap: () {}, count: 99),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: '字号 $scale');
+    }
+  });
 
   testWidgets('横版卡片在矮格子里、字放大时不溢出', (tester) async {
     final work = services.repo.works.firstWhere((w) => w.isVr);

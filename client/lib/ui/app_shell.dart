@@ -8,6 +8,7 @@ import '../platform.dart';
 import '../session_store.dart';
 import 'actors_page.dart';
 import 'group_list_page.dart';
+import 'exit_guard.dart';
 import 'home_page.dart';
 import 'library_browser_page.dart';
 import 'login_page.dart';
@@ -280,6 +281,19 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
+    return ExitGuard(
+      // 不在首页（Quest 上不在 VR 专区）时，返回先回到默认页；在默认页再按两次才退出
+      onBack: () {
+        final home = AppPlatform.isQuest ? _Dest.vr : _Dest.home;
+        if (_dest == home) return false;
+        setState(() => _dest = home);
+        return true;
+      },
+      child: _layout(context, s),
+    );
+  }
+
+  Widget _layout(BuildContext context, AppServices s) {
     final wide = MediaQuery.sizeOf(context).width >= navBreakpoint;
     if (wide) {
       SideNavItem item(_Dest d) => SideNavItem(

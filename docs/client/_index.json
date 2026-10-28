@@ -60,7 +60,13 @@
         "EmbyUnreachableException",
         "connection_test",
         "login_page_test",
-        "更换地址"
+        "更换地址",
+        "ExitGuard",
+        "PopScope",
+        "预测性返回",
+        "enableOnBackInvokedCallback",
+        "FadeForwardsPageTransitionsBuilder",
+        "exit_guard_test"
       ],
       "sections": [
         {
@@ -102,6 +108,10 @@
         {
           "title": "约定与禁止事项",
           "about": "接口层和播放器层不写 JAV 逻辑、不落盘片库、不存密码"
+        },
+        {
+          "title": "返回与退出（安卓）",
+          "about": "关掉预测性返回的缩小动画、二次返回退出"
         }
       ]
     },
