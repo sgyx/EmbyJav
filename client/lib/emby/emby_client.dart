@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -26,6 +27,15 @@ class EmbyClient {
   String userId;
   String token;
 
+  /// 建立连接的超时。系统默认要等一分多钟；地址填错（比如在外面还用着内网地址）时要尽快告诉用户。
+  static const connectTimeout = Duration(seconds: 10);
+
+  /// 整个请求（含下载响应）的超时，兜底用。读片库每页 500 部，走 Tailscale 中转时一页要几秒，放宽些。
+  static const requestTimeout = Duration(seconds: 60);
+
+  /// 地址的规范写法，登录页记「最近用过的地址」时也用它去重。
+  static String normalizeServer(String raw) => _normalize(raw);
+
   static String _normalize(String raw) {
     var s = raw.trim();
     while (s.endsWith('/')) {
@@ -38,7 +48,11 @@ class EmbyClient {
 
   /// Emby 只在家里内网或 Tailscale 上访问，一律直连：不走系统里配置的 HTTP 代理。
   /// 代理转发 Tailscale 地址会返回空的 502（本机的 HTTP_PROXY=127.0.0.1:7890 就是这样）。
-  final http.Client _http = IOClient(HttpClient()..findProxy = (_) => 'DIRECT');
+  final http.Client _http = IOClient(
+    HttpClient()
+      ..findProxy = ((_) => 'DIRECT')
+      ..connectionTimeout = connectTimeout,
+  );
 
   String get _deviceName => Platform.localHostname;
 
@@ -60,8 +74,47 @@ class EmbyClient {
       Uri.parse('$server/emby$path').replace(queryParameters: query);
 
   Future<dynamic> _get(String path, [Map<String, String>? query]) async {
-    final res = await _http.get(_uri(path, query), headers: _headers);
+    final res = await _send(_http.get(_uri(path, query), headers: _headers));
     return _decode(res);
+  }
+
+  /// 网络层的错误（超时、拒绝连接、找不到主机）统一换成 [EmbyUnreachableException]，
+  /// 界面上显示人话，不显示 SocketException 原文。
+  Future<http.Response> _send(Future<http.Response> request) async {
+    try {
+      return await request.timeout(requestTimeout);
+    } on TimeoutException {
+      throw EmbyUnreachableException(server, '连接超时');
+    } on SocketException catch (e) {
+      throw EmbyUnreachableException(server, _socketReason(e));
+    } on HandshakeException {
+      throw EmbyUnreachableException(server, '加密连接失败，地址开头是不是应该用 http://');
+    } on http.ClientException catch (e) {
+      final inner = e.toString();
+      throw EmbyUnreachableException(
+        server,
+        inner.contains('timed out') ? '连接超时' : '网络请求失败',
+      );
+    }
+  }
+
+  static String _socketReason(SocketException e) {
+    final code = e.osError?.errorCode;
+    final text = '${e.message} ${e.osError?.message ?? ''}'.toLowerCase();
+    if (code == 60 || code == 110 || text.contains('timed out')) return '连接超时';
+    if (code == 61 || code == 111 || text.contains('refused')) {
+      return '对方拒绝连接，Emby 可能没在运行，或者端口不对';
+    }
+    if (text.contains('host lookup') || text.contains('nodename')) {
+      return '找不到这个地址';
+    }
+    if (code == 51 ||
+        code == 65 ||
+        code == 101 ||
+        text.contains('unreachable')) {
+      return '网络不通';
+    }
+    return '网络错误';
   }
 
   Future<dynamic> _post(
@@ -69,10 +122,8 @@ class EmbyClient {
     Object body, [
     Map<String, String>? query,
   ]) async {
-    final res = await _http.post(
-      _uri(path, query),
-      headers: _headers,
-      body: jsonEncode(body),
+    final res = await _send(
+      _http.post(_uri(path, query), headers: _headers, body: jsonEncode(body)),
     );
     return _decode(res);
   }
@@ -93,6 +144,9 @@ class EmbyClient {
     token = body['AccessToken'] as String;
     userId = (body['User'] as Map)['Id'] as String;
   }
+
+  /// 用已有的令牌验证一下（换了服务器地址时用：同一台 Emby 换个地址访问，令牌照样有效，不用再输密码）。
+  Future<void> checkSession() => _get('/Users/$userId');
 
   Future<void> logout() async {
     try {
@@ -327,6 +381,20 @@ class EmbyClient {
       _post('/Sessions/Playing/Stopped', _progressBody(t, position));
 }
 
+/// 连不上服务器：地址不对、网络不通、Emby 没在运行。和 [EmbyException]（服务器回了错误）区分开，
+/// 因为处理方式不同：连不上时要让用户换地址（在家用内网地址，在外面用 Tailscale 地址）。
+class EmbyUnreachableException implements Exception {
+  EmbyUnreachableException(this.server, this.reason);
+
+  final String server;
+  final String reason;
+
+  String get host => Uri.tryParse(server)?.authority ?? server;
+
+  @override
+  String toString() => '连不上 Emby（$host）：$reason';
+}
+
 class EmbyException implements Exception {
   EmbyException(this.status, this.message);
 
@@ -337,6 +405,12 @@ class EmbyException implements Exception {
   String toString() => switch (status) {
     401 => '登录已失效或账号密码错误',
     502 || 504 when message.isEmpty => 'Emby 返回错误 $status：请求可能被代理拦截，或服务器不可达',
-    _ => 'Emby 返回错误 $status：$message',
+    // Emby 出错时可能返回一大段英文堆栈，只留第一行，太长再截断
+    _ => 'Emby 返回错误 $status：${_firstLine(message)}',
   };
+
+  static String _firstLine(String s) {
+    final line = s.split('\n').first.trim();
+    return line.length > 120 ? '${line.substring(0, 120)}…' : line;
+  }
 }

@@ -5,28 +5,109 @@
     {
       "file": "library_conventions.md",
       "summary": "扁平目录、一个版本一个文件夹、番号取 ProviderIds.num、多段片是 Series（资料在剧集层 tvshow.nfo）、多版本由客户端合并、VR 按番号前缀判断、字幕、NFO 写回已关、标签很脏只在客户端映射。",
-      "keywords": ["ProviderIds", "num", "cid", "Series", "Episode", "S01E01", "tvshow.nfo", "多段", "多版本", "-C", "VR", "OriginalTitle", "Genres", "Tags", "BoxSet", "合集", "标签映射", "NFO 写回"],
+      "keywords": [
+        "ProviderIds",
+        "num",
+        "cid",
+        "Series",
+        "Episode",
+        "S01E01",
+        "tvshow.nfo",
+        "多段",
+        "多版本",
+        "-C",
+        "VR",
+        "OriginalTitle",
+        "Genres",
+        "Tags",
+        "BoxSet",
+        "合集",
+        "标签映射",
+        "NFO 写回"
+      ],
       "sections": [
-        { "title": "一图流", "about": "单文件片、多版本、多段片在 NAS 上和 Emby 里分别长什么样" },
-        { "title": "规模", "about": "各类条目数量" },
-        { "title": "字段怎么读", "about": "番号、标题、演员、厂牌、标签、续播位置分别取哪个字段" },
-        { "title": "多段片", "about": "剧集读成作品、集读成片段，资料只在剧集层" },
-        { "title": "多版本", "about": "按 num 合并，不靠 Emby 多版本识别" },
-        { "title": "VR", "about": "判断规则、默认投影、已知例外" },
-        { "title": "NFO 与标签", "about": "写回已关闭的位置、脏标签来源、只改显示" }
+        {
+          "title": "一图流",
+          "about": "单文件片、多版本、多段片在 NAS 上和 Emby 里分别长什么样"
+        },
+        {
+          "title": "规模",
+          "about": "各类条目数量"
+        },
+        {
+          "title": "字段怎么读",
+          "about": "番号、标题、演员、厂牌、标签、续播位置分别取哪个字段"
+        },
+        {
+          "title": "多段片",
+          "about": "剧集读成作品、集读成片段，资料只在剧集层"
+        },
+        {
+          "title": "多版本",
+          "about": "按 num 合并，不靠 Emby 多版本识别"
+        },
+        {
+          "title": "VR",
+          "about": "判断规则、默认投影、已知例外"
+        },
+        {
+          "title": "NFO 与标签",
+          "about": "写回已关闭的位置、脏标签来源、只改显示"
+        }
       ]
     },
     {
       "file": "api_usage.md",
       "summary": "EmbyClient 调用的全部接口、/emby 前缀与地址规范化、用户登录鉴权头与 DeviceId、列表请求必须带的 Fields、直传播放地址、tick 单位、EmbyException 的报错文案。",
-      "keywords": ["EmbyClient", "AuthenticateByName", "X-Emby-Authorization", "X-Emby-Token", "api_key", "DeviceId", "Views", "Items", "Episodes", "PlaybackInfo", "Static", "Sessions/Playing", "PositionTicks", "tick", "EmbyException", "findProxy", "DIRECT"],
+      "keywords": [
+        "EmbyClient",
+        "AuthenticateByName",
+        "X-Emby-Authorization",
+        "X-Emby-Token",
+        "api_key",
+        "DeviceId",
+        "Views",
+        "Items",
+        "Episodes",
+        "PlaybackInfo",
+        "Static",
+        "Sessions/Playing",
+        "PositionTicks",
+        "tick",
+        "EmbyException",
+        "findProxy",
+        "DIRECT",
+        "EmbyUnreachableException",
+        "connectTimeout",
+        "requestTimeout",
+        "checkSession",
+        "超时"
+      ],
       "sections": [
-        { "title": "一图流", "about": "登录、浏览、播放、上报各用哪个接口" },
-        { "title": "鉴权头", "about": "为什么用用户登录而不是 API 密钥；直传地址为什么带 api_key" },
-        { "title": "列表请求要带 Fields", "about": "缺字段时的表现" },
-        { "title": "播放与上报", "about": "直传不转码、上报体字段、tick 换算" },
-        { "title": "错误处理", "about": "401 / 502 等的界面文案" },
-        { "title": "怎么改 / 怎么新增", "about": "加接口的固定写法" }
+        {
+          "title": "一图流",
+          "about": "登录、浏览、播放、上报各用哪个接口"
+        },
+        {
+          "title": "鉴权头",
+          "about": "为什么用用户登录而不是 API 密钥；直传地址为什么带 api_key"
+        },
+        {
+          "title": "列表请求要带 Fields",
+          "about": "缺字段时的表现"
+        },
+        {
+          "title": "播放与上报",
+          "about": "直传不转码、上报体字段、tick 换算"
+        },
+        {
+          "title": "错误处理",
+          "about": "401 / 502 等的界面文案"
+        },
+        {
+          "title": "怎么改 / 怎么新增",
+          "about": "加接口的固定写法"
+        }
       ]
     }
   ]

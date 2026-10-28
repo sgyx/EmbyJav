@@ -189,3 +189,19 @@ macOS 工程默认窗口只有 800×600 左右，而导航切换点最初写的�
 **结论**
 
 切换点改为 Material 的「紧凑」宽度 600（`client/lib/ui/widgets.dart` 的 `navBreakpoint`）。以后调整布局切换点时，先按 Mac 默认窗口宽度试一下。
+
+---
+
+## [2026-10-28] 在家登录后到外面打开，一直报 SocketException 且没地方改地址
+
+**现象**
+
+在家用内网地址（192.168.x.x）登录过，到外面要走 Tailscale（100.x.x.x），打开 App 一分多钟后显示
+`ClientException with SocketException: Operation timed out … uri=http://100.72.…/Views`，只有「重试」，没有改地址的入口。
+（这次实际原因是 Tailscale 到 NAS 的通道卡住了：`tailscale ping` 有回应，但 `--tsmp` / `--icmp` 不通；重连后恢复。但换地址的场景同样会走到这里。）
+
+**结论**
+
+- 网络层错误统一换成 `EmbyUnreachableException`，显示「连不上 Emby（主机）：连接超时」这类中文；建立连接 10 秒超时。
+- 启动时连不上或令牌失效，直接回登录页并说明原因；令牌还在时只换地址不用重输密码；最近用过的地址点一下就能填上。设置页也有「更换地址」。
+- 排查 Tailscale：`tailscale ping` 通而 `tailscale ping --tsmp` 不通，说明数据通道断了，先在 Mac 上重连 Tailscale，不行再在群晖套件中心重启 Tailscale。

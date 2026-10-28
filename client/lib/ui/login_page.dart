@@ -4,11 +4,19 @@ import '../emby/emby_client.dart';
 import '../session_store.dart';
 import 'app_shell.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
+/// 登录 / 换服务器地址。
+///
+/// 在家用内网地址、在外面用 Tailscale 地址，地址一换就连不上，所以这里同时承担「换地址」：
+/// 还留着登录令牌时，只改地址、密码不填也能连（同一台 Emby 换个地址访问，令牌照样有效）。
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key, required this.store});
+  const LoginPage({super.key, required this.store, this.notice});
 
   final SessionStore store;
+
+  /// 为什么来到登录页（连不上、登录失效），显示在标题下面。
+  final String? notice;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -20,33 +28,84 @@ class _LoginPageState extends State<LoginPage> {
   final _password = TextEditingController();
   bool _busy = false;
   String? _error;
+  List<String> _recent = const [];
+
+  /// 还留着令牌：只换地址时可以不填密码。
+  bool _hasToken = false;
 
   @override
   void initState() {
     super.initState();
-    widget.store.lastServer().then((s) {
-      if (s != null && mounted) _server.text = s;
+    _restore();
+  }
+
+  Future<void> _restore() async {
+    final store = widget.store;
+    final server = await store.lastServer();
+    final user = await store.lastUser();
+    final recent = await store.recentServers();
+    final token = await store.savedToken();
+    if (!mounted) return;
+    setState(() {
+      if (server != null) _server.text = server;
+      if (user != null) _user.text = user;
+      _recent = recent;
+      _hasToken = token != null;
     });
   }
 
+  @override
+  void dispose() {
+    _server.dispose();
+    _user.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
   Future<void> _login() async {
+    if (_server.text.trim().isEmpty) {
+      setState(() => _error = '请填写服务器地址');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      final store = widget.store;
       final client = EmbyClient(
         server: _server.text,
-        deviceId: await widget.store.deviceId(),
+        deviceId: await store.deviceId(),
       );
-      await client.login(_user.text.trim(), _password.text);
-      await widget.store.save(client);
+      final saved = await store.savedToken();
+      if (_password.text.isEmpty && saved != null) {
+        // 只换地址：用原来的令牌验证一下
+        client
+          ..userId = saved.userId
+          ..token = saved.token;
+        try {
+          await client.checkSession();
+        } on EmbyException catch (e) {
+          if (e.status == 401) {
+            setState(() => _hasToken = false);
+            throw StateError('登录已失效，请输入密码');
+          }
+          rethrow;
+        }
+        await store.save(client);
+      } else {
+        if (_user.text.trim().isEmpty) throw StateError('请填写用户名');
+        await client.login(_user.text.trim(), _password.text);
+        await store.save(client, userName: _user.text.trim());
+      }
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (_) => AppShell(store: widget.store, client: client),
         ),
       );
+    } on StateError catch (e) {
+      setState(() => _error = e.message);
     } catch (e) {
       setState(() => _error = '$e');
     } finally {
@@ -106,6 +165,39 @@ class _LoginPageState extends State<LoginPage> {
                     '片库和观看记录都在 Emby 上，和 Infuse 等客户端互通。',
                     style: TextStyle(fontSize: 13, color: t.muted),
                   ),
+                  if (widget.notice != null) ...[
+                    const SizedBox(height: 18),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: t.surface,
+                        borderRadius: BorderRadius.circular(
+                          AppTokens.radiusSurface,
+                        ),
+                        border: Border.all(color: t.line),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.wifi_off_rounded, size: 16, color: t.ink2),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              widget.notice!,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                height: 1.5,
+                                color: t.ink2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 28),
                   field(
                     '服务器地址',
@@ -113,11 +205,34 @@ class _LoginPageState extends State<LoginPage> {
                       controller: _server,
                       keyboardType: TextInputType.url,
                       textInputAction: TextInputAction.next,
+                      onChanged: (_) => setState(() {}),
                       decoration: const InputDecoration(
                         hintText: 'http://100.x.x.x:8096',
+                        helperText: '在家用内网地址，在外面用 Tailscale 地址',
                       ),
                     ),
                   ),
+                  // 在家用内网地址、在外面用 Tailscale 地址，最近用过的点一下就填上
+                  if (_recent.length > 1 ||
+                      (_recent.length == 1 &&
+                          EmbyClient.normalizeServer(_server.text) !=
+                              _recent.first))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2, bottom: 14),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final r in _recent)
+                            Pill(
+                              label: Uri.tryParse(r)?.authority ?? r,
+                              selected:
+                                  EmbyClient.normalizeServer(_server.text) == r,
+                              onTap: () => setState(() => _server.text = r),
+                            ),
+                        ],
+                      ),
+                    ),
                   field(
                     '用户名',
                     TextField(
@@ -131,6 +246,9 @@ class _LoginPageState extends State<LoginPage> {
                     TextField(
                       controller: _password,
                       obscureText: true,
+                      decoration: InputDecoration(
+                        hintText: _hasToken ? '只换地址时可以不填' : null,
+                      ),
                       autofillHints: const [AutofillHints.password],
                       onSubmitted: (_) => _login(),
                     ),

@@ -9,6 +9,8 @@ main.dart  AppPlatform.init()（认出 Quest，第一帧之前）→ StartupPage
   ├── MediaKit.ensureInitialized()
   └── SessionStore.restore()  ── 有令牌 → AppShell
                               └─ 没有   → LoginPage ──登录成功──▶ AppShell
+AppShell 读片库时连不上 / 令牌失效 ──▶ LoginPage（带原因；令牌还在时只换地址、不填密码也能连）
+设置「更换地址」 ──▶ LoginPage（不退出登录）
 
 AppShell（ui/app_shell.dart）
   ├── 选媒体库（默认「视频」）→ LibraryRepository.load() 一次读完全部作品 → 后台 loadSeries() 逐个读合集
@@ -38,7 +40,7 @@ AppShell（ui/app_shell.dart）
 |------|------|
 | `client/lib/main.dart` | `StartupPage`：先显示启动页再初始化 media_kit、读登录状态；初始化失败时显示错误和调用栈（排查 Windows 白屏用）。启动时读回深浅色偏好；`MaterialApp` 用 `theme.dart` 的深浅两套主题，监听 `themeModeSetting` |
 | `client/lib/platform.dart` | `AppPlatform`：`isQuest`（Mac 上可用 `--dart-define=QUEST=true` 假装）、`isInstalled`、`launch`。安卓实现在 `MainActivity.kt` |
-| `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID、深浅色偏好（退出登录时保留）。**不存密码** |
+| `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID、深浅色偏好（退出登录时保留）、用户名、最近用过的服务器地址。**不存密码** |
 | `client/lib/emby/emby_client.dart` | 全部 Emby 请求，见 `docs/emby/api_usage.md` |
 | `client/lib/emby/models.dart` | `EmbyItem`、`EmbyPerson`、`PlaybackTicket`、`ExternalSubtitle` |
 | `client/lib/library/work.dart` | **JAV 专属**：`codeKey` / `searchKey` 番号规范化、`WorkVersion`（从文件夹或文件名后缀认版本）、`Work`（同番号合并的一部作品）、`groupWorks` |
@@ -61,7 +63,7 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/theme.dart` | 视觉风格：`AppTokens`（深浅两套颜色、圆角、控件高度）和 `buildTheme`；`themeModeSetting`（当前深浅色模式，全局 `ValueNotifier`） |
 | `client/lib/ui/side_nav.dart` | 宽屏的浮起式侧栏：圆角面板、可收成图标条、悬停 / 选中只铺淡色 |
 | `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 大标题，代替 AppBar）、`SubpageBar`（二级页面顶部：圆形返回按钮 + 标题或输入框）、`RoundIconButton`、`EmptyHint`（空状态）、`FilterPanel` / `FilterDivider` / `SortButtons`（筛选区）、`InlineSearchField`、`GroupTile`、`WorkSliverGrid`、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
-| `client/lib/ui/login_page.dart` | 服务器地址 + 用户名 + 密码（标签在输入框上方）；上次的服务器地址会预填 |
+| `client/lib/ui/login_page.dart` | 登录兼「换地址」：服务器地址 + 用户名 + 密码（标签在输入框上方），预填上次的地址和用户名，最近用过的地址（最多 5 个）列成胶囊点一下就填上；`notice` 显示为什么来到这里。还留着令牌时密码可以不填，用原令牌在新地址上验证（在家内网地址 ↔ 在外面 Tailscale 地址来回切换） |
 | `client/lib/ui/player_page.dart` | **固定深色**（不跟随 App 设置，黑边旁边放浅色顶栏太刺眼）；media_kit 自带控件 + 顶部返回按钮和字幕胶囊菜单 + 底部状态条（直传格式、文件大小、最近上报、当前字幕、错误）；`fromStart` 参数用于「从头播放」 |
 
 ## Quest 布局
@@ -131,6 +133,8 @@ AppShell（ui/app_shell.dart）
 | `client/test/browse_test.dart` | 标签整理（繁简、日文、同义词、丢弃、拆分）；本机假 Emby 上的演员统计与常合作演员、厂牌分组、标签筛选开关、系列只留本库合集并能反查 |
 | `client/test/layout_test.dart` | 布局冒烟：13 个页面 × 4 种窗口（手机 390、640、Mac 默认 800、Quest 1280）× 3 种字号（1.0 / 1.15 / 1.4）不能溢出；宽屏带侧栏。网络请求在测试里都失败，所以「继续观看」卡片、分段列表、系列列表这些要连 Emby 才有的内容没覆盖；播放页没覆盖 |
 | `client/test/vr_test.dart` | 直传地址补扩展名；DeoVR 单段 JSON（投影、编码、分辨率、时长）和多段片单（指回本机 JSON 服务）；按标签判断投影 |
+| `client/test/connection_test.dart` | 连不上时的异常和文案（不含 Socket 原文）、Emby 长堆栈只留第一行、换地址时带原令牌验证。要真的发网络请求，**不能和 testWidgets 放一个文件**（那会把 HttpClient 换成一律返回 400 的假实现） |
+| `client/test/login_page_test.dart` | 最近地址去重和排序；登录页显示原因、预填用户名、列出最近地址、点胶囊换地址 |
 | `client/test/login_check_test.dart` | 连真实 Emby 用不存在的账号登录，期望 401（证明请求没被代理拦成 502）。不传 `--dart-define=EMBY=…` 时跳过 |
 
 ## 怎么改 / 怎么新增

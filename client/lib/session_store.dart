@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'emby/emby_client.dart';
 
-/// 保存服务器地址、登录令牌、本机设备 ID 和界面偏好。不保存密码。
+/// 保存服务器地址（含最近用过的几个）、用户名、登录令牌、本机设备 ID 和界面偏好。不保存密码。
 class SessionStore {
   static const _server = 'server';
   static const _userId = 'userId';
@@ -13,6 +13,8 @@ class SessionStore {
   static const _deviceId = 'deviceId';
   static const _viewId = 'viewId';
   static const _themeMode = 'themeMode';
+  static const _user = 'userName';
+  static const _servers = 'recentServers';
   static const _unifiedTags = 'unifiedTags';
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
@@ -48,11 +50,33 @@ class SessionStore {
     );
   }
 
-  Future<void> save(EmbyClient client) async {
+  /// [userName] 只在用密码登录时传；换地址沿用令牌时不变。
+  Future<void> save(EmbyClient client, {String? userName}) async {
     final prefs = await _prefs;
     await prefs.setString(_server, client.server);
     await prefs.setString(_userId, client.userId);
     await prefs.setString(_token, client.token);
+    if (userName != null) await prefs.setString(_user, userName);
+    // 最近用过的地址：在家（内网）和在外面（Tailscale）来回切换时，登录页点一下就能填上
+    final servers = <String>{
+      client.server,
+      ...?prefs.getStringList(_servers),
+    }.take(5).toList();
+    await prefs.setStringList(_servers, servers);
+  }
+
+  Future<String?> lastUser() async => (await _prefs).getString(_user);
+
+  Future<List<String>> recentServers() async =>
+      (await _prefs).getStringList(_servers) ?? const [];
+
+  /// 还留着的登录令牌（不管地址）。同一台 Emby 换个地址访问时令牌仍然有效，换地址不用重输密码。
+  Future<({String userId, String token})?> savedToken() async {
+    final prefs = await _prefs;
+    final userId = prefs.getString(_userId);
+    final token = prefs.getString(_token);
+    if (userId == null || token == null) return null;
+    return (userId: userId, token: token);
   }
 
   Future<void> clear() async {

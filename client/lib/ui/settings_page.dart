@@ -28,6 +28,19 @@ class SettingsPage extends StatelessWidget {
             leading: const Icon(Icons.dns_outlined),
             title: const Text('服务器'),
             subtitle: Text(services.client.server),
+            // 在家 / 在外面切换地址：不退出登录，令牌留着，换地址时不用重输密码
+            trailing: TextButton(
+              onPressed: () => Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute(
+                  builder: (_) => LoginPage(
+                    store: services.store,
+                    notice: '换一个地址：在家用内网地址，在外面用 Tailscale 地址。密码可以不填。',
+                  ),
+                ),
+                (_) => false,
+              ),
+              child: const Text('更换地址'),
+            ),
           ),
           ListTile(
             leading: const Icon(Icons.video_library_outlined),

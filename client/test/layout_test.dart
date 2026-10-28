@@ -98,7 +98,10 @@ void main() {
     '搜索': (s) => SearchPage(services: s),
     '设置': (s) => SettingsPage(services: s, onReload: () async {}),
     '标签整理': (s) => TagReviewPage(services: s),
-    '登录': (s) => LoginPage(store: s.store),
+    '登录': (s) => LoginPage(
+      store: s.store,
+      notice: '连不上 Emby（192.168.1.10:8096）：连接超时。\n在家要用内网地址，在外面要用 Tailscale 地址；只换地址的话密码可以不填。',
+    ),
   };
 
   for (final entry in pages.entries) {

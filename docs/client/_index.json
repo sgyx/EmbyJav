@@ -51,7 +51,16 @@
         "platform.dart",
         "isQuest",
         "QUEST",
-        "vr_test"
+        "vr_test",
+        "LoginPage",
+        "notice",
+        "recentServers",
+        "savedToken",
+        "checkSession",
+        "EmbyUnreachableException",
+        "connection_test",
+        "login_page_test",
+        "更换地址"
       ],
       "sections": [
         {

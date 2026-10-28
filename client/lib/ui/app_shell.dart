@@ -10,6 +10,7 @@ import 'actors_page.dart';
 import 'group_list_page.dart';
 import 'home_page.dart';
 import 'library_browser_page.dart';
+import 'login_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'vr_page.dart';
@@ -177,9 +178,27 @@ class _AppShellState extends State<AppShell> {
           repo: repo,
         ),
       );
+    } on EmbyUnreachableException catch (e) {
+      // 连不上多半是地址不对（在外面还用着内网地址），回登录页换地址；令牌还在，不用重输密码
+      _toLogin('$e。\n在家要用内网地址，在外面要用 Tailscale 地址；只换地址的话密码可以不填。');
+    } on EmbyException catch (e) {
+      if (e.status == 401) {
+        _toLogin('登录已失效，请重新输入密码。');
+      } else {
+        setState(() => _error = '$e');
+      }
     } catch (e) {
       setState(() => _error = '$e');
     }
+  }
+
+  void _toLogin(String notice) {
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => LoginPage(store: widget.store, notice: notice),
+      ),
+    );
   }
 
   Future<void> _reload() async {
@@ -227,13 +246,27 @@ class _AppShellState extends State<AppShell> {
       return Scaffold(
         body: Center(
           child: _error != null
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error!),
-                    const SizedBox(height: 12),
-                    FilledButton(onPressed: _load, child: const Text('重试')),
-                  ],
+              ? Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      EmptyHint(icon: Icons.error_outline, text: _error!),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          FilledButton(
+                            onPressed: _load,
+                            child: const Text('重试'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () => _toLogin('换一个服务器地址或账号。'),
+                            child: const Text('更换服务器'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 )
               : Column(
                   mainAxisSize: MainAxisSize.min,

@@ -77,13 +77,19 @@ Fields=ProviderIds,OriginalTitle,People,Studios,TagItems,Genres,UserData,DateCre
 
 ## 错误处理
 
-`_decode` 遇到 `statusCode >= 400` 抛 `EmbyException`，它的 `toString()` 给界面显示用：
+两类异常，`toString()` 都是给界面直接显示的中文，**界面上不出现 SocketException 之类的原文**：
 
-| 情况 | 显示 |
-|------|------|
-| 401 | 登录已失效或账号密码错误 |
-| 502 / 504 且响应体为空 | 请求可能被代理拦截，或服务器不可达 |
-| 其他 | `Emby 返回错误 {状态码}：{响应体}` |
+| 异常 | 什么时候 | 显示 |
+|------|---------|------|
+| `EmbyUnreachableException` | 连不上（`_send` 捕获超时、`SocketException`、`HandshakeException`、`ClientException`） | `连不上 Emby（主机:端口）：{原因}`，原因是「连接超时」「对方拒绝连接…」「找不到这个地址」「网络不通」等 |
+| `EmbyException` 401 | 令牌失效或账号密码错 | 登录已失效或账号密码错误 |
+| `EmbyException` 502 / 504 且响应体为空 | 被代理拦截 | 请求可能被代理拦截，或服务器不可达 |
+| `EmbyException` 其他 | Emby 回了错误 | `Emby 返回错误 {状态码}：{响应体第一行，最多 120 字}` |
+
+超时：建立连接 10 秒（`connectTimeout`，地址填错时尽快报错），整个请求 60 秒（`requestTimeout`，读片库一页走 Tailscale 中转要几秒）。
+
+启动读片库时（`AppShell._load`）：`EmbyUnreachableException` 和 401 **直接回登录页**，标题下显示原因；其他错误显示「重试」和「更换服务器」。
+`GET /Users/{uid}`（`checkSession`）用来在换地址时验证原来的令牌：同一台 Emby 换个地址访问，令牌照样有效。
 
 ## 怎么改 / 怎么新增
 
