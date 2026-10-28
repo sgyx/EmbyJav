@@ -21,6 +21,7 @@ import 'vr_page.dart';
 import 'wants_actions.dart';
 import 'wants_page.dart';
 import 'side_nav.dart';
+import 'theme.dart';
 import 'widgets.dart';
 import 'work_collection_page.dart';
 import 'work_detail_page.dart';
@@ -119,15 +120,15 @@ class AppShell extends StatefulWidget {
 }
 
 enum _Dest {
-  home('首页', Icons.home_outlined, Icons.home),
-  library('片库', Icons.grid_view_outlined, Icons.grid_view),
-  actors('演员', Icons.person_outline, Icons.person),
-  studios('厂牌', Icons.business_outlined, Icons.business),
-  series('系列', Icons.collections_bookmark_outlined, Icons.collections_bookmark),
-  vr('VR', Icons.view_in_ar_outlined, Icons.view_in_ar),
-  wants('想要', Icons.favorite_border, Icons.favorite),
-  imports('导入', Icons.move_to_inbox_outlined, Icons.move_to_inbox),
-  settings('设置', Icons.settings_outlined, Icons.settings);
+  home('首页', Icons.home_outlined, Icons.home_rounded),
+  library('片库', Icons.grid_view_outlined, Icons.grid_view_rounded),
+  actors('演员', Icons.person_outline_rounded, Icons.person_rounded),
+  studios('厂牌', Icons.domain_outlined, Icons.domain_rounded),
+  series('系列', Icons.layers_outlined, Icons.layers_rounded),
+  vr('VR', Icons.view_in_ar_outlined, Icons.view_in_ar_rounded),
+  wants('想要', Icons.favorite_border_rounded, Icons.favorite_rounded),
+  imports('导入', Icons.move_to_inbox_outlined, Icons.move_to_inbox_rounded),
+  settings('设置', Icons.settings_outlined, Icons.settings_rounded);
 
   const _Dest(this.label, this.icon, this.selectedIcon);
   final String label;
@@ -311,9 +312,21 @@ class _AppShellState extends State<AppShell> {
               : Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const CircularProgressIndicator(),
-                    const SizedBox(height: 16),
-                    Text(_step),
+                    const BrandMark(size: 44),
+                    const SizedBox(height: 22),
+                    const SizedBox(
+                      width: 120,
+                      child: LinearProgressIndicator(minHeight: 2),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      _step,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: AppTokens.of(context).muted,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
                   ],
                 ),
         ),
@@ -372,24 +385,90 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
-    final index = _mobileDests.indexOf(_dest);
     return Scaffold(
       body: _page(s),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: index < 0 ? 0 : index,
-        onDestinationSelected: (i) => setState(() => _dest = _mobileDests[i]),
-        destinations: [
+      bottomNavigationBar: _TabBar(
+        children: [
           for (final d in _mobileDests)
-            NavigationDestination(
-              icon: Badge(
-                isLabelVisible:
-                    d == _Dest.wants && (s.wants.data.value?.unseen ?? 0) > 0,
-                smallSize: 7,
-                child: Icon(d.icon),
-              ),
-              selectedIcon: Icon(d.selectedIcon),
+            _TabItem(
               label: d.label,
+              icon: d == _dest ? d.selectedIcon : d.icon,
+              selected: d == _dest,
+              badge: d == _Dest.wants && (s.wants.data.value?.unseen ?? 0) > 0,
+              onTap: () => setState(() => _dest = d),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 手机底栏：比底色高一档、顶上一条细线；不用 Material 的 NavigationBar（那个胶囊指示器太像模板程序）。
+/// 选中项图标用强调色、文字加粗，没选中的都是淡色。
+class _TabBar extends StatelessWidget {
+  const _TabBar({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: t.surface,
+        border: Border(top: BorderSide(color: t.lineSoft, width: 0.8)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 58,
+          child: Row(children: [for (final c in children) Expanded(child: c)]),
+        ),
+      ),
+    );
+  }
+}
+
+class _TabItem extends StatelessWidget {
+  const _TabItem({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.badge,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final bool badge;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Badge(
+            isLabelVisible: badge,
+            smallSize: 7,
+            backgroundColor: const Color(0xFFFF453A),
+            child: Icon(icon, size: 22, color: selected ? t.accent : t.muted),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 10.5,
+              letterSpacing: 0.3,
+              color: selected ? t.ink : t.muted,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
         ],
       ),
     );

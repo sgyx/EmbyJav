@@ -62,10 +62,10 @@ class _HomePageState extends State<HomePage> {
       onSearch: () => s.openSearch(context),
       actions: [
         if (narrow)
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
+          RoundIconButton(
+            icon: Icons.settings_outlined,
             tooltip: '设置',
-            onPressed: widget.onSettings,
+            onTap: widget.onSettings,
           ),
       ],
       body: RefreshIndicator(

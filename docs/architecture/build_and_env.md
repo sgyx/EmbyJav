@@ -10,6 +10,7 @@
 | Dart 约束 | `^3.13.7` | `client/pubspec.yaml` |
 | 播放器 | `media_kit` ^1.2.6、`media_kit_video` ^2.0.1、`media_kit_libs_video` ^1.0.7 | `client/pubspec.yaml` |
 | 网络 / 存储 | `http` ^1.6.0、`shared_preferences` ^2.5.6 | `client/pubspec.yaml` |
+| 界面巡检 | dev 依赖 `integration_test`（Flutter SDK 自带），只给 `client/integration_test/` 的截图巡检用 | `client/pubspec.yaml` |
 | macOS 最低版本 | 12.0 | `client/macos/Podfile` |
 | Android | compileSdk / minSdk / targetSdk / ndkVersion 全部跟随 Flutter 默认值；包名 `com.localemby.localemby` | `client/android/app/build.gradle.kts` |
 | Android NDK | **28.2.13676358**（media_kit 要求），另需 CMake 3.22.1 | 见 `docs/conventions/pitfalls.md` |

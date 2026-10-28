@@ -1,6 +1,6 @@
 # 客户端结构与页面
 
-> 类别：client · 更新：2026-10-28 · 状态：P3-1、P3-2、P3-3 已实现（导航框架、首页、片库、作品详情、搜索、演员、厂牌、系列、标签整理、VR 专区、Quest 布局、DeoVR 跳转）；连真实 Emby 的界面验证和 Quest 实测未完成
+> 类别：client · 更新：2026-10-28（视觉改版「暗房画廊」） · 状态：P3-1、P3-2、P3-3 已实现（导航框架、首页、片库、作品详情、搜索、演员、厂牌、系列、标签整理、VR 专区、Quest 布局、DeoVR 跳转）；连真实 Emby 的界面验证和 Quest 实测未完成
 
 ## 一图流
 
@@ -55,9 +55,9 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/app_shell.dart` | `AppServices`（各页面共用的 client / store / repo，以及打开详情、搜索的方法）、导航框架、读库进度和失败重试 |
 | `client/lib/ui/home_page.dart` | 首页四块 |
 | `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序 |
-| `client/lib/ui/work_detail_page.dart` | 封面、资料（番号大标题、厂牌 / 系列（可点）/ 发行 / 时长、演员胶囊（可点）、标签）、版本切换（`Pill`）、播放按钮（继续 / 从头）、分段列表、同系列作品、同演员作品。窗口宽 ≥ 760 时左封面右资料，内容最宽 1280 |
+| `client/lib/ui/work_detail_page.dart` | 顶部氛围光（`_Ambient`：同一张封面极小解码再拉大、渐隐进底色）；封面、资料（英文小标「厂牌 · 年份」、番号特大标题、标题、事实行 `_FactStrip`（厂牌 / 系列可点、发行、时长）、加大的播放按钮（继续 / 从头）、演员胶囊（可点）、版本切换（`Pill`）、`#` 标签）、分段列表（抬起的表面、大号序号 01/02，最宽 892）、同系列作品、同演员作品。窗口宽 ≥ 760 时左封面右资料，内容最宽 1280 |
 | `client/lib/ui/search_page.dart` | 输入即搜；顶部是和一级页面同款的胶囊输入框 |
-| `client/lib/ui/settings_page.dart` | 服务器（更换地址）、重新读取片库、导入与刮削入口、片库体检、备份入口（Windows）、演员头像入口、图片缓存（占用 / 清除）、标签整理入口、外观（跟随系统 / 浅色 / 深色）、退出登录 |
+| `client/lib/ui/settings_page.dart` | 分组卡片（`SettingsGroup` / `SettingsRow`，最宽 720）：连接（服务器、更换地址）；片库（重新读取、标签整理、演员头像、图片缓存）；导入与维护（只在 Windows 上：导入与刮削、片库体检、备份）；外观（跟随系统 / 浅色 / 深色）；退出登录 |
 | `client/lib/ui/library_health_page.dart` | 设置 → 片库体检（只在 Windows 上有）：按类列出杂项和问题文件，勾选的移到备份，撤回上次清理。见 `docs/backend/health.md` |
 | `client/lib/ui/wants_page.dart`、`wants_actions.dart` | 想要页（检查新片、手动添加、订阅管理、三个分组）；检查新片、演员页「库外作品」、共用的 `WantRow`。见 `docs/client/wants.md` |
 | `client/lib/ui/backups_page.dart` | 设置 → 备份（只在 Windows 上有）：按类列出导入、片库体检、补 tvshow.nfo 的备份批次，删除（有视频的要多勾一下确认） |
@@ -74,9 +74,9 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/import_settings_page.dart` | 设置 → 导入与刮削（只在 Windows 上有）：两个文件夹（可点「选择…」）、代理、字幕、高清封面、翻译引擎和密钥 |
 | `client/lib/ui/exit_guard.dart` | 安卓二次返回退出，见「返回与退出」 |
 | `client/lib/ui/tag_review_page.dart` | 标签整理：把映射表套在当前片库上，列出合并、丢弃、不变的标签，开关「使用整理后的标签」 |
-| `client/lib/ui/theme.dart` | 视觉风格：`AppTokens`（深浅两套颜色、圆角、控件高度）和 `buildTheme`；`themeModeSetting`（当前深浅色模式，全局 `ValueNotifier`） |
-| `client/lib/ui/side_nav.dart` | 宽屏的浮起式侧栏：圆角面板、可收成图标条、悬停 / 选中只铺淡色 |
-| `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 大标题，代替 AppBar）、`SubpageBar`（二级页面顶部：圆形返回按钮 + 标题或输入框）、`RoundIconButton`、`EmptyHint`（空状态）、`FilterPanel` / `FilterDivider` / `SortButtons`（筛选区）、`InlineSearchField`、`GroupTile`、`WorkSliverGrid`、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
+| `client/lib/ui/theme.dart` | 视觉风格：`AppTokens`（深浅两套颜色、圆角、控件高度）和 `buildTheme`；`Glass`（毛玻璃，安卓 / Quest 上不模糊，见 `cheapGlass`）、`eyebrowStyle`（英文小标）；`themeModeSetting`（当前深浅色模式，全局 `ValueNotifier`） |
+| `client/lib/ui/side_nav.dart` | 宽屏侧栏：抬起一档的圆角面板，顶部字标 `BrandMark` + EmbyJav + 片库名，可收成图标条（收起时点字标展开）；悬停 / 选中只铺淡色，选中项图标用强调色 |
+| `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 英文小标 + 大标题，代替 AppBar；小标按标题查 `pageEyebrows`）、`SubpageBar`（二级页面顶部：返回按钮 + 标题或输入框）、`RoundIconButton`（毛玻璃圆钮）、`BackGlassButton`（返回：细左尖角）、`BrandMark`（字标）、`HoverLift`（作品卡片：悬停封面浮起、按下缩一下）、`EmptyHint`（空状态）、`FilterPanel` / `FilterDivider` / `SortButtons`（筛选区）、`InlineSearchField`、`GroupTile`、`WorkSliverGrid`、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
 | `client/lib/ui/login_page.dart` | 登录兼「换地址」：服务器地址 + 用户名 + 密码（标签在输入框上方），预填上次的地址和用户名，最近用过的地址（最多 5 个）列成胶囊点一下就填上；`notice` 显示为什么来到这里。还留着令牌时密码可以不填，用原令牌在新地址上验证（在家内网地址 ↔ 在外面 Tailscale 地址来回切换） |
 | `client/lib/ui/player_page.dart` | **固定深色**（不跟随 App 设置，黑边旁边放浅色顶栏太刺眼）；media_kit 自带控件 + 顶部返回按钮和字幕胶囊菜单 + 底部状态条（直传格式、文件大小、最近上报、当前字幕、错误）；`fromStart` 参数用于「从头播放」 |
 
@@ -86,17 +86,39 @@ AppShell（ui/app_shell.dart）
 - 平面窗口一般宽于 600，走侧栏布局。
 - 详情页 VR 片：Quest 上是「在 DeoVR 播放」+「用 Skybox」，没有续播；其他设备只有「在本机播放（平面）」。
 
-## 视觉风格
+## 视觉风格「暗房画廊」
 
-参考 peach（`_ref/peach/web/css/01-base.css`、demo.peach.video）的**设计语言**，不照搬它的布局：
+2026-10-28 改版（用户要「有高级感、有设计感，但偏简约」）。之前参考 peach 的中性灰 + 蓝色，用户觉得太普通。现在是三种风格的组合：
 
+| 来源 | 落在哪里 |
+|------|---------|
+| **画廊**：界面退后，封面是展品 | 暖调墨黑（深色 `#0C0C0D`）/ 纸白（浅色 `#F6F4F0`）底色，文字同色相不用纯黑纯白；分隔线用半透明细线（0.8px）；内容靠留白分段 |
+| **影院**：封面带出氛围 | 详情页顶部是封面化开的一片氛围光，往下渐隐；浮在图上的控件（返回、字幕按钮）是毛玻璃圆钮；封面角标一律半透明黑底白字 |
+| **杂志**：排版有层次 | 一级页面大标题（30px 粗体）上方一行拉开字距的英文小标（HOME、LIBRARY）；详情页番号 46px 特大粗体、字距收紧；事实行「小标签在上、值在下」；读数用等宽数字（`tabular`） |
+
+- **唯一的强调色是香槟金**（深色 `#D9B98A`、浅色 `#9A7445`），只给主按钮（播放）、进度条、选中项的图标、悬停时的番号。选中的筛选胶囊仍是实心反色，不用金色，免得到处都是金色。
 - 深浅两套，默认跟随系统；设置页「外观」可手动固定，存在本机（`SessionStore.themeMode`）。
-- 中性灰底（浅色 `#FFFFFF` / 深色 `#080A0D`），细而淡的分隔线，唯一的强调色是蓝 `#0095F6`，只给激活态。
-- **没有水波纹**：`splashFactory: NoSplash`，悬停和按下只铺一层淡色（`AppTokens.hover`），选中铺 `picked` 加一圈细线；各状态下控件尺寸不变。
-- 圆角分档：角标 4、控件 6、封面 8、浮层 12、侧栏面板 16；胶囊（`Pill`、搜索框）用整圆。
-- 页面不用 AppBar：一级页面顶部胶囊搜索框，下面是 28px 粗体大标题；推进来的二级页面（详情、搜索、播放）用 `SubpageBar` 的圆形返回按钮。内容用留白分段，不套卡片框。
-- 数量、时长、日期用等宽数字（`tabular`）。
-- 颜色、圆角一律从 `AppTokens` 取，不要在页面里写死颜色。
+- **没有水波纹**：`splashFactory: NoSplash`。悬停和按下只铺一层淡色（`AppTokens.hover`）；作品卡片用 `HoverLift`：悬停封面放大 2.5% 加投影、番号变金色，按下整张缩到 97%（手机、Quest 没有悬停，靠这个反馈）。各状态下卡片的外圈尺寸不变（6px，网格按它对齐）。
+- 圆角分档：角标 5、控件 10、封面 10、浮层 / 分组卡片 16、侧栏面板 20；按钮、胶囊、搜索框一律整圆。
+- 返回按钮是 `BackGlassButton`（`arrow_back_ios_new_rounded` 细左尖角 + 毛玻璃圆钮，四端一样），不要再用 Material 的 `Icons.arrow_back`。
+- 页面不用 AppBar：一级页面顶部胶囊搜索框，下面是小标 + 大标题；推进来的二级页面用 `SubpageBar`。
+- 手机底栏是自己画的 `_TabBar`（`app_shell.dart`），不用 Material `NavigationBar`（胶囊指示器太像模板）。
+- 颜色、圆角一律从 `AppTokens` 取，不要在页面里写死颜色。例外：封面上的角标、看过标记固定半透明黑底白字（压在任何封面上都要看得清，和深浅主题无关）。
+
+### 多端（Mac、Windows、安卓手机、Quest）
+
+- **模糊有开销**：`Glass` 在安卓（含 Quest）上不做实时模糊（`cheapGlass`），换成更不透明的同色。Quest 渲染分辨率高，`BackdropFilter` 每帧重算，不值得。
+- **氛围光不用实时模糊整页**：`_Ambient` 把封面按 40px 宽解码再拉大（本身就是柔和色块），只在这一块上加一个小半径模糊；必须 `ClipRect`，不然模糊往外渗，底边多出一道线（2026-10-28 出过）。
+- 悬停效果只在有鼠标的 Mac / Windows 上看得到，所有可点的东西都要有按下或选中的反馈，不能只靠悬停。
+- Quest 上字放大 1.15 倍、卡片更大；新控件都要过 `layout_test.dart` 的 4 种窗口 × 3 种字号。
+- `SelectableText` 不要设 `maxLines`：它按最大行数预留高度，短标题下面空一大块（2026-10-28 详情页出过）。
+
+### 改界面后怎么看效果
+
+- `client/integration_test/run_tour.sh`：起假 Emby（`integration_test/demo_emby.py`，虚构数据、代码画的抽象海报）→ 把 Mac 版 App 的服务器地址临时指过去（令牌不动，跑完整份还原）→ 在真实 App 里依次打开首页、详情（单段 / 多段）、片库、演员、厂牌、VR、设置（深浅各一遍）和手机布局，存成 PNG 到 `_scratch/shots/latest/`。
+- 截图是 App 自己把画面渲染成 PNG（`RenderRepaintBoundary.toImage`），不用 `screencapture`：本机终端没有录屏权限。排版尺寸在测试里指定（桌面 1280×820、手机 390×844），和窗口大小无关。
+- 跑之前 Mac 版不要开着（同一个沙盒、同一份设置）。
+
 - 固定高度的格子（网格比例、`CardRow` 行高）里，封面 / 头像用 `Expanded` 吃掉剩余高度，不要用固定宽高比：字放大时固定比例会把标题挤出格子（2026-10-28 VR 专区出现过）。改界面后跑一遍 `layout_test.dart`。
 - 侧栏按「面板里面实际多宽」决定显示文字（为了展开动画中不溢出）。阈值要扣掉内边距**和边框**：Container 把边框也算进内边距，漏算时文字永远不显示（2026-10-28 出过，`side_nav_test.dart` 守着）。
 - 宽度会动画变化的容器（侧栏）按 `LayoutBuilder` 给的实际宽度决定显示什么，不要只看目标状态。
@@ -161,6 +183,7 @@ AppShell（ui/app_shell.dart）
 | `client/test/library_test.dart` | 番号规范化、版本后缀识别（含番号里本身带 C、文件夹缺前导零）、同番号合并与主版本、VR / 多段 / 看过 / 看到一半、筛选、排序、搜索 |
 | `client/test/subtitle_test.dart` | 本机假 Emby：只列外挂文本字幕，字幕地址拼接 |
 | `client/test/browse_test.dart` | 标签整理（繁简、日文、同义词、丢弃、拆分）；本机假 Emby 上的演员统计与常合作演员、厂牌分组、标签筛选开关、系列只留本库合集并能反查 |
+| `client/integration_test/tour_test.dart` | 不是断言测试，是界面巡检截图（见「视觉风格 → 改界面后怎么看效果」）；`flutter test` 默认不跑它，用 `run_tour.sh` |
 | `client/test/layout_test.dart` | 布局冒烟：13 个页面 × 4 种窗口（手机 390、640、Mac 默认 800、Quest 1280）× 3 种字号（1.0 / 1.15 / 1.4）不能溢出；宽屏带侧栏。网络请求在测试里都失败，所以「继续观看」卡片、分段列表、系列列表这些要连 Emby 才有的内容没覆盖；播放页没覆盖 |
 | `client/test/vr_test.dart` | 直传地址补扩展名；DeoVR 单段 JSON（投影、编码、分辨率、时长）和多段片单（指回本机 JSON 服务）；按标签判断投影 |
 | `client/test/connection_test.dart` | 连不上时的异常和文案（不含 Socket 原文）、Emby 长堆栈只留第一行、换地址时带原令牌验证。要真的发网络请求，**不能和 testWidgets 放一个文件**（那会把 HttpClient 换成一律返回 400 的假实现） |

@@ -68,6 +68,7 @@
 ~/flutter-sdks/flutter/bin/flutter run -d macos      # 在 client/ 下运行
 ~/flutter-sdks/flutter/bin/flutter analyze           # 静态检查
 ~/flutter-sdks/flutter/bin/flutter test              # 单测（连真实 Emby 的那条默认跳过）
+client/integration_test/run_tour.sh                  # 界面巡检：假 Emby + 真 Mac App，截图到 _scratch/shots/latest/
 python3 tools/check_docs.py                          # 知识库自检
 cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假刮削，不联网、不碰真实文件；第一次先建 .venv 装 requirements.txt）
 ```

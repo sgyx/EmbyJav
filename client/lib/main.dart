@@ -8,6 +8,7 @@ import 'platform.dart';
 import 'session_store.dart';
 import 'ui/app_shell.dart';
 import 'ui/login_page.dart';
+import 'ui/widgets.dart';
 import 'ui/theme.dart';
 
 /// 先把界面画出来，再初始化播放器和读取登录状态。
@@ -108,9 +109,20 @@ class _StartupPageState extends State<StartupPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const CircularProgressIndicator(),
-              const SizedBox(height: 16),
-              Text(_step ?? '启动中'),
+              const BrandMark(size: 44),
+              const SizedBox(height: 22),
+              const SizedBox(
+                width: 120,
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                _step ?? '启动中',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: AppTokens.of(context).muted,
+                ),
+              ),
             ],
           ),
         ),

@@ -137,155 +137,178 @@ class _LoginPageState extends State<LoginPage> {
     );
 
     final page = Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: AutofillGroup(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'EMBYJAV',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 1.6,
-                      color: t.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  Text(
-                    '连接 Emby',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '片库和观看记录都在 Emby 上，和 Infuse 等客户端互通。',
-                    style: TextStyle(fontSize: 13, color: t.muted),
-                  ),
-                  if (widget.notice != null) ...[
-                    const SizedBox(height: 18),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: t.surface,
-                        borderRadius: BorderRadius.circular(
-                          AppTokens.radiusSurface,
+      // 顶部一团很淡的香槟色光晕：登录页没有封面可以做氛围光，用它代替
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0, -1.1),
+            radius: 1.1,
+            colors: [t.accentSoft, t.ground.withValues(alpha: 0)],
+          ),
+        ),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: AutofillGroup(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const BrandMark(size: 34),
+                        const SizedBox(width: 12),
+                        Text(
+                          'EmbyJav',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
+                            color: t.ink,
+                          ),
                         ),
-                        border: Border.all(color: t.line),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(Icons.wifi_off_rounded, size: 16, color: t.ink2),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              widget.notice!,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                height: 1.5,
-                                color: t.ink2,
+                      ],
+                    ),
+                    const SizedBox(height: 36),
+                    Text('CONNECT', style: eyebrowStyle(t)),
+                    const SizedBox(height: 6),
+                    Text(
+                      '连接 Emby',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '片库和观看记录都在 Emby 上，和 Infuse 等客户端互通。',
+                      style: TextStyle(fontSize: 13, color: t.muted),
+                    ),
+                    if (widget.notice != null) ...[
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: t.surface,
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.radiusSurface,
+                          ),
+                          border: Border.all(color: t.line),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.wifi_off_rounded,
+                              size: 16,
+                              color: t.ink2,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                widget.notice!,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  height: 1.5,
+                                  color: t.ink2,
+                                ),
                               ),
                             ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 28),
+                    field(
+                      '服务器地址',
+                      TextField(
+                        controller: _server,
+                        keyboardType: TextInputType.url,
+                        textInputAction: TextInputAction.next,
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          hintText: 'http://100.x.x.x:8096',
+                          helperText: '在家用内网地址，在外面用 Tailscale 地址',
+                        ),
+                      ),
+                    ),
+                    // 在家用内网地址、在外面用 Tailscale 地址，最近用过的点一下就填上
+                    if (_recent.length > 1 ||
+                        (_recent.length == 1 &&
+                            EmbyClient.normalizeServer(_server.text) !=
+                                _recent.first))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2, bottom: 14),
+                        child: Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final r in _recent)
+                              Pill(
+                                label: Uri.tryParse(r)?.authority ?? r,
+                                selected:
+                                    EmbyClient.normalizeServer(_server.text) ==
+                                    r,
+                                onTap: () => setState(() => _server.text = r),
+                              ),
+                          ],
+                        ),
+                      ),
+                    field(
+                      '用户名',
+                      TextField(
+                        controller: _user,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.username],
+                      ),
+                    ),
+                    field(
+                      '密码',
+                      TextField(
+                        controller: _password,
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          hintText: _hasToken ? '只换地址时可以不填' : null,
+                        ),
+                        autofillHints: const [AutofillHints.password],
+                        onSubmitted: (_) => _login(),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                      ),
+                      onPressed: _busy ? null : _login,
+                      child: Text(_busy ? '连接中…' : '登录'),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.error
+                              .withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.radiusControl,
                           ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 28),
-                  field(
-                    '服务器地址',
-                    TextField(
-                      controller: _server,
-                      keyboardType: TextInputType.url,
-                      textInputAction: TextInputAction.next,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        hintText: 'http://100.x.x.x:8096',
-                        helperText: '在家用内网地址，在外面用 Tailscale 地址',
-                      ),
-                    ),
-                  ),
-                  // 在家用内网地址、在外面用 Tailscale 地址，最近用过的点一下就填上
-                  if (_recent.length > 1 ||
-                      (_recent.length == 1 &&
-                          EmbyClient.normalizeServer(_server.text) !=
-                              _recent.first))
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2, bottom: 14),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final r in _recent)
-                            Pill(
-                              label: Uri.tryParse(r)?.authority ?? r,
-                              selected:
-                                  EmbyClient.normalizeServer(_server.text) == r,
-                              onTap: () => setState(() => _server.text = r),
-                            ),
-                        ],
-                      ),
-                    ),
-                  field(
-                    '用户名',
-                    TextField(
-                      controller: _user,
-                      textInputAction: TextInputAction.next,
-                      autofillHints: const [AutofillHints.username],
-                    ),
-                  ),
-                  field(
-                    '密码',
-                    TextField(
-                      controller: _password,
-                      obscureText: true,
-                      decoration: InputDecoration(
-                        hintText: _hasToken ? '只换地址时可以不填' : null,
-                      ),
-                      autofillHints: const [AutofillHints.password],
-                      onSubmitted: (_) => _login(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(42),
-                    ),
-                    onPressed: _busy ? null : _login,
-                    child: Text(_busy ? '连接中…' : '登录'),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.error
-                            .withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(
-                          AppTokens.radiusControl,
+                        ),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                       ),
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

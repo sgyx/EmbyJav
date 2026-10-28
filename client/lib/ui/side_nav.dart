@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'widgets.dart';
 
 class SideNavItem {
   const SideNavItem({
@@ -20,8 +21,8 @@ class SideNavItem {
   final int badge;
 }
 
-/// 左侧导航：离窗口边缘留一圈空、圆角的浮起面板，可以收成只剩图标的窄条。
-/// 悬停和选中都只铺一层淡色，不用 Material 的指示条和水波纹。
+/// 左侧导航：离窗口边缘留一圈空、圆角的面板，可以收成只剩图标的窄条。
+/// 悬停和选中都只铺一层淡色，选中项的图标用强调色；不用 Material 的指示条和水波纹。
 class SideNav extends StatelessWidget {
   const SideNav({
     super.key,
@@ -55,21 +56,17 @@ class SideNav extends StatelessWidget {
       curve: Curves.easeOutCubic,
       width: expanded ? expandedWidth : collapsedWidth,
       margin: const EdgeInsets.fromLTRB(10, 10, 0, 10),
-      padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 12),
+      // 比底色高一档的安静面板：深色里靠色阶分开，浅色里是纸上的一张白卡，投影很淡
       decoration: BoxDecoration(
-        color: t.panel,
+        color: t.surface,
         borderRadius: BorderRadius.circular(AppTokens.radiusPanel),
         border: Border.all(color: t.lineSoft, width: _border),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x14111827),
-            blurRadius: 18,
-            offset: Offset(0, 8),
-          ),
-          BoxShadow(
-            color: Color(0x0F111827),
-            blurRadius: 2,
-            offset: Offset(0, 1),
+            color: t.shadow.withValues(alpha: t.shadow.a * 0.35),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -87,9 +84,14 @@ class SideNav extends StatelessWidget {
                   libraryName: libraryName,
                   onToggle: onToggle,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 18),
                 for (final item in items) _NavTile(item: item, expanded: wide),
                 const Spacer(),
+                Container(
+                  height: 0.8,
+                  margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                  color: t.lineSoft,
+                ),
                 for (final item in footer) _NavTile(item: item, expanded: wide),
               ],
             );
@@ -114,47 +116,63 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = AppTokens.of(context);
-    final toggle = _Hoverable(
-      onTap: onToggle,
-      tooltip: expanded ? '收起侧栏' : '展开侧栏',
-      child: SizedBox(
-        width: 36,
-        height: 36,
-        child: Icon(
-          expanded ? Icons.chevron_left : Icons.view_sidebar_outlined,
-          size: 18,
-          color: t.muted,
+    // 收起时只剩字标，点它展开；展开时字标 + 名称 + 片库名，右边是收起按钮
+    if (!expanded) {
+      return Center(
+        child: _Hoverable(
+          onTap: onToggle,
+          tooltip: '展开侧栏',
+          child: const SizedBox(
+            width: 40,
+            height: 40,
+            child: Center(child: BrandMark()),
+          ),
         ),
-      ),
-    );
-    if (!expanded) return Center(child: toggle);
+      );
+    }
     return Row(
       children: [
         const SizedBox(width: 6),
+        const BrandMark(),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'EMBYJAV',
+                'EmbyJav',
+                maxLines: 1,
                 style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.6,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.2,
                   color: t.ink,
+                  height: 1.1,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 libraryName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: t.muted),
+                style: TextStyle(fontSize: 11, color: t.muted, height: 1.1),
               ),
             ],
           ),
         ),
-        toggle,
+        _Hoverable(
+          onTap: onToggle,
+          tooltip: '收起侧栏',
+          child: SizedBox(
+            width: 30,
+            height: 30,
+            child: Icon(
+              Icons.keyboard_double_arrow_left_rounded,
+              size: 16,
+              color: t.muted,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -177,25 +195,26 @@ class _NavTile extends StatelessWidget {
         selected: item.selected,
         tooltip: expanded ? null : item.label,
         child: SizedBox(
-          height: 36,
+          height: 38,
           child: Row(
             mainAxisAlignment: expanded
                 ? MainAxisAlignment.start
                 : MainAxisAlignment.center,
             children: [
-              if (expanded) const SizedBox(width: 10),
+              if (expanded) const SizedBox(width: 11),
               Badge(
                 isLabelVisible: item.badge > 0,
                 smallSize: 7,
-                backgroundColor: const Color(0xFFFF3B30),
+                backgroundColor: const Color(0xFFFF453A),
                 child: Icon(
                   item.icon,
                   size: 18,
-                  color: item.selected ? t.ink : t.muted,
+                  // 选中项的图标是全界面少数几处用强调色的地方
+                  color: item.selected ? t.accent : t.muted,
                 ),
               ),
               if (expanded) ...[
-                const SizedBox(width: 10),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     item.label,
@@ -204,9 +223,10 @@ class _NavTile extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 13.5,
                       color: color,
+                      letterSpacing: 0.2,
                       fontWeight: item.selected
                           ? FontWeight.w600
-                          : FontWeight.w400,
+                          : FontWeight.w500,
                     ),
                   ),
                 ),
@@ -219,7 +239,7 @@ class _NavTile extends StatelessWidget {
   }
 }
 
-/// 悬停铺淡色、选中铺实一点的底色加一圈细线；几何尺寸在各状态下不变。
+/// 悬停铺淡色、选中铺实一点的底色；几何尺寸在各状态下不变。
 class _Hoverable extends StatefulWidget {
   const _Hoverable({
     required this.child,
@@ -256,10 +276,7 @@ class _HoverableState extends State<_Hoverable> {
             color: widget.selected
                 ? t.picked
                 : (_hover ? t.hover : Colors.transparent),
-            borderRadius: BorderRadius.circular(AppTokens.radiusSurface),
-            border: Border.all(
-              color: widget.selected ? t.line : Colors.transparent,
-            ),
+            borderRadius: BorderRadius.circular(AppTokens.radiusControl),
           ),
           child: widget.child,
         ),

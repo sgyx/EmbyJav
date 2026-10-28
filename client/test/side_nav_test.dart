@@ -49,13 +49,13 @@ void main() {
     await pump(tester, expanded: true);
     expect(find.text('首页'), findsOneWidget);
     expect(find.text('设置'), findsOneWidget);
-    expect(find.text('EMBYJAV'), findsOneWidget);
+    expect(find.text('EmbyJav'), findsOneWidget);
     expect(find.text('视频'), findsOneWidget);
   });
 
   testWidgets('收起时只有图标', (tester) async {
     await pump(tester, expanded: false);
     expect(find.text('首页'), findsNothing);
-    expect(find.text('EMBYJAV'), findsNothing);
+    expect(find.text('EmbyJav'), findsNothing);
   });
 }

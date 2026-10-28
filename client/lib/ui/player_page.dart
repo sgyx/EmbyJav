@@ -166,11 +166,7 @@ class _PlayerPageState extends State<PlayerPage> {
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
               child: Row(
                 children: [
-                  RoundIconButton(
-                    icon: Icons.arrow_back,
-                    tooltip: '返回',
-                    onTap: () => Navigator.of(context).maybePop(),
-                  ),
+                  const BackGlassButton(),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
