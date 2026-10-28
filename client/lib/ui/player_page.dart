@@ -1,27 +1,46 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../emby/emby_client.dart';
 import '../player/playback_session.dart';
+import '../session_store.dart';
+import 'player_controls.dart';
+import 'player_prefs.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// 播放页：media_kit 自带的桌面/移动控件，底部显示进度上报状态，便于验证。
-/// 不管 App 是深色还是浅色，播放页固定用深色：画面四周是黑边，浅色的顶栏会很刺眼。
+/// 播放列表里的一项：单段片只有一项；多段片是各段（Emby 剧集的集），按顺序播。
+class PlayerPart {
+  const PlayerPart(this.itemId, {this.label});
+
+  final String itemId;
+
+  /// 「第 2 段」；单段片为 null。
+  final String? label;
+}
+
+/// 播放页：画面和控制层在 [PlayerView]，这里管播放会话的生命周期、多段片接着播、全屏、偏好的读写。
+/// 不管 App 是深色还是浅色，播放页固定用深色：画面四周是黑边，浅色控件会很刺眼。
 class PlayerPage extends StatefulWidget {
   const PlayerPage({
     super.key,
     required this.client,
-    required this.itemId,
     required this.title,
+    required this.parts,
+    this.index = 0,
     this.fromStart = false,
   });
 
   final EmbyClient client;
-  final String itemId;
   final String title;
+  final List<PlayerPart> parts;
 
-  /// 从头播放，忽略 Emby 记录的续播位置。
+  /// 从第几段开始。
+  final int index;
+
+  /// 从头播放，忽略 Emby 记录的续播位置（只对第一段生效，后面的段按各自的进度）。
   final bool fromStart;
 
   @override
@@ -29,14 +48,20 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  late final PlaybackSession _session = PlaybackSession(widget.client)
-    ..onReport = _refresh;
+  final _store = SessionStore();
+  PlayerPrefs _prefs = const PlayerPrefs();
+  PlaybackSession? _session;
+  late int _index = widget.index;
   String? _error;
   bool _ready = false;
+  bool _fullscreen = false;
 
-  void _refresh() {
-    if (mounted) setState(() {});
-  }
+  /// 这一段播完了：最后一段显示「重新播放」；还有下一段时倒数几秒自动接着播。
+  bool _ended = false;
+  int? _countdown;
+  Timer? _countdownTimer;
+
+  static const _nextDelay = 5;
 
   @override
   void initState() {
@@ -45,104 +70,85 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _start() async {
+    _prefs = await PlayerPrefs.load(_store);
+    await _open(_index, fromStart: widget.fromStart);
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  /// 打开某一段。每段一个播放会话：上一段先报 Stopped 再开下一段，Emby 里各段的进度互不干扰。
+  Future<void> _open(int index, {bool fromStart = false}) async {
+    _countdownTimer?.cancel();
+    final old = _session;
+    setState(() {
+      _index = index;
+      _session = null;
+      _ready = false;
+      _ended = false;
+      _countdown = null;
+      _error = null;
+    });
+    await old?.dispose();
+    if (!mounted) return;
+    final session = PlaybackSession(widget.client)
+      ..onReport = _refresh
+      ..onCompleted = _onCompleted;
+    _session = session;
     try {
-      final item = await widget.client.item(widget.itemId);
-      await _session.open(item, fromStart: widget.fromStart);
+      final item = await widget.client.item(widget.parts[index].itemId);
+      await session.setVolume(_prefs.volume);
+      await session.open(item, fromStart: fromStart);
+      if (!mounted || _session != session) return;
       setState(() => _ready = true);
     } catch (e) {
-      setState(() => _error = '$e');
+      if (mounted && _session == session) setState(() => _error = '$e');
     }
+  }
+
+  bool get _hasNext => _index + 1 < widget.parts.length;
+
+  void _onCompleted() {
+    if (!mounted) return;
+    setState(() => _ended = true);
+    if (!_hasNext) return;
+    setState(() => _countdown = _nextDelay);
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return timer.cancel();
+      final left = (_countdown ?? 0) - 1;
+      if (left <= 0) {
+        timer.cancel();
+        _open(_index + 1);
+      } else {
+        setState(() => _countdown = left);
+      }
+    });
+  }
+
+  void _cancelCountdown() {
+    _countdownTimer?.cancel();
+    setState(() => _countdown = null);
+  }
+
+  void _savePrefs(PlayerPrefs prefs) {
+    setState(() => _prefs = prefs);
+    prefs.save(_store);
+  }
+
+  Future<void> _toggleFullscreen() async {
+    final on = !_fullscreen;
+    setState(() => _fullscreen = on);
+    // 桌面是整个窗口全屏，手机是横屏沉浸（media_kit 自带的实现）
+    await (on ? defaultEnterNativeFullscreen() : defaultExitNativeFullscreen());
   }
 
   @override
   void dispose() {
-    _session.dispose();
+    _countdownTimer?.cancel();
+    _session?.dispose();
+    if (_fullscreen) defaultExitNativeFullscreen();
     super.dispose();
-  }
-
-  /// 字幕菜单：外挂字幕（来自 Emby）、内嵌轨道（来自视频文件）、关闭。
-  Widget _subtitleMenu(BuildContext context) {
-    final t = AppTokens.of(context);
-    return PopupMenuButton<void Function()>(
-      tooltip: '字幕',
-      position: PopupMenuPosition.under,
-      onSelected: (action) => action(),
-      child: Container(
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: t.line),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.subtitles_outlined, size: 16, color: t.ink2),
-            const SizedBox(width: 6),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 180),
-              child: Text(
-                _session.currentSubtitleLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.5, color: t.ink2),
-              ),
-            ),
-          ],
-        ),
-      ),
-      itemBuilder: (_) {
-        final externals = _session.ticket?.externalSubtitles ?? const [];
-        final embedded = _session.embeddedSubtitles;
-        final current = _session.player.state.track.subtitle;
-        PopupMenuItem<void Function()> item(
-          String label,
-          bool selected,
-          void Function() action,
-        ) => PopupMenuItem(
-          value: action,
-          child: Row(
-            children: [
-              Icon(
-                selected ? Icons.check : null,
-                size: 16,
-                color: AppTokens.of(context).accent,
-              ),
-              const SizedBox(width: 8),
-              Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
-            ],
-          ),
-        );
-        return [
-          item(
-            '关闭字幕',
-            _session.activeExternal == null && current.id == 'no',
-            _session.disableSubtitles,
-          ),
-          if (externals.isNotEmpty) const PopupMenuDivider(),
-          for (final s in externals)
-            item(
-              '外挂：${s.label}',
-              _session.activeExternal?.index == s.index,
-              () => _session.selectExternal(s),
-            ),
-          if (embedded.isNotEmpty) const PopupMenuDivider(),
-          for (final t in embedded)
-            item(
-              '内嵌：${t.title ?? t.language ?? '轨道 ${t.id}'}',
-              _session.activeExternal == null && current.id == t.id,
-              () => _session.selectEmbedded(t),
-            ),
-          if (externals.isEmpty && embedded.isEmpty)
-            const PopupMenuItem(enabled: false, child: Text('这部片没有字幕轨道')),
-        ];
-      },
-    );
-  }
-
-  String _format(Duration? d) {
-    if (d == null) return '-';
-    return '${d.inHours}:${(d.inMinutes % 60).toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
   }
 
   @override
@@ -154,74 +160,122 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Widget _build(BuildContext context) {
-    final t = AppTokens.of(context);
-    final ticket = _session.ticket;
-    final at = _session.lastReportedAt;
+    final session = _session;
+    final part = widget.parts[_index];
+    final multi = widget.parts.length > 1;
+    final subtitle = multi
+        ? '${part.label ?? '第 ${_index + 1} 段'} / 共 ${widget.parts.length} 段'
+        : null;
     return Scaffold(
       backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              child: Row(
+      body: _error != null
+          ? _Simple(
+              child: EmptyHint(icon: Icons.error_outline, text: _error!),
+            )
+          : !_ready || session == null
+          ? const _Simple(
+              child: Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            )
+          : PlayerView(
+              key: ObjectKey(session),
+              session: session,
+              title: widget.title,
+              subtitle: subtitle,
+              prefs: _prefs,
+              onPrefs: _savePrefs,
+              fullscreen: _fullscreen,
+              onFullscreen: _toggleFullscreen,
+              onNext: _hasNext ? () => _open(_index + 1) : null,
+              overlay: _ended ? _endCard(context) : null,
+            ),
+    );
+  }
+
+  Widget _endCard(BuildContext context) {
+    final t = AppTokens.of(context);
+    final next = _hasNext ? widget.parts[_index + 1] : null;
+    final countdown = _countdown;
+    return Positioned.fill(
+      child: ColoredBox(
+        color: const Color(0x99000000),
+        child: Center(
+          child: Glass(
+            color: const Color(0xE6141414),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const BackGlassButton(),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      widget.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: t.ink,
-                      ),
+                  Text(
+                    next == null
+                        ? '已经看完了'
+                        : countdown != null
+                        ? '$countdown 秒后播放${next.label ?? '下一段'}'
+                        : '接下来：${next.label ?? '下一段'}',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: t.ink,
                     ),
                   ),
-                  if (_ready) _subtitleMenu(context),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (next != null && countdown != null)
+                        OutlinedButton(
+                          onPressed: _cancelCountdown,
+                          child: const Text('取消'),
+                        )
+                      else
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.replay_rounded, size: 18),
+                          label: const Text('重新播放'),
+                          onPressed: () => _open(_index, fromStart: true),
+                        ),
+                      const SizedBox(width: 10),
+                      if (next != null)
+                        FilledButton.icon(
+                          icon: const Icon(Icons.skip_next_rounded, size: 20),
+                          label: const Text('立即播放'),
+                          onPressed: () => _open(_index + 1),
+                        )
+                      else
+                        FilledButton(
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          child: const Text('返回'),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
-            Expanded(
-              child: _error != null
-                  ? EmptyHint(icon: Icons.error_outline, text: _error!)
-                  : !_ready
-                  ? const Center(
-                      child: SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  : Video(controller: _session.controller),
-            ),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: t.lineSoft)),
-              ),
-              child: Text(
-                [
-                  if (ticket != null)
-                    '直传 ${ticket.container.toUpperCase()} · ${(ticket.size / 1024 / 1024 / 1024).toStringAsFixed(2)} GB',
-                  '最近上报 ${_format(_session.lastReported)}'
-                      '${at == null ? '' : '（${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}:${at.second.toString().padLeft(2, '0')}）'}',
-                  if (_ready) '字幕 ${_session.currentSubtitleLabel}',
-                  if (_session.lastError != null) _session.lastError!,
-                ].join('    '),
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: t.muted,
-                  fontFeatures: tabular,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// 还没开始播（加载中、出错）时的页面：只有返回按钮和中间的内容。
+class _Simple extends StatelessWidget {
+  const _Simple({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Stack(
+      children: [
+        Positioned.fill(child: child),
+        const Positioned(top: 10, left: 12, child: BackGlassButton()),
+      ],
+    ),
+  );
 }

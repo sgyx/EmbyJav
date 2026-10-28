@@ -17,6 +17,7 @@ class SessionStore {
   static const _servers = 'recentServers';
   static const _importSettings = 'importSettings';
   static const _unifiedTags = 'unifiedTags';
+  static const _playerPrefs = 'playerPrefs';
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
 
@@ -116,4 +117,10 @@ class SessionStore {
 
   Future<void> saveImportSettings(String json) async =>
       (await _prefs).setString(_importSettings, json);
+
+  /// 播放器偏好（字幕样式、音量，JSON，见 ui/player_prefs.dart）。和深浅色一样是本机的事，退出登录时保留。
+  Future<String?> playerPrefs() async => (await _prefs).getString(_playerPrefs);
+
+  Future<void> savePlayerPrefs(String json) async =>
+      (await _prefs).setString(_playerPrefs, json);
 }

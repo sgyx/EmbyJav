@@ -47,11 +47,21 @@ class PlaybackSession {
   String? lastError;
   void Function()? onReport;
 
+  /// 播放到结尾、已经上报 Stopped 之后调用。多段片由播放页决定是否接着播下一段。
+  void Function()? onCompleted;
+
+  /// 这次从哪里开始播（续播位置；从头播为 0），播放页据此提示「从 xx 继续」。
+  Duration startedAt = Duration.zero;
+
+  /// 字幕延迟（正数 = 字幕晚出现）。只对这一次播放有效：每部片的时间轴偏差不一样，不记住。
+  Duration subtitleDelay = Duration.zero;
+
   Future<void> open(EmbyItem item, {bool fromStart = false}) async {
     ticket = await client.playbackInfo(item.id);
     final resume = fromStart || item.played
         ? Duration.zero
         : item.resumePosition;
+    startedAt = resume;
     await player.open(
       Media(ticket!.url, start: resume > Duration.zero ? resume : null),
     );
@@ -85,8 +95,10 @@ class PlaybackSession {
         }),
       )
       ..add(
-        player.stream.completed.listen((done) {
-          if (done) stop();
+        player.stream.completed.listen((done) async {
+          if (!done || _stopped) return;
+          await stop();
+          onCompleted?.call();
         }),
       )
       ..add(player.stream.error.listen((e) => lastError = e));
@@ -106,7 +118,8 @@ class PlaybackSession {
 
   Future<void> seek(Duration position) async {
     await player.seek(position);
-    if (_started) {
+    // 播完（已报 Stopped）后再拖动不上报：这次播放会话在 Emby 那边已经结束了
+    if (_started && !_stopped) {
       _report(
         () => client.reportProgress(
           ticket!,
@@ -117,6 +130,47 @@ class PlaybackSession {
       );
     }
   }
+
+  /// 倍速。Emby 的进度上报不带倍速，续播只认位置，不用另外处理。
+  Future<void> setRate(double rate) => player.setRate(rate);
+
+  /// 音量 0–100（mpv 的刻度）。
+  Future<void> setVolume(double volume) =>
+      player.setVolume(volume.clamp(0, 100).toDouble());
+
+  /// 视频文件里的音轨（不含 auto / no）。只有一条时播放页不显示音轨选择。
+  List<AudioTrack> get audioTracks => [
+    for (final t in player.state.tracks.audio)
+      if (t.id != 'auto' && t.id != 'no') t,
+  ];
+
+  Future<void> selectAudio(AudioTrack track) async {
+    await player.setAudioTrack(track);
+    onReport?.call();
+  }
+
+  Future<void> setSubtitleDelay(Duration delay) async {
+    subtitleDelay = delay;
+    await _mpv?.setProperty(
+      'sub-delay',
+      (delay.inMilliseconds / 1000).toStringAsFixed(3),
+    );
+    onReport?.call();
+  }
+
+  /// 读 mpv 属性（播放信息面板用：实际用的硬解方式、编码）。取不到返回 null。
+  Future<String?> mpvProperty(String name) async {
+    try {
+      return await _mpv?.getProperty(name);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// media_kit 没有直接暴露的设置（字幕延迟等）要走 mpv 属性，只有原生实现有。
+  NativePlayer? get _mpv => player.platform is NativePlayer
+      ? player.platform as NativePlayer
+      : null;
 
   Future<void> _loadDefaultSubtitle() async {
     final externals = ticket?.externalSubtitles ?? const [];

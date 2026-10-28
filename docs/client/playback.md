@@ -1,6 +1,6 @@
 # 播放与进度上报
 
-> 类别：client · 更新：2026-10-28 · 状态：已实现并验证（2026-10-27：Mac、Android 播放、上报、Infuse 续播都通过）；字幕已实现，真实片子待测
+> 类别：client · 更新：2026-10-29 · 状态：已实现并验证（2026-10-27：Mac、Android 播放、上报、Infuse 续播都通过）；2026-10-29 播放控制层改版，Windows 连真实 Emby 验证通过，安卓 / Quest 待实测
 
 核心目标：**在自研客户端看到一半，换到 Infuse 或 Emby 网页能接着看。** 观看记录只存在 Emby 里。
 
@@ -22,7 +22,37 @@ PlayerPage.initState
         └── 播放完 / 页面关闭 → stop() → reportStopped（Stopped）→ pause
 ```
 
-代码：`client/lib/player/playback_session.dart`，界面：`client/lib/ui/player_page.dart`。
+代码：`client/lib/player/playback_session.dart`，界面：`client/lib/ui/player_page.dart`（会话生命周期、多段接着播、全屏）、
+`player_controls.dart`（`PlayerView`：画面 + 自己画的控制层）、`player_prefs.dart`（字幕样式、音量偏好、自绘字幕）。
+
+## 播放页（2026-10-29 改版）
+
+用户要「和主流播放器体验一致」。media_kit 自带控件太简单、调不了字幕样式，所以**不用自带控件**（`controls: NoVideoControls`）、**不用自带字幕**（`SubtitleViewConfiguration(visible: false)`），全部自己画。
+
+| 区域 | 内容 |
+|------|------|
+| 顶栏 | 返回、番号；多段片下面一行「第 2 段 / 共 3 段」；上报失败时右边一个橙色云朵图标（点开看原因） |
+| 进度条 | 已缓冲 / 已播放（香槟金）/ 悬停位置；悬停显示时间；**拖动只移滑块、松手才跳**；跳转后在位置追上之前一直显示目标位置 |
+| 底栏 | 播放、±10 秒、下一段（多段片）、音量（桌面）、时间（点一下切换剩余时间）；右边倍速、字幕与音轨、画面与播放信息、全屏 |
+| 面板 | 倍速 0.5–3x；字幕（关闭 / 外挂 / 内嵌）、字幕延迟（±0.1 秒）、字幕样式、音轨（多于一条时）；画面（适应 / 铺满）、播放信息（格式、分辨率、编码、硬解方式、最近上报）、快捷键说明 |
+| 提示 | 续播时左下角「已从 12:34 继续播放 · 从头播放」7 秒；音量、倍速、快进等操作在上方提示一下 |
+| 多段片 | 一段播完显示「5 秒后播放第 2 段」（取消 / 立即播放），倒数完自动播下一段；最后一段播完显示「重新播放 / 返回」 |
+
+交互（`PlayerView` 的类注释里也有）：
+
+- **鼠标**：移动显示控制栏，停 2.5 秒隐藏（暂停、开着面板、鼠标停在控制栏上时不隐藏），隐藏时光标也隐藏；单击画面暂停 / 继续（立即生效，第二下来了就撤回并切换全屏）；滚轮调音量。
+- **触屏**：点一下显示 / 隐藏控制栏；双击左右三分之一快退 / 快进 10 秒，连点累加；双击中间暂停；长按 2 倍速，松开恢复。暂停、±10 秒在画面中间，底栏不重复。
+- **键盘**：空格 / K 暂停，← → 10 秒（Shift 60 秒），↑ ↓ 音量，M 静音，F 全屏，Esc 关面板 / 退出全屏，C 字幕开关，[ ] 倍速，Z X 字幕延迟，N 下一段。
+- **全屏**：用 media_kit 的 `defaultEnterNativeFullscreen`（桌面是窗口全屏，安卓是横屏沉浸），离开播放页时自动退出。
+
+| 设计点 | 为什么 |
+|------|------|
+| 拖动进度条松手才跳 | 一次精确跳转约 0.6–1 秒（`docs/conventions/pitfalls.md` 2026-10-28），自带控件边拖边跳，画面一直卡着 |
+| 字幕自己画（`SubtitleOverlay`） | 要描边、阴影、底框、字号、颜色、高度；控制栏出现时字幕上移让开；字号按画面高度的 5% 算，窗口大小变了跟着缩放。ASS 的特效样式会丢（和以前一样，media_kit 只给文字） |
+| 字幕样式、音量记在本机（`SessionStore.playerPrefs`） | 是这台设备的偏好，不是片库数据；退出登录保留 |
+| 倍速、字幕延迟不记 | 倍速每次从 1.0 开始是主流习惯；每部片的字幕时间轴偏差不一样 |
+| 多段片每段一个 `PlaybackSession` | 上一段先报 Stopped 再开下一段，Emby 里各段进度互不干扰；`onCompleted` 在报完 Stopped 之后才调 |
+| 播完后再拖动不上报 | 会话已经报过 Stopped，再报 Progress 会让 Emby 以为又在播 |
 
 ## 续播起点
 
@@ -41,14 +71,15 @@ PlayerPage.initState
 | 停止 | `Sessions/Playing/Stopped` | `stop()`：播放完成或页面 `dispose`。`_stopped` 保证只报一次 |
 
 - 上报失败**不打断播放**：`_report` 吞掉异常，写进 `lastError`，底部状态条显示「上报失败：…」。
-- `lastReported` / `lastReportedAt` 只为了在状态条上确认上报在工作，正式界面可以去掉。
+- `lastReported` / `lastReportedAt` 显示在「画面与播放信息」面板里，排查进度对不上时看。
 
 ## 字幕
 
 - **外挂字幕**（视频旁边的同名 `.srt` 等）：直传播放时播放器看不到，`playbackInfo` 从 `MediaStreams` 里挑出 `IsExternal` 且是文本的字幕，拼成 Emby 字幕地址（`/Videos/{id}/{媒体源}/Subtitles/{序号}/Stream.{格式}`）。图形字幕（PGS）跳过。
 - **自动加载**：等 `player.stream.duration` 第一次大于 0 再挂，太早挂会被播放器丢掉。优先中文（语言码或标题含「中」），其次 Emby 标记为默认的，否则第一条。
 - **内嵌字幕**：视频文件里的轨道由 media_kit 自己识别；外挂字幕挂上后也会出现在轨道列表里，用标题前缀 `外挂：` 区分。
-- **切换**：播放页右上角菜单：关闭 / 外挂 / 内嵌。状态条显示当前字幕。
+- **切换**：底栏字幕按钮 → 面板：关闭 / 外挂 / 内嵌；按 C 开关（关掉前用的是哪条，再按 C 恢复那条）。
+- **延迟**：`PlaybackSession.setSubtitleDelay` 设 mpv 的 `sub-delay`（media_kit 没有这个接口，走 `NativePlayer.setProperty`）。
 - `-C` 版大多是字幕烧在画面里，没有字幕轨道，菜单会显示「这部片没有字幕轨道」，这是正常的。
 
 ## Quest3 / VR（P3-3 已实现，待在 Quest 上实测）
@@ -85,8 +116,10 @@ PlayerPage.initState
 ## 怎么改 / 怎么新增
 
 - **改上报间隔**：只改 `PlaybackSession.progressInterval`。间隔太长会让「换设备接着看」差出一大截；太短会刷 Emby 日志。
-- **切音轨**：在 `PlaybackSession` 里加，`PlayerPage` 只负责界面。
+- **切音轨**：已有（`PlaybackSession.audioTracks` / `selectAudio`），多于一条音轨时字幕面板里出现。新的播放能力加在 `PlaybackSession`，界面只调用。
+- **加快捷键**：`_PlayerViewState._onKey`，同时更新设置面板里的快捷键说明和上面的列表。
 - **切版本**：同番号的版本是不同的 Emby 条目，由详情页选版本后用对应条目的 ID 打开 `PlayerPage`，不在播放器里切。
+- **多段片**：详情页把各段按顺序传给 `PlayerPage(parts:, index:)`；单段片是一项。
 - **加「标记已看 / 未看」**：走 Emby 的 `UserPlayedItems` 接口，加到 `EmbyClient`，不要在本地记。
 
 ## 约定与禁止事项

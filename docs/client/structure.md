@@ -41,7 +41,7 @@ AppShell（ui/app_shell.dart）
 |------|------|
 | `client/lib/main.dart` | `StartupPage`：先显示启动页再初始化 media_kit、读登录状态；初始化失败时显示错误和调用栈（远程桌面下 Windows 会白屏，本机正常；这个改动留着排查启动问题）。启动时读回深浅色偏好；`MaterialApp` 用 `theme.dart` 的深浅两套主题，监听 `themeModeSetting` |
 | `client/lib/platform.dart` | `AppPlatform`：`isQuest`（Mac 上可用 `--dart-define=QUEST=true` 假装）、`isInstalled`、`launch`。安卓实现在 `MainActivity.kt` |
-| `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID、深浅色偏好（退出登录时保留）、用户名、最近用过的服务器地址。**不存密码** |
+| `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID、深浅色偏好和播放器偏好（退出登录时保留）、用户名、最近用过的服务器地址。**不存密码** |
 | `client/lib/emby/emby_client.dart` | 全部 Emby 请求，见 `docs/emby/api_usage.md` |
 | `client/lib/emby/image_cache.dart` | 封面、头像的磁盘缓存（`EmbyImageCache` + `EmbyImageProvider`），见下文「图片缓存」 |
 | `client/lib/emby/models.dart` | `EmbyItem`、`EmbyPerson`、`PlaybackTicket`、`ExternalSubtitle` |
@@ -78,7 +78,9 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/side_nav.dart` | 宽屏侧栏：抬起一档的圆角面板，顶部字标 `BrandMark` + EmbyJav + 片库名，可收成图标条（收起时点字标展开）；悬停 / 选中只铺淡色，选中项图标用强调色 |
 | `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 英文小标 + 大标题，代替 AppBar；小标按标题查 `pageEyebrows`）、`SubpageBar`（二级页面顶部：返回按钮 + 标题或输入框）、`RoundIconButton`（毛玻璃圆钮）、`BackGlassButton`（返回：细左尖角）、`BrandMark`（字标）、`HoverLift`（作品卡片：悬停封面浮起、按下缩一下）、`EmptyHint`（空状态）、`FilterPanel` / `FilterDivider` / `SortButtons`（筛选区）、`InlineSearchField`、`GroupTile`、`WorkSliverGrid`、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
 | `client/lib/ui/login_page.dart` | 登录兼「换地址」：服务器地址 + 用户名 + 密码（标签在输入框上方），预填上次的地址和用户名，最近用过的地址（最多 5 个）列成胶囊点一下就填上；`notice` 显示为什么来到这里。还留着令牌时密码可以不填，用原令牌在新地址上验证（在家内网地址 ↔ 在外面 Tailscale 地址来回切换） |
-| `client/lib/ui/player_page.dart` | **固定深色**（不跟随 App 设置，黑边旁边放浅色顶栏太刺眼）；media_kit 自带控件 + 顶部返回按钮和字幕胶囊菜单 + 底部状态条（直传格式、文件大小、最近上报、当前字幕、错误）；`fromStart` 参数用于「从头播放」 |
+| `client/lib/ui/player_page.dart` | **固定深色**（不跟随 App 设置，黑边旁边放浅色控件太刺眼）；`PlayerPart` 播放列表（多段片各段），每段一个播放会话，播完倒数接下一段；全屏；读写播放器偏好；`fromStart` 用于「从头播放」 |
+| `client/lib/ui/player_controls.dart` | `PlayerView`：画面 + 自己画的控制层（顶栏、`SeekBar`、底栏、倍速 / 字幕与音轨 / 字幕样式 / 画面与信息面板、提示、鼠标触屏键盘交互），见 `docs/client/playback.md`「播放页」 |
+| `client/lib/ui/player_prefs.dart` | `SubtitleStyle` / `PlayerPrefs`（字幕样式、音量，存本机）、`SubtitleOverlay`（自绘字幕）、倍速档位、时间格式、画面区域计算 |
 
 ## Quest 布局
 

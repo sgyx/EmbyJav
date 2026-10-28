@@ -80,12 +80,18 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
     String title, {
     bool fromStart = false,
   }) async {
+    // 多段片把各段都交给播放页：播完一段接着播下一段，播放页里也能直接跳下一段
+    final segs = _segments;
+    final multi = segs != null && segs.length > 1 && segs.contains(item);
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PlayerPage(
           client: widget.services.client,
-          itemId: item.id,
-          title: title,
+          title: multi ? widget.work.code : title,
+          parts: multi
+              ? [for (final s in segs) PlayerPart(s.id, label: _segmentName(s))]
+              : [PlayerPart(item.id)],
+          index: multi ? segs.indexOf(item) : 0,
           fromStart: fromStart,
         ),
       ),
