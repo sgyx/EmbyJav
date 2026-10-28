@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../emby/image_cache.dart';
 import 'app_shell.dart';
+import 'avatar_page.dart';
 import 'import_link.dart';
 import 'import_settings_page.dart';
 import 'login_page.dart';
@@ -75,6 +76,18 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
             ),
+          ListTile(
+            leading: const Icon(Icons.face_outlined),
+            title: const Text('演员头像'),
+            subtitle: const Text('缺头像的演员用 Gfriends 头像库补上，可以撤回'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    AvatarPage(services: services, onReload: onReload),
+              ),
+            ),
+          ),
           const _ImageCacheTile(),
           ListTile(
             leading: const Icon(Icons.sell_outlined),

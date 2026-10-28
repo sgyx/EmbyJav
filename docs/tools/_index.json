@@ -1,6 +1,6 @@
 {
   "category": "tools",
-  "description": "在 Windows 主机上运行的 Python 脚本：只读摸底、多段片补 tvshow.nfo、演员头像统计与 Gfriends 补头像。改脚本、重新打包、要在 NAS 或 Emby 上改东西之前必读。",
+  "description": "在 Windows 主机上运行的 Python 脚本：只读摸底、多段片补 tvshow.nfo、演员头像统计与 Gfriends 补头像（已搬进客户端：设置 → 演员头像）。改脚本、重新打包、要在 NAS 或 Emby 上改东西之前必读。",
   "documents": [
     {
       "file": "survey_scripts.md",
@@ -96,7 +96,7 @@
     },
     {
       "file": "gfriends_avatars.md",
-      "summary": "演员头像覆盖率统计（没有 / 本地 / 外部网址能否取到）、Gfriends 索引匹配与优先级、--apply 先写清单再上传、--rollback 删除、Emby 图片上传接口（base64）、假 Emby 自测。",
+      "summary": "演员头像补全：客户端「设置 → 演员头像」（avatar_fill.dart / gfriends.dart / avatar_page.dart）和旧脚本 gfriends_avatars.py。覆盖率统计（没有 / 本地 / 外部网址能否取到）、Gfriends 索引匹配与优先级、访问 GitHub 单独配代理、先写清单再上传、撤回最近一批、Emby 图片上传接口（base64）、测试。",
       "keywords": [
         "gfriends_avatars.py",
         "Gfriends",
@@ -109,16 +109,30 @@
         "seejav",
         "Images/Primary",
         "base64",
-        "mock_avatar_emby.py"
+        "mock_avatar_emby.py",
+        "avatar_fill.dart",
+        "gfriends.dart",
+        "avatar_page.dart",
+        "AvatarFill",
+        "proxyRule",
+        "演员头像"
       ],
       "sections": [
         {
           "title": "背景",
-          "about": "为什么补、外部网址坏头像"
+          "about": "为什么补、外部网址坏头像、为什么搬进客户端"
         },
         {
-          "title": "一图流",
-          "about": "预览、试跑、执行、还原的命令和产物"
+          "title": "一图流（客户端）",
+          "about": "检查、补全、试补 20 位、撤回的流程和清单位置"
+        },
+        {
+          "title": "代理",
+          "about": "全局直连之外单独给 GitHub 配代理，和导入刮削共用设置"
+        },
+        {
+          "title": "脚本（旧，留作对照）",
+          "about": "gfriends_avatars.py 的命令和清单位置"
         },
         {
           "title": "判定与匹配",
@@ -126,19 +140,19 @@
         },
         {
           "title": "备份与还原",
-          "about": "清单内容、先写清单、拒绝重复执行"
+          "about": "清单内容、先写清单、uploaded 字段、撤回范围"
         },
         {
           "title": "Emby 接口",
-          "about": "读演员、看图片路径、上传、删除"
+          "about": "读演员、看图片路径、上传、删除、管理员判断"
         },
         {
           "title": "自测",
-          "about": "假 Emby 的覆盖范围和没验证的部分"
+          "about": "客户端单测和假 Emby 的覆盖范围、没验证的部分"
         },
         {
           "title": "约定与禁止事项",
-          "about": "不去掉清单、不替换本地头像"
+          "about": "不去掉清单、不替换本地头像、代理各管各的"
         }
       ]
     }

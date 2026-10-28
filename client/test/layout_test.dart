@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:localemby/emby/emby_client.dart';
 import 'package:localemby/emby/models.dart';
+import 'package:localemby/library/avatar_fill.dart';
 import 'package:localemby/library/library_repository.dart';
 import 'package:localemby/library/work.dart';
 import 'package:localemby/session_store.dart';
 import 'package:localemby/ui/actors_page.dart';
 import 'package:localemby/ui/app_shell.dart';
+import 'package:localemby/ui/avatar_page.dart';
 import 'package:localemby/ui/home_page.dart';
 import 'package:localemby/ui/library_browser_page.dart';
 import 'package:localemby/ui/login_page.dart';
@@ -105,6 +107,22 @@ void main() {
     '搜索': (s) => SearchPage(services: s),
     '设置': (s) => SettingsPage(services: s, onReload: () async {}),
     '标签整理': (s) => TagReviewPage(services: s),
+    '演员头像': (s) => AvatarPage(services: s, onReload: () async {}),
+    '演员头像检查结果': (s) => AvatarPage(
+      services: s,
+      onReload: () async {},
+      initialSurvey: AvatarSurvey([
+        for (final (i, state) in AvatarState.values.indexed)
+          AvatarActor(
+              id: 'p$i',
+              name: 'とても長い名前の女優さんテスト（旧芸名・別名義あり）$i',
+              works: 1234,
+              hasImage: state != AvatarState.none,
+            )
+            ..state = state
+            ..gfriends = i.isEven ? 'https://x/$i.jpg' : null,
+      ]),
+    ),
     '登录': (s) => LoginPage(
       store: s.store,
       notice: '连不上 Emby（192.168.1.10:8096）：连接超时。\n在家要用内网地址，在外面要用 Tailscale 地址；只换地址的话密码可以不填。',

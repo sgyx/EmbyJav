@@ -18,8 +18,8 @@
 ### [2026-10-28] 演员头像覆盖率
 
 P3 设计决定缺头像的用 Gfriends 补（`docs/P3界面设计.md`）。客户端演员页已显示「有头像 X / Y」；
-详细统计和补头像的脚本 `tools/gfriends_avatars.py` 已写好（`docs/tools/gfriends_avatars.md`），**待用户在 Windows 上跑**：
-先只读出报告，再 `--apply --limit 20` 试跑确认 Emby 接受 base64 上传，最后跑全部。
+补头像已搬进客户端「设置 → 演员头像」（`docs/tools/gfriends_avatars.md`），Mac、Windows 都能用，**待用户实际补一次**：
+先「检查」看统计，再「先补前 20 位试试」确认 Emby 接受 base64 上传、演员页头像出来了，最后补全部。要管理员账号，代理填能访问 GitHub 的那个。
 Gfriends 多个目录都有同一人时取哪张（现在是优先 `AI-Fix`，其次目录顺序第一个）是推断的，看效果再调。
 
 已知一类坏头像（2026-10-28 实测）：部分演员的图片在 Emby 里是外链（如 `seejav.cyou`），NAS 不走代理连不上，

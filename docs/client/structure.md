@@ -47,6 +47,7 @@ AppShell（ui/app_shell.dart）
 | `client/lib/emby/models.dart` | `EmbyItem`、`EmbyPerson`、`PlaybackTicket`、`ExternalSubtitle` |
 | `client/lib/library/work.dart` | **JAV 专属**：`codeKey` / `searchKey` 番号规范化、`WorkVersion`（从文件夹或文件名后缀认版本）、`Work`（同番号合并的一部作品）、`groupWorks` |
 | `client/lib/library/library_repository.dart` | **JAV 专属**：一次读完媒体库、按番号归并、本地筛选 / 排序 / 搜索（`query` 可限定在一组作品里）、继续观看、演员统计与常合作演员、厂牌分组、系列（合集）读取与反查、标签整理开关 |
+| `client/lib/library/avatar_fill.dart`、`gfriends.dart` | **JAV 专属**：补演员头像（检查、补、撤回最近一批，清单在程序数据目录 `avatar_backup/`）；Gfriends 索引和下载，访问 GitHub 单独配代理。见 `docs/tools/gfriends_avatars.md` |
 | `client/lib/library/tag_map.dart` | **JAV 专属**：标签整理规则（拆分、繁简 / 日文新字体转换、同义词、丢弃表），见下文「演员、厂牌、系列、标签」 |
 | `client/lib/player/playback_session.dart` | 播放、上报、字幕，见 `docs/client/playback.md` |
 | `client/lib/player/vr_handoff.dart` | 把 VR 片交给 DeoVR / Skybox：本机 JSON 服务、DeoVR JSON 生成、跳转、标记已播放，见 `docs/client/playback.md`「Quest3 / VR」 |
@@ -55,7 +56,8 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序 |
 | `client/lib/ui/work_detail_page.dart` | 封面、资料（番号大标题、厂牌 / 系列（可点）/ 发行 / 时长、演员胶囊（可点）、标签）、版本切换（`Pill`）、播放按钮（继续 / 从头）、分段列表、同系列作品、同演员作品。窗口宽 ≥ 760 时左封面右资料，内容最宽 1280 |
 | `client/lib/ui/search_page.dart` | 输入即搜；顶部是和一级页面同款的胶囊输入框 |
-| `client/lib/ui/settings_page.dart` | 服务器（更换地址）、重新读取片库、图片缓存（占用 / 清除）、标签整理入口、外观（跟随系统 / 浅色 / 深色）、退出登录 |
+| `client/lib/ui/settings_page.dart` | 服务器（更换地址）、重新读取片库、导入与刮削入口（Windows）、演员头像入口、图片缓存（占用 / 清除）、标签整理入口、外观（跟随系统 / 浅色 / 深色）、退出登录 |
+| `client/lib/ui/avatar_page.dart` | 设置 → 演员头像：代理、检查（进度、四种状态统计、要补的演员列表）、补全 / 先补 20 位、撤回上一批；不是管理员时只能检查 |
 | `client/lib/ui/actors_page.dart` | 演员列表（按名字过滤、按作品数 / 最近入库 / 名字排序、头像覆盖率）、`ActorTile`、演员页（`actorPage`：头像、统计、常合作演员 + 作品网格） |
 | `client/lib/ui/group_list_page.dart` | 厂牌、系列列表：并排三张海报的卡片，异步加载（系列要等合集读完） |
 | `client/lib/ui/work_collection_page.dart` | 一组作品的页面（演员、厂牌、系列共用）：可自定义页头 + 筛选（未看、看到一半、中文字幕、VR）+ 排序（默认发行日期）+ 网格，页头跟着网格滚 |

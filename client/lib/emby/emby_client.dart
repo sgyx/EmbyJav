@@ -215,6 +215,68 @@ class EmbyClient {
   Future<void> markPlayed(String itemId) =>
       _post('/Users/$userId/PlayedItems/$itemId', {});
 
+  /// 当前账号是不是 Emby 管理员。改演员头像、让 Emby 扫描片库都要管理员。
+  Future<bool> isAdministrator() async {
+    final body = await _get('/Users/$userId') as Map<String, dynamic>;
+    return (body['Policy'] as Map?)?['IsAdministrator'] == true;
+  }
+
+  /// 主图存在哪：本地文件路径，或者只是一个外部网址。没有主图时返回 null。
+  Future<String?> primaryImagePath(String itemId) async {
+    final body = await _get('/Items/$itemId/Images');
+    for (final i in (body as List?) ?? const []) {
+      if ((i as Map)['ImageType'] == 'Primary') return '${i['Path'] ?? ''}';
+    }
+    return null;
+  }
+
+  /// Emby 实际取一次主图。外部网址的图是 Emby 现去取的，NAS 连不上那个网站时返回 500 或一直等到超时。
+  Future<bool> primaryImageWorks(String itemId) async {
+    try {
+      final res = await _http
+          .get(
+            _uri('/Items/$itemId/Images/Primary', {'maxWidth': '60'}),
+            headers: _headers,
+          )
+          .timeout(const Duration(seconds: 30));
+      return res.statusCode == 200;
+    } on TimeoutException {
+      return false;
+    }
+  }
+
+  /// 上传主图（演员头像）。Emby 这个接口要的请求体是 base64 文本，不是图片原始字节。要管理员账号。
+  Future<void> uploadPrimaryImage(
+    String itemId,
+    List<int> image,
+    String contentType,
+  ) async {
+    // 用字节而不是字符串作请求体：传字符串时 http 包会在 Content-Type 后面加 charset
+    final res = await _send(
+      _http.post(
+        _uri('/Items/$itemId/Images/Primary'),
+        headers: {..._headers, 'Content-Type': contentType},
+        body: utf8.encode(base64Encode(image)),
+      ),
+    );
+    _decode(res);
+  }
+
+  /// 删除主图（撤回补的头像）。有的 Emby 版本不收 DELETE，退回 POST …/Delete。
+  Future<void> deletePrimaryImage(String itemId) async {
+    final uri = _uri('/Items/$itemId/Images/Primary');
+    var res = await _send(_http.delete(uri, headers: _headers));
+    if (res.statusCode == 405) {
+      res = await _send(
+        _http.post(
+          _uri('/Items/$itemId/Images/Primary/Delete'),
+          headers: _headers,
+        ),
+      );
+    }
+    _decode(res);
+  }
+
   /// 看到一半的条目（影片或多段片的某一段），最近播放的在前。
   Future<List<EmbyItem>> resumeItems(String parentId, {int limit = 40}) async {
     final body = await _get('/Users/$userId/Items/Resume', {

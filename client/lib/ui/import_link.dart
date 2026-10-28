@@ -28,8 +28,9 @@ class ImportLink {
   String? _workDir;
 
   Future<void> init() async {
-    if (!supported) return;
+    // 代理也给补演员头像用，那个功能每个平台都有，所以设置总是读出来
     settings.value = ImportSettings.decode(await store.importSettings());
+    if (!supported) return;
     final dir = await getApplicationSupportDirectory();
     _settingsPath = '${dir.path}${Platform.pathSeparator}import_settings.json';
     _workDir = '${dir.path}${Platform.pathSeparator}import_work';
@@ -86,5 +87,12 @@ class ImportLink {
     settings.value = s;
     await store.saveImportSettings(s.encode());
     await refresh();
+  }
+
+  /// 只改代理（补演员头像页里改的；和刮削共用一个）。
+  Future<void> saveProxy(String proxy) async {
+    if (proxy == settings.value.proxy) return;
+    settings.value = settings.value.copyWith(proxy: proxy);
+    await store.saveImportSettings(settings.value.encode());
   }
 }

@@ -22,14 +22,14 @@
 | 改摸底脚本 / 在 Windows 上跑脚本 | `docs/tools/survey_scripts.md` |
 | 改 `series_nfo.py` / 动 NAS 上的 NFO | `docs/tools/series_nfo.md` |
 | 改导入工具、导入规则、客户端导入页 | `docs/backend/import.md`、`docs/P2导入设计.md` |
-| 补演员头像 / 改 `gfriends_avatars.py` | `docs/tools/gfriends_avatars.md` |
+| 补演员头像（客户端「设置 → 演员头像」）/ 改 `gfriends_avatars.py` | `docs/tools/gfriends_avatars.md` |
 
 ## 项目概览
 
 - **Emby**（群晖 DS920+，4.9.5.0，无 Premiere）是唯一的管理方：文件、元数据、用户、观看记录都以它为准。
 - **客户端**（`client/`，Flutter + media_kit）直连 Emby，直传播放原始文件并按 Emby 规范上报进度，
   Infuse 等其他客户端能接着看。目标平台 macOS / Windows / Android / Quest3（Android 版）。
-- **工具脚本**（`tools/`，Python，在 Windows 上运行）：只读摸底、多段片补 `tvshow.nfo`、按路径查条目、演员头像统计与 Gfriends 补头像。
+- **工具脚本**（`tools/`，Python，在 Windows 上运行）：只读摸底、多段片补 `tvshow.nfo`、按路径查条目、演员头像统计与 Gfriends 补头像（补头像已搬进客户端「设置 → 演员头像」，脚本留作对照）。
 - **导入工具**（`backend/`，Python）：番号识别、导入预览、执行、撤回，刮削（`backend/javsp/`，由用户的 JavSP fork 拷进来改的）。**不常驻**：Windows 版客户端点「导入」时运行一次。打包成 `embyjav-tool.exe` 随安装程序带，用户不用装 Python；设置都在客户端里，没有配置文件。
 - **Windows 安装程序**：GitHub Actions 自动打包（`.github/workflows/windows.yml`），在仓库 Releases 下载。
 
@@ -41,7 +41,7 @@
 |------|------|---------|
 | `client/lib/emby/` | Emby 接口层：登录、读片库、播放地址、进度上报 | ✅ |
 | `client/lib/player/` | 播放器层：media_kit 播放 + 上报节奏 | ✅ |
-| `client/lib/library/` | JAV 领域层：番号规范化、同番号合并、版本识别、本地筛选 / 排序 / 搜索、演员 / 厂牌 / 系列、标签整理 | ✅ |
+| `client/lib/library/` | JAV 领域层：番号规范化、同番号合并、版本识别、本地筛选 / 排序 / 搜索、演员 / 厂牌 / 系列、标签整理、补演员头像（Gfriends） | ✅ |
 | `client/lib/ui/` | 浏览界面层：导航框架、首页、片库、详情、搜索、演员、厂牌、系列、VR 专区、标签整理、设置、播放页 | ✅ |
 | `client/lib/platform.dart` + `android/…/MainActivity.kt` | 认出 Quest、唤起 DeoVR / Skybox 的方法通道 | ✅ |
 | `client/lib/session_store.dart` | 本地保存服务器地址、令牌、设备 ID、上次选的媒体库 | ✅ |
@@ -68,6 +68,12 @@ python3 tools/check_docs.py                          # 知识库自检
 cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假刮削，不联网、不碰真实文件；第一次先建 .venv 装 requirements.txt）
 ```
 
+## 分支
+
+- **日常开发在 `dev` 分支**；要出 Windows 安装包时把 `dev` 合并到 `main` 再推送（用户 2026-10-28 定）。
+- 推 `main` 会触发 GitHub Actions 打包（`.github/workflows/windows.yml`，占用 Actions 免费额度）；推 `dev` 不打包。
+- 正式版：在 `main` 上打 `v1.2.3` 这样的标签推上去，Releases 里会多一个正式版本。
+
 ## 最高频硬约束
 
 1. **Emby 是唯一数据源。** 客户端不存片库副本、不存观看记录；进度只通过 Emby 的 `Sessions/Playing*` 接口上报。
@@ -88,7 +94,8 @@ cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假�
 | `client/lib/emby/image_cache.dart` 的 `keyFor` | 缓存键故意不含服务器地址（内网 / Tailscale 共用一份）。键里要留着 Emby 的图片 tag，去掉的话换了封面也一直显示旧图 |
 | `client/lib/emby/models.dart` 的 `fromJson` | 字段名大小写要和 Emby 一致（`ProviderIds.num` 也兼容 `Num`）。取错字段不报错，只是卡片上没番号 |
 | `tools/series_nfo.py` 的 `apply` / `rollback` | 直接写 NAS 上的 `tvshow.nfo`。备份路径是媒体库根目录上一级的 `_localemby_backup/series_nfo/`，改备份逻辑前先读 `docs/tools/series_nfo.md` |
-| `tools/gfriends_avatars.py` 的 `apply` | 直接改 Emby 的演员图片。必须先写 `_survey/avatar_backup/manifest.json` 再上传，否则中断后还原不了 |
+| `tools/gfriends_avatars.py` 的 `apply`、`client/lib/library/avatar_fill.dart` 的 `apply` | 直接改 Emby 的演员图片。必须先写清单再上传，否则中断后还原不了 |
+| `client/lib/library/gfriends.dart` 的 `proxyRule` | 访问 GitHub 的 HttpClient 自己配代理。不要改成跟全局走（全局是直连，国内连不上 GitHub），也不要为它去掉全局直连 |
 | `tools/series_nfo.py` 的 `has_data` | 「有演员或番号才算有资料」。放宽判据会拿空壳 NFO 替换空壳，之前真的发生过（方案审查记录第 14 条） |
 | `client/lib/player/vr_handoff.dart` 的 JSON 服务 | 只绑 `127.0.0.1`，不要改成 `0.0.0.0`：JSON 里带着 Emby 令牌，绑到局域网就把令牌暴露给同网的设备 |
 | `backend/importer/execute.py` 的 `run_batch` / `undo` | 真的移动 NAS 上的视频。每一步必须先记清单（`Manifest.add`）；去掉或调换顺序，中断后就撤回不了 |
@@ -104,7 +111,7 @@ cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假�
 - ✅ P0 ④ 客户端播放验证：Mac、Android 播放、上报、Infuse 续播通过；字幕已实现待实测；Windows 白屏是远程桌面导致的，本机运行正常
 - ✅ P0' Quest 播放器定为 DeoVR（VR 不做续播）
 - 🟡 P3-1 导航、首页、片库、详情、搜索：代码完成、测试通过，连真实 Emby 的界面验证未完成
-- 🟡 P3-2 演员、厂牌、系列、标签整理：代码完成、测试通过；映射表待用户核对，`tools/gfriends_avatars.py` 待在 Windows 上跑
+- 🟡 P3-2 演员、厂牌、系列、标签整理：代码完成、测试通过；映射表待用户核对；补演员头像已搬进客户端（设置 → 演员头像），待实际补一次
 - 🟡 P3-3 / P4 VR 专区、Quest 布局、DeoVR 跳转：代码完成、测试通过、安卓包能编译；待装到 Quest 上实测
 - 🟡 P2 一键导入 + JavSP 并入：代码完成（导入工具 35 条单测；打包后的工具在 Mac 上真实刮削、导入通过；设置都在客户端里）；待 GitHub Actions 出 Windows 安装包、在 Windows 上试一部
 - ⬜ P1 ③④ 冲突文件溯源与杂项清理、P5 订阅
