@@ -9,6 +9,13 @@
 
 ## 待确认
 
+### [2026-10-28] Emby 网页端搜索搜不到「视频」库
+
+用户反馈：「视频」库关闭元数据存储方式（P1 ①）以后，Emby 网页端搜索失效。
+接口实测（只读）：`SearchTerm=pred` / `PRED-792` / `葵つかさ` 都是 0 条，`NameStartsWith=pred` 有 71 条；
+电影库 `1917`、`Strong` 能搜到，中文部分匹配（`勇士`）搜不到。
+「视频」库 `MetadataSavers: []`、`SaveLocalMetadata: false`。原因未确认，详见 `docs/Windows夜间测试.md` 第 8 节「用户反馈」4。
+
 ### [2026-10-28] P3-1 还没连真实 Emby 验证界面
 
 代码完成、`flutter test` 通过，但 2026-10-28 在 Mac 上测试时连不上 Emby：Tailscale 显示 NAS 在线（`tailscale ping` 经旧金山中转约 350ms 能通），
