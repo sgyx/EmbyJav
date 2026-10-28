@@ -19,6 +19,8 @@ Mac 上的客户端用 Tailscale 地址登录，报 502，响应体为空。浏�
 **结论**
 
 `EmbyClient` 里用 `IOClient(HttpClient()..findProxy = (_) => 'DIRECT')`，所有 Emby 请求直连。
+
+2026-10-28 补充：封面、头像用的是 `Image.network`，它自己建 HttpClient，不经过 `EmbyClient`，照样读环境变量里的代理，表现为部分图片偶发 502（日志里 `NetworkImageLoadException … statusCode: 502`）。`main.dart` 里加了 `HttpOverrides.global`（`_DirectHttpOverrides`），让整个 App 的 HttpClient 都直连。以后要访问外网（如 Gfriends 头像）时，那一处单独配代理。
 `client/test/login_check_test.dart` 用不存在的账号登录，期望 401 而不是 502，可以随时复查。
 
 ---

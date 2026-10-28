@@ -9,6 +9,7 @@ import 'home_page.dart';
 import 'library_browser_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
+import 'side_nav.dart';
 import 'widgets.dart';
 import 'work_detail_page.dart';
 
@@ -68,6 +69,10 @@ class _AppShellState extends State<AppShell> {
   String? _error;
   String _step = '读取媒体库';
   _Dest _dest = _Dest.home;
+
+  /// 侧栏展开状态；null 表示还没手动切换过，按窗口宽度决定。
+  bool? _navExpanded;
+  String _libraryName = '';
   int _homeVersion = 0;
 
   @override
@@ -96,7 +101,10 @@ class _AppShellState extends State<AppShell> {
         orElse: () =>
             views.firstWhere((v) => v.name == '视频', orElse: () => views.first),
       );
-      setState(() => _step = '读取「${view.name}」的作品');
+      setState(() {
+        _step = '读取「${view.name}」的作品';
+        _libraryName = view.name;
+      });
       final repo = LibraryRepository(widget.client, view.id);
       await repo.load();
       setState(
@@ -172,32 +180,28 @@ class _AppShellState extends State<AppShell> {
 
     final wide = MediaQuery.sizeOf(context).width >= navBreakpoint;
     if (wide) {
-      final dests = _Dest.values;
+      SideNavItem item(_Dest d) => SideNavItem(
+        label: d.label,
+        icon: d == _dest ? d.selectedIcon : d.icon,
+        selected: d == _dest,
+        onTap: () => setState(() => _dest = d),
+      );
       return Scaffold(
         body: Row(
           children: [
-            NavigationRail(
-              extended: MediaQuery.sizeOf(context).width >= 1100,
-              selectedIndex: dests.indexOf(_dest),
-              onDestinationSelected: (i) => setState(() => _dest = dests[i]),
-              leading: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: IconButton(
-                  icon: const Icon(Icons.search),
-                  tooltip: '搜索番号、演员、标题',
-                  onPressed: () => s.openSearch(context),
-                ),
-              ),
-              destinations: [
-                for (final d in dests)
-                  NavigationRailDestination(
-                    icon: Icon(d.icon),
-                    selectedIcon: Icon(d.selectedIcon),
-                    label: Text(d.label),
-                  ),
+            SideNav(
+              expanded: _navExpanded ?? MediaQuery.sizeOf(context).width >= 900,
+              onToggle: () => setState(() {
+                _navExpanded =
+                    !(_navExpanded ?? MediaQuery.sizeOf(context).width >= 900);
+              }),
+              libraryName: _libraryName,
+              items: [
+                for (final d in _Dest.values)
+                  if (d != _Dest.settings) item(d),
               ],
+              footer: [item(_Dest.settings)],
             ),
-            const VerticalDivider(width: 1),
             Expanded(child: _page(s)),
           ],
         ),
@@ -231,8 +235,8 @@ class _ComingSoon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
+    return PageScaffold(
+      title: title,
       body: Center(child: Text('「$title」在 $phase 阶段实现')),
     );
   }

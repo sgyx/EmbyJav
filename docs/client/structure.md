@@ -12,11 +12,11 @@ main.dart  StartupPage：先画界面，再初始化（失败时把错误显示�
 
 AppShell（ui/app_shell.dart）
   ├── 选媒体库（默认「视频」）→ LibraryRepository.load() 一次读完全部作品
-  ├── 宽度 ≥ 600（navBreakpoint）：左侧 NavigationRail（首页、片库、演员、厂牌、系列、VR、想要、设置）
+  ├── 宽度 ≥ 600（navBreakpoint）：左侧浮起式侧栏 SideNav（首页、片库、演员、厂牌、系列、VR、想要；设置在底部），可收成图标条
   │   窄屏：底部 NavigationBar（首页、片库、演员、想要），设置在首页右上角
   ├── HomePage            继续观看 / 最近入库 / 常看演员 / VR 新入库
   ├── LibraryBrowserPage  片库；VR 专区 = 固定 VR 筛选的同一个页面
-  ├── SettingsPage        服务器、重新读取片库、退出登录
+  ├── SettingsPage        服务器、重新读取片库、外观、退出登录
   └── 演员 / 厂牌 / 系列（P3-2）、想要（P5）目前是占位页
 
 任意页面 ──作品卡片──▶ WorkDetailPage ──播放──▶ PlayerPage
@@ -31,8 +31,8 @@ AppShell（ui/app_shell.dart）
 
 | 文件 | 职责 |
 |------|------|
-| `client/lib/main.dart` | `StartupPage`：先显示启动页再初始化 media_kit、读登录状态；初始化失败时显示错误和调用栈（排查 Windows 白屏用） |
-| `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID。**不存密码** |
+| `client/lib/main.dart` | `StartupPage`：先显示启动页再初始化 media_kit、读登录状态；初始化失败时显示错误和调用栈（排查 Windows 白屏用）。启动时读回深浅色偏好；`MaterialApp` 用 `theme.dart` 的深浅两套主题，监听 `themeModeSetting` |
+| `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID、深浅色偏好（退出登录时保留）。**不存密码** |
 | `client/lib/emby/emby_client.dart` | 全部 Emby 请求，见 `docs/emby/api_usage.md` |
 | `client/lib/emby/models.dart` | `EmbyItem`、`EmbyPerson`、`PlaybackTicket`、`ExternalSubtitle` |
 | `client/lib/library/work.dart` | **JAV 专属**：`codeKey` / `searchKey` 番号规范化、`WorkVersion`（从文件夹或文件名后缀认版本）、`Work`（同番号合并的一部作品）、`groupWorks` |
@@ -43,10 +43,24 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序 |
 | `client/lib/ui/work_detail_page.dart` | 封面、资料、版本切换、播放按钮（继续 / 从头）、分段列表、同演员作品 |
 | `client/lib/ui/search_page.dart` | 输入即搜 |
-| `client/lib/ui/settings_page.dart` | 服务器、重新读取片库、退出登录 |
-| `client/lib/ui/widgets.dart` | 共用控件：`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
+| `client/lib/ui/settings_page.dart` | 服务器、重新读取片库、外观（跟随系统 / 浅色 / 深色）、退出登录 |
+| `client/lib/ui/theme.dart` | 视觉风格：`AppTokens`（深浅两套颜色、圆角、控件高度）和 `buildTheme`；`themeModeSetting`（当前深浅色模式，全局 `ValueNotifier`） |
+| `client/lib/ui/side_nav.dart` | 宽屏的浮起式侧栏：圆角面板、可收成图标条、悬停 / 选中只铺淡色 |
+| `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 大标题，代替 AppBar）、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
 | `client/lib/ui/login_page.dart` | 服务器地址 + 用户名 + 密码；上次的服务器地址会预填 |
 | `client/lib/ui/player_page.dart` | media_kit 自带控件 + 右上角字幕菜单 + 底部状态条（直传格式、文件大小、最近上报、当前字幕、错误）；`fromStart` 参数用于「从头播放」 |
+
+## 视觉风格
+
+参考 peach（`_ref/peach/web/css/01-base.css`、demo.peach.video）的**设计语言**，不照搬它的布局：
+
+- 深浅两套，默认跟随系统；设置页「外观」可手动固定，存在本机（`SessionStore.themeMode`）。
+- 中性灰底（浅色 `#FFFFFF` / 深色 `#080A0D`），细而淡的分隔线，唯一的强调色是蓝 `#0095F6`，只给激活态。
+- **没有水波纹**：`splashFactory: NoSplash`，悬停和按下只铺一层淡色（`AppTokens.hover`），选中铺 `picked` 加一圈细线；各状态下控件尺寸不变。
+- 圆角分档：角标 4、控件 6、封面 8、浮层 12、侧栏面板 16；胶囊（`Pill`、搜索框）用整圆。
+- 页面不用 AppBar：顶部胶囊搜索框，下面是 28px 粗体大标题，内容用留白分段，不套卡片框。
+- 数量、时长、日期用等宽数字（`tabular`）。
+- 颜色、圆角一律从 `AppTokens` 取，不要在页面里写死颜色。
 
 ## 片库为什么一次读完、放在内存里
 
@@ -103,6 +117,7 @@ AppShell（ui/app_shell.dart）
 - ❌ 禁止把片库数据写到磁盘缓存。原因：Emby 是唯一数据源，落盘的副本会和 Infuse 等客户端对不上。
 - ❌ 禁止保存用户密码。原因：令牌够用；令牌失效时让用户重新登录。
 - ✅ 界面文案用中文。
+- ❌ 禁止在页面里写死颜色或直接用 Material 默认的 InkWell 水波纹。原因：用户要的是不像模板程序的现代风格（2026-10-28），颜色和交互统一走 `AppTokens`、`HoverSurface`。
 
 ## 已知风险 / 待确认
 

@@ -55,27 +55,22 @@ class _HomePageState extends State<HomePage> {
     final actors = repo.topActors(limit: 14);
     final narrow = MediaQuery.sizeOf(context).width < navBreakpoint;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('首页'),
-        actions: [
+    final pad = pagePadding(context) - 6;
+    return PageScaffold(
+      title: '首页',
+      onSearch: () => s.openSearch(context),
+      actions: [
+        if (narrow)
           IconButton(
-            icon: const Icon(Icons.search),
-            tooltip: '搜索',
-            onPressed: () => s.openSearch(context),
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: '设置',
+            onPressed: widget.onSettings,
           ),
-          if (narrow)
-            IconButton(
-              icon: const Icon(Icons.settings_outlined),
-              tooltip: '设置',
-              onPressed: widget.onSettings,
-            ),
-        ],
-      ),
+      ],
       body: RefreshIndicator(
         onRefresh: _loadResume,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          padding: EdgeInsets.fromLTRB(pad, 0, pad, 24),
           children: [
             Section(
               title: '继续观看',
@@ -92,8 +87,8 @@ class _HomePageState extends State<HomePage> {
                   : _resume!.isEmpty
                   ? const Text('没有看到一半的作品')
                   : CardRow(
-                      height: 170,
-                      itemWidth: 210,
+                      height: 212,
+                      itemWidth: 236,
                       children: [
                         for (final e in _resume!)
                           WideCard(
@@ -110,8 +105,8 @@ class _HomePageState extends State<HomePage> {
               title: '最近入库',
               onMore: () => widget.onShowAll(const WorkQuery()),
               child: CardRow(
-                height: 250,
-                itemWidth: 140,
+                height: 296,
+                itemWidth: 160,
                 children: [
                   for (final w in recent)
                     PosterCard(
@@ -158,8 +153,8 @@ class _HomePageState extends State<HomePage> {
               onMore: () =>
                   widget.onShowAll(const WorkQuery(flags: {WorkFlag.vr})),
               child: CardRow(
-                height: 170,
-                itemWidth: 210,
+                height: 212,
+                itemWidth: 236,
                 children: [
                   for (final w in vr)
                     WideCard(

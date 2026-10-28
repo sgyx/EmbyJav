@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../library/library_repository.dart';
 import 'app_shell.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 /// 片库浏览：快速筛选、演员 / 厂牌 / 年份筛选、排序。VR 专区也用它（固定 VR 筛选）。
@@ -47,124 +48,160 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
     if (picked != null) onPicked(picked.isEmpty ? null : picked);
   }
 
+  void _sort(WorkSort sort) => setState(() {
+    _q = _q.copyWith(
+      sort: sort,
+      descending: sort == _q.sort ? !_q.descending : true,
+    );
+  });
+
   @override
   Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
     final query = _q.copyWith(flags: {..._q.flags, ...widget.fixed});
     final works = _repo.query(query);
     final flags = WorkFlag.values.where((f) => !widget.fixed.contains(f));
+    final pad = pagePadding(context);
 
-    Widget dropdown(
-      String label,
-      String? value,
-      VoidCallback onTap,
-      VoidCallback onClear,
-    ) => InputChip(
-      label: Text(value ?? label),
-      selected: value != null,
-      onPressed: onTap,
-      onDeleted: value == null ? null : onClear,
-      avatar: value == null
-          ? const Icon(Icons.arrow_drop_down, size: 18)
-          : null,
-    );
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('${widget.title}  ${works.length}'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search),
-            tooltip: '搜索',
-            onPressed: () => widget.services.openSearch(context),
-          ),
-          PopupMenuButton<WorkSort>(
-            tooltip: '排序',
-            icon: const Icon(Icons.sort),
-            onSelected: (sort) => setState(() {
-              _q = _q.copyWith(
-                sort: sort,
-                descending: sort == _q.sort ? !_q.descending : true,
-              );
-            }),
-            itemBuilder: (_) => [
-              for (final sort in WorkSort.values)
-                CheckedPopupMenuItem(
-                  value: sort,
-                  checked: sort == _q.sort,
-                  child: Text(
-                    '${sort.label}${sort == _q.sort ? (_q.descending ? ' ↓' : ' ↑') : ''}',
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+    return PageScaffold(
+      title: widget.title,
+      subtitle: '${works.length} 部',
+      onSearch: () => widget.services.openSearch(context),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 52,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          // 筛选区：一个圆角容器，上排是开关和下拉，下排是数量和排序。用一层底色区分，不再套框
+          Container(
+            margin: EdgeInsets.fromLTRB(pad, 0, pad, 10),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+            decoration: BoxDecoration(
+              color: t.surface,
+              borderRadius: BorderRadius.circular(AppTokens.radiusFloating),
+              border: Border.all(color: t.lineSoft),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final f in flags)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: FilterChip(
-                      label: Text(f.label),
-                      selected: _q.flags.contains(f),
-                      onSelected: (_) => _toggle(f),
-                    ),
-                  ),
-                const SizedBox(width: 8),
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: dropdown(
-                    '演员',
-                    _q.actor,
-                    () => _pick(
-                      title: '演员',
-                      options: _repo.actorOptions(),
-                      onPicked: (v) =>
-                          setState(() => _q = _q.copyWith(actor: () => v)),
-                    ),
-                    () => setState(() => _q = _q.copyWith(actor: () => null)),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: dropdown(
-                    '厂牌',
-                    _q.studio,
-                    () => _pick(
-                      title: '厂牌',
-                      options: _repo.studioOptions(),
-                      onPicked: (v) =>
-                          setState(() => _q = _q.copyWith(studio: () => v)),
-                    ),
-                    () => setState(() => _q = _q.copyWith(studio: () => null)),
-                  ),
-                ),
-                dropdown(
-                  '年份',
-                  _q.year?.toString(),
-                  () => _pick(
-                    title: '年份',
-                    options: [for (final y in _repo.yearOptions()) ('$y', 0)],
-                    onPicked: (v) => setState(
-                      () => _q = _q.copyWith(
-                        year: () => v == null ? null : int.parse(v),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final f in flags)
+                      Pill(
+                        label: f.label,
+                        selected: _q.flags.contains(f),
+                        onTap: () => _toggle(f),
+                      ),
+                    Container(width: 1, height: 30, color: t.line),
+                    Pill(
+                      label: _q.actor ?? '演员',
+                      selected: _q.actor != null,
+                      trailingIcon: Icons.expand_more,
+                      onClear: _q.actor == null
+                          ? null
+                          : () => setState(
+                              () => _q = _q.copyWith(actor: () => null),
+                            ),
+                      onTap: () => _pick(
+                        title: '演员',
+                        options: _repo.actorOptions(),
+                        onPicked: (v) =>
+                            setState(() => _q = _q.copyWith(actor: () => v)),
                       ),
                     ),
-                  ),
-                  () => setState(() => _q = _q.copyWith(year: () => null)),
+                    Pill(
+                      label: _q.studio ?? '厂牌',
+                      selected: _q.studio != null,
+                      trailingIcon: Icons.expand_more,
+                      onClear: _q.studio == null
+                          ? null
+                          : () => setState(
+                              () => _q = _q.copyWith(studio: () => null),
+                            ),
+                      onTap: () => _pick(
+                        title: '厂牌',
+                        options: _repo.studioOptions(),
+                        onPicked: (v) =>
+                            setState(() => _q = _q.copyWith(studio: () => v)),
+                      ),
+                    ),
+                    Pill(
+                      label: _q.year?.toString() ?? '年份',
+                      selected: _q.year != null,
+                      trailingIcon: Icons.expand_more,
+                      onClear: _q.year == null
+                          ? null
+                          : () => setState(
+                              () => _q = _q.copyWith(year: () => null),
+                            ),
+                      onTap: () => _pick(
+                        title: '年份',
+                        options: [
+                          for (final y in _repo.yearOptions()) ('$y', 0),
+                        ],
+                        onPicked: (v) => setState(
+                          () => _q = _q.copyWith(
+                            year: () => v == null ? null : int.parse(v),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Text(
+                      '${works.length} 部符合',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: t.muted,
+                        fontFeatures: tabular,
+                      ),
+                    ),
+                    const Spacer(),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        reverse: true,
+                        child: Row(
+                          children: [
+                            for (final sort in WorkSort.values)
+                              TextButton(
+                                onPressed: () => _sort(sort),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: sort == _q.sort
+                                      ? t.ink
+                                      : t.muted,
+                                  textStyle: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: sort == _q.sort
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                  minimumSize: const Size(0, 32),
+                                ),
+                                child: Text(
+                                  '${sort.label}${sort == _q.sort ? (_q.descending ? ' ↓' : ' ↑') : ''}',
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
           Expanded(
             child: works.isEmpty
-                ? const Center(child: Text('没有符合条件的作品'))
+                ? Center(
+                    child: Text('没有符合条件的作品', style: TextStyle(color: t.muted)),
+                  )
                 : WorkGrid(
                     works: works,
                     client: widget.services.client,

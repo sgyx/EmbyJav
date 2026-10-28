@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -5,12 +7,23 @@ import 'emby/emby_client.dart';
 import 'session_store.dart';
 import 'ui/app_shell.dart';
 import 'ui/login_page.dart';
+import 'ui/theme.dart';
 
 /// 先把界面画出来，再初始化播放器和读取登录状态。
 /// 初始化失败时把错误显示在窗口里，而不是停在白屏（Windows 上缺播放器库时就会这样）。
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = _DirectHttpOverrides();
   runApp(const LocalEmbyApp());
+}
+
+/// 封面、头像走的是 Flutter 自带的 `Image.network`，它的 HttpClient 会读环境变量里的代理，
+/// 不经过 `EmbyClient._http`。本机代理转发 Tailscale 地址时会偶发 502，所以全局直连。
+/// 以后要访问外网（如 Gfriends 头像）时，那一处单独配代理，不要去掉这里。
+class _DirectHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context)..findProxy = (_) => 'DIRECT';
 }
 
 class LocalEmbyApp extends StatelessWidget {
@@ -18,17 +31,18 @@ class LocalEmbyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'localemby',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.pink,
-          brightness: Brightness.dark,
-        ),
-        useMaterial3: true,
+    // 深浅色默认跟随系统，设置页可手动固定；配色与控件风格见 ui/theme.dart
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: themeModeSetting,
+      builder: (context, mode, home) => MaterialApp(
+        title: 'EmbyJav',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: mode,
+        home: home,
       ),
-      home: const StartupPage(),
+      child: const StartupPage(),
     );
   }
 }
@@ -57,6 +71,7 @@ class _StartupPageState extends State<StartupPage> {
       setState(() => _step = '初始化播放器');
       MediaKit.ensureInitialized();
       setState(() => _step = '读取登录状态');
+      themeModeSetting.value = await _store.themeMode();
       final EmbyClient? client = await _store.restore();
       if (!mounted) return;
       Navigator.of(context).pushReplacement(

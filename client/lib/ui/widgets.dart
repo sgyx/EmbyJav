@@ -4,10 +4,18 @@ import '../emby/emby_client.dart';
 import '../emby/models.dart';
 import '../library/library_repository.dart';
 import '../library/work.dart';
+import 'theme.dart';
 
 /// 导航切换点：窄于它（手机竖屏）用底部标签，否则用左侧导航栏。
 /// 用 Material 的「紧凑」宽度 600，而不是 840：macOS 窗口默认只有 800 宽，用 840 会让电脑也显示成手机布局。
 const navBreakpoint = 600.0;
+
+/// 页面左右留白：桌面宽一些，手机窄一些。
+double pagePadding(BuildContext context) =>
+    MediaQuery.sizeOf(context).width < navBreakpoint ? 14 : 24;
+
+/// 读数类文字（数量、时长、日期）用等宽数字，数字变化时不跳动。
+const tabular = [FontFeature.tabularFigures()];
 
 String formatDuration(Duration d) {
   final h = d.inHours;
@@ -26,7 +34,7 @@ String formatDate(DateTime? d) => d == null
     ? '-'
     : '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-/// 网络图片：失败时显示占位色块；按显示宽度解码，省内存。
+/// 网络图片：加载中和失败都显示低一档的底色块；按显示宽度解码，省内存。
 class NetImage extends StatelessWidget {
   const NetImage(
     this.url, {
@@ -41,22 +49,267 @@ class NetImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final placeholder = ColoredBox(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    );
+    final placeholder = ColoredBox(color: AppTokens.of(context).sunk);
     return Image.network(
       url,
       fit: fit,
       cacheWidth: decodeWidth,
       gaplessPlayback: true,
       errorBuilder: (_, _, _) => placeholder,
-      loadingBuilder: (_, child, progress) =>
-          progress == null ? child : placeholder,
+      frameBuilder: (_, child, frame, wasSync) =>
+          wasSync || frame != null ? child : placeholder,
     );
   }
 }
 
-/// 作品卡片上的小角标：中文字幕、4K、VR、多段、看过。
+/// 页面骨架：顶部一条胶囊搜索框和图标按钮，下面是大标题，再下面是内容。
+/// 不用 AppBar：标题跟内容一起排版，看起来不像模板程序。
+class PageScaffold extends StatelessWidget {
+  const PageScaffold({
+    super.key,
+    required this.title,
+    required this.body,
+    this.subtitle,
+    this.onSearch,
+    this.actions = const [],
+    this.titleTrailing,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget body;
+  final VoidCallback? onSearch;
+  final List<Widget> actions;
+  final Widget? titleTrailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    final pad = pagePadding(context);
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(pad, 12, pad - 6, 0),
+              child: Row(
+                children: [
+                  if (onSearch != null)
+                    Expanded(child: SearchPill(onTap: onSearch!))
+                  else
+                    const Spacer(),
+                  const SizedBox(width: 8),
+                  ...actions,
+                ],
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(pad, 18, pad, 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(width: 10),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Text(
+                        subtitle!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: t.muted,
+                          fontFeatures: tabular,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  ?titleTrailing,
+                ],
+              ),
+            ),
+            Expanded(child: body),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 胶囊搜索框（点一下进搜索页）。
+class SearchPill extends StatelessWidget {
+  const SearchPill({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: HoverSurface(
+          onTap: onTap,
+          radius: 999,
+          padding: EdgeInsets.zero,
+          child: Container(
+            height: 40,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: t.line),
+              color: t.surface,
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.search, size: 18, color: t.muted),
+                const SizedBox(width: 8),
+                Text(
+                  '搜索番号、演员、标题',
+                  style: TextStyle(fontSize: 14, color: t.muted),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 可点的区域：悬停时在内容外圈铺一层淡色，几何尺寸不变。没有水波纹。
+class HoverSurface extends StatefulWidget {
+  const HoverSurface({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.radius = AppTokens.radiusFloating,
+    this.padding = const EdgeInsets.all(6),
+  });
+
+  final Widget child;
+  final VoidCallback onTap;
+  final double radius;
+  final EdgeInsets padding;
+
+  @override
+  State<HoverSurface> createState() => _HoverSurfaceState();
+}
+
+class _HoverSurfaceState extends State<HoverSurface> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: widget.padding,
+          decoration: BoxDecoration(
+            color: _hover ? t.hover : Colors.transparent,
+            borderRadius: BorderRadius.circular(widget.radius),
+          ),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// 胶囊：筛选开关、下拉、标签共用。选中时实心反色。
+class Pill extends StatelessWidget {
+  const Pill({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.selected = false,
+    this.count,
+    this.trailingIcon,
+    this.onClear,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool selected;
+  final int? count;
+  final IconData? trailingIcon;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    final fg = selected ? t.ground : t.ink2;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: selected ? t.ink : t.surface,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: selected ? t.ink : t.line),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: fg,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+              if (count != null) ...[
+                const SizedBox(width: 5),
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: selected ? t.ground : t.muted,
+                    fontFeatures: tabular,
+                  ),
+                ),
+              ],
+              if (onClear != null) ...[
+                const SizedBox(width: 4),
+                GestureDetector(
+                  onTap: onClear,
+                  child: Icon(Icons.close, size: 14, color: fg),
+                ),
+              ] else if (trailingIcon != null) ...[
+                const SizedBox(width: 2),
+                Icon(
+                  trailingIcon,
+                  size: 16,
+                  color: selected ? t.ground : t.muted,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 作品卡片上的小角标：中文字幕、4K、VR、多段、版本数。
 class WorkBadges extends StatelessWidget {
   const WorkBadges(this.work, {super.key});
 
@@ -64,6 +317,7 @@ class WorkBadges extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
     final labels = [
       if (work.isVr) 'VR',
       if (work.hasChineseSub) '字幕',
@@ -71,23 +325,114 @@ class WorkBadges extends StatelessWidget {
       if (work.isMultiPart && !work.isVr) '多段',
       if (work.versions.length > 1) '${work.versions.length} 版',
     ];
-    final scheme = Theme.of(context).colorScheme;
     return Wrap(
       spacing: 4,
       runSpacing: 4,
       children: [
         for (final l in labels)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
             decoration: BoxDecoration(
-              color: scheme.primaryContainer.withValues(alpha: 0.9),
-              borderRadius: BorderRadius.circular(4),
+              color: t.badgeFill,
+              borderRadius: BorderRadius.circular(AppTokens.radiusBadge),
             ),
             child: Text(
               l,
-              style: TextStyle(fontSize: 10, color: scheme.onPrimaryContainer),
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: t.ink,
+                height: 1.1,
+              ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// 封面加圆角，叠上角标、看过标记、进度条。
+class _Cover extends StatelessWidget {
+  const _Cover({
+    required this.url,
+    required this.decodeWidth,
+    required this.work,
+    this.progress,
+  });
+
+  final String url;
+  final int decodeWidth;
+  final Work work;
+  final double? progress;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppTokens.radiusSurface),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          NetImage(url, decodeWidth: decodeWidth),
+          Positioned(top: 6, left: 6, right: 6, child: WorkBadges(work)),
+          if (work.watched)
+            const Positioned(
+              right: 6,
+              bottom: 8,
+              child: Icon(Icons.check_circle, size: 16, color: Colors.white70),
+            ),
+          if (progress != null && progress! > 0)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: LinearProgressIndicator(
+                value: progress!.clamp(0, 1).toDouble(),
+                minHeight: 3,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 卡片下方两行：番号加粗；第二行灰色的年份和演员（或调用方给的说明）。
+class _CardCaption extends StatelessWidget {
+  const _CardCaption({required this.work, this.subtitle});
+
+  final Work work;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    final second =
+        subtitle ??
+        [
+          if (work.year != null) '${work.year}',
+          if (work.actors.isNotEmpty) work.actors.join('、'),
+        ].join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 8),
+        Text(
+          work.code,
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: t.ink,
+            letterSpacing: 0.2,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          second,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 12, color: t.muted, fontFeatures: tabular),
+        ),
       ],
     );
   }
@@ -108,63 +453,20 @@ class PosterCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
+    return HoverSurface(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  NetImage(
-                    client.imageUrl(work.item, maxWidth: 360),
-                    decodeWidth: 360,
-                  ),
-                  Positioned(
-                    top: 4,
-                    left: 4,
-                    right: 4,
-                    child: WorkBadges(work),
-                  ),
-                  if (work.watched)
-                    const Positioned(
-                      right: 4,
-                      bottom: 6,
-                      child: Icon(
-                        Icons.check_circle,
-                        size: 18,
-                        color: Colors.white70,
-                      ),
-                    ),
-                  if (work.inProgress && work.progress > 0)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: LinearProgressIndicator(
-                        value: work.progress.clamp(0, 1).toDouble(),
-                        minHeight: 3,
-                      ),
-                    ),
-                ],
-              ),
+            child: _Cover(
+              url: client.imageUrl(work.item, maxWidth: 360),
+              decodeWidth: 360,
+              work: work,
+              progress: work.inProgress ? work.progress : null,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(work.code, style: theme.textTheme.labelLarge, maxLines: 1),
-          Text(
-            work.actors.isEmpty ? (work.title ?? '') : work.actors.join('、'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
+          _CardCaption(work: work),
         ],
       ),
     );
@@ -190,60 +492,21 @@ class WideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
+    return HoverSurface(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AspectRatio(
             aspectRatio: 1.5,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  NetImage(
-                    client.backdropUrl(work.item, maxWidth: 640),
-                    decodeWidth: 640,
-                  ),
-                  Positioned(
-                    top: 4,
-                    left: 4,
-                    right: 4,
-                    child: WorkBadges(work),
-                  ),
-                  if (progress != null)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: LinearProgressIndicator(
-                        value: progress!.clamp(0, 1).toDouble(),
-                        minHeight: 3,
-                      ),
-                    ),
-                ],
-              ),
+            child: _Cover(
+              url: client.backdropUrl(work.item, maxWidth: 640),
+              decodeWidth: 640,
+              work: work,
+              progress: progress,
             ),
           ),
-          const SizedBox(height: 4),
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: work.code, style: theme.textTheme.labelLarge),
-                TextSpan(
-                  text: '  $subtitle',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          _CardCaption(work: work, subtitle: subtitle),
         ],
       ),
     );
@@ -264,11 +527,16 @@ class PersonAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
     final url = client.personImageUrl(person, maxWidth: (radius * 4).round());
     return CircleAvatar(
       radius: radius,
+      backgroundColor: t.sunk,
       foregroundImage: url == null ? null : NetworkImage(url),
-      child: Text(person.name.isEmpty ? '?' : person.name.characters.first),
+      child: Text(
+        person.name.isEmpty ? '?' : person.name.characters.first,
+        style: TextStyle(fontSize: radius * 0.7, color: t.ink2),
+      ),
     );
   }
 }
@@ -281,26 +549,28 @@ class WorkGrid extends StatelessWidget {
     required this.client,
     required this.onOpen,
     this.shrinkWrap = false,
-    this.padding = const EdgeInsets.all(12),
+    this.padding,
   });
 
   final List<Work> works;
   final EmbyClient client;
   final void Function(Work) onOpen;
   final bool shrinkWrap;
-  final EdgeInsets padding;
+  final EdgeInsets? padding;
 
   @override
   Widget build(BuildContext context) {
+    // 卡片自带 6px 悬停外圈，网格左右少留 6px，让封面和标题对齐
+    final pad = pagePadding(context) - 6;
     return GridView.builder(
-      padding: padding,
+      padding: padding ?? EdgeInsets.fromLTRB(pad, 4, pad, 24),
       shrinkWrap: shrinkWrap,
       physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 170,
-        childAspectRatio: 0.58,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 12,
+        maxCrossAxisExtent: 190,
+        childAspectRatio: 0.56,
+        crossAxisSpacing: 4,
+        mainAxisSpacing: 6,
       ),
       itemCount: works.length,
       itemBuilder: (_, i) => PosterCard(
@@ -312,7 +582,7 @@ class WorkGrid extends StatelessWidget {
   }
 }
 
-/// 首页等处的一行：标题 + 右侧说明 + 内容。
+/// 首页等处的一段：标题 + 右侧说明或「查看全部」+ 内容。用留白分段，不套卡片框。
 class Section extends StatelessWidget {
   const Section({
     super.key,
@@ -329,28 +599,32 @@ class Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final t = AppTokens.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.only(bottom: 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(title, style: theme.textTheme.titleMedium),
-              const Spacer(),
-              if (onMore != null)
-                TextButton(onPressed: onMore, child: Text(trailing ?? '查看全部'))
-              else if (trailing != null)
-                Text(
-                  trailing!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+          Padding(
+            padding: const EdgeInsets.only(left: 6, right: 6, bottom: 4),
+            child: Row(
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleLarge),
+                const Spacer(),
+                if (onMore != null)
+                  TextButton(onPressed: onMore, child: Text(trailing ?? '查看全部'))
+                else if (trailing != null)
+                  Text(
+                    trailing!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: t.muted,
+                      fontFeatures: tabular,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 8),
           child,
         ],
       ),
@@ -378,7 +652,7 @@ class CardRow extends StatelessWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: children.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        separatorBuilder: (_, _) => const SizedBox(width: 2),
         itemBuilder: (_, i) => SizedBox(width: itemWidth, child: children[i]),
       ),
     );

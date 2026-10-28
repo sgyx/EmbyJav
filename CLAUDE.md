@@ -65,7 +65,7 @@ python3 tools/check_docs.py                          # 知识库自检
 2. **番号读 Emby 外部 ID `num`**，不在客户端写番号识别规则。没有 `num` 时退回名称。
 3. **多段片 = Emby 剧集（Series），分段 = 集（Episode）。** 作品信息取剧集层，播放和进度按集。不要改成多段影片。
 4. **NAS 上现有视频文件一律不动。** 会改文件的脚本必须「默认预览 → `--apply` 执行 → 先备份 → 支持 `--rollback`」。
-5. **请求 Emby 必须直连，不走系统代理。** 本机 `HTTP_PROXY=127.0.0.1:7890` 转发不了 Tailscale 地址，会返回空的 502。
+5. **请求 Emby 必须直连，不走系统代理（图片也算）。** 本机 `HTTP_PROXY=127.0.0.1:7890` 转发不了 Tailscale 地址，会返回空的 502。
 6. **注释和文档用中文，写「为什么」不写「做了什么」。**
 7. **不提交凭据和个人数据。** `.env`、`_survey_in*/`、`_ref/`、摸底 zip 都在 `.gitignore` 里；仓库是私有的，但也不要在代码里写真实 IP、账号。
 
@@ -73,7 +73,7 @@ python3 tools/check_docs.py                          # 知识库自检
 
 | 位置 | 为什么危险 |
 |------|-----------|
-| `client/lib/emby/emby_client.dart` 的 `_http` | `findProxy = DIRECT` 是故意的。删掉后在开了代理的机器上全部请求 502，且报错看起来像服务器挂了 |
+| `client/lib/emby/emby_client.dart` 的 `_http`、`client/lib/main.dart` 的 `_DirectHttpOverrides` | `findProxy = DIRECT` 是故意的（后者管封面、头像）。删掉后在开了代理的机器上请求 502，且报错看起来像服务器挂了 |
 | `client/lib/emby/emby_client.dart` 的 `_progressBody` | Emby 的时间单位是 tick（1 tick = 100 ns，`微秒 × 10`）。单位错了不报错，只表现为 Infuse 里续播位置离谱 |
 | `client/lib/player/playback_session.dart` | 上报顺序 Playing → Progress → Stopped 不能乱；漏报 Stopped 时 Emby 会一直显示「正在播放」，续播位置也可能不更新 |
 | `client/lib/emby/models.dart` 的 `fromJson` | 字段名大小写要和 Emby 一致（`ProviderIds.num` 也兼容 `Num`）。取错字段不报错，只是卡片上没番号 |

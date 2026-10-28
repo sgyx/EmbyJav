@@ -22,7 +22,7 @@
 2. **本项目关闭了 Swift Package Manager**（`client/pubspec.yaml` 的 `flutter.config.enable-swift-package-manager: false`）。
    本机 CocoaPods 1.12.1 读不了 SPM 引用，而 media_kit 的 macOS 插件走 CocoaPods。
 3. **本机设了 `HTTP_PROXY=127.0.0.1:7890`。** 这对两件事影响相反：
-   - 客户端请求 Emby **必须绕开**代理（代码里已 `findProxy = DIRECT`），否则 Tailscale 地址返回空的 502。
+   - 客户端请求 Emby **必须绕开**代理（`EmbyClient._http` 和 `main.dart` 的 `HttpOverrides.global` 都设了 `findProxy = DIRECT`，后者管图片），否则 Tailscale 地址返回空的 502。
    - Android SDK / NDK / Gradle 依赖下载**需要**代理。命令行构建会继承环境变量能下；Android Studio 里要手动设
      HTTP Proxy（Settings → Appearance & Behavior → System Settings → HTTP Proxy → Manual，`127.0.0.1:7890`）。
 
@@ -66,7 +66,7 @@ cd client
 
 ## 约定与禁止事项
 
-- ❌ 禁止去掉 `EmbyClient` 里的 `findProxy = DIRECT`。
+- ❌ 禁止去掉 `EmbyClient` 里的 `findProxy = DIRECT`，以及 `main.dart` 里的 `_DirectHttpOverrides`（封面、头像靠它直连）。
   原因：见上文第 3 条；而且 502 的报错看起来像 Emby 挂了，很难联想到代理。
 - ❌ 禁止为了编过 macOS 而全局升级 CocoaPods 或打开 SPM，除非确认本机其他项目不受影响。
 - ✅ 首次 Android 构建很慢（实测约 23 分钟，主要在下载 Gradle、Kotlin、NDK），在后台跑。

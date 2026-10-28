@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_shell.dart';
 import 'login_page.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -17,9 +18,10 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final repo = services.repo;
-    return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
+    return PageScaffold(
+      title: '设置',
       body: ListView(
+        padding: EdgeInsets.symmetric(horizontal: pagePadding(context) - 12),
         children: [
           ListTile(
             leading: const Icon(Icons.dns_outlined),
@@ -44,6 +46,20 @@ class SettingsPage extends StatelessWidget {
               child: const Text('重新读取'),
             ),
           ),
+          ListTile(
+            leading: const Icon(Icons.contrast),
+            title: const Text('外观'),
+            trailing: ValueListenableBuilder<ThemeMode>(
+              valueListenable: themeModeSetting,
+              builder: (context, mode, _) => _ThemeModePicker(
+                value: mode,
+                onChanged: (m) {
+                  themeModeSetting.value = m;
+                  services.store.saveThemeMode(m);
+                },
+              ),
+            ),
+          ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout),
@@ -60,6 +76,68 @@ class SettingsPage extends StatelessWidget {
               );
             },
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 三选一的分段开关：凹下去的底槽里，选中的那段浮起来（peach 的写法），
+/// 比 Material 的 SegmentedButton 轻，和筛选胶囊放在一起不突兀。
+class _ThemeModePicker extends StatelessWidget {
+  const _ThemeModePicker({required this.value, required this.onChanged});
+
+  final ThemeMode value;
+  final ValueChanged<ThemeMode> onChanged;
+
+  static const _options = [
+    (ThemeMode.system, '跟随系统'),
+    (ThemeMode.light, '浅色'),
+    (ThemeMode.dark, '深色'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppTokens.of(context);
+    return Container(
+      height: 32,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: t.sunk,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: t.lineSoft),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (mode, label) in _options)
+            MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                onTap: () => onChanged(mode),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: mode == value ? t.ground : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: mode == value ? t.line : Colors.transparent,
+                    ),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: mode == value ? t.ink : t.muted,
+                      fontWeight:
+                          mode == value ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
