@@ -146,6 +146,7 @@ cd client && ~/flutter-sdks/flutter/bin/flutter test test/import_tool_test.dart 
 | Mac 没有签名 | 没有苹果开发者证书，只做了本机临时签名。第一次打开会被拦下：「系统设置 → 隐私与安全性」点「仍要打开」 |
 | Actions 额度 | 私有仓库按分钟算，macOS 1 分钟算 10 分钟、Windows 算 2 分钟，跑一次约 150 分钟额度（每月免费 2000）。所以只在要出安装包时合并到 main |
 | 下载次数图 | 私有仓库 shields.io 读不到，不放 |
+| 都标为「最新」 | 最新构建和正式版都用 `--latest` 发正式发布，不发预发布：仓库首页右侧的 Releases 只显示标了最新的那个，预发布版看不到 |
 
 ## 约定与禁止事项
 

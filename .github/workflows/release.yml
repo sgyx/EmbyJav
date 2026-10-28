@@ -191,12 +191,13 @@ jobs:
       - name: 发布
         run: |
           if [ -z "$(ls -A dist)" ]; then echo "::error::三个平台都没打出安装包"; exit 1; fi
+          # 都标为「最新」（--latest）：仓库首页右侧的 Releases 只显示标了最新的那个，预发布版不显示（2026-10-28 用户发现首页看不到）
           if [ "$TAG" = "nightly" ]; then
             # 每次只留最新的一个：删掉旧的再建
             gh release delete nightly --repo "${{ github.repository }}" --yes --cleanup-tag || true
-            gh release create nightly dist/* --repo "${{ github.repository }}" --prerelease \
+            gh release create nightly dist/* --repo "${{ github.repository }}" --latest \
               --target "${{ github.sha }}" --title "最新构建 ${VERSION}" --notes-file release.md
           else
-            gh release create "$TAG" dist/* --repo "${{ github.repository }}" \
+            gh release create "$TAG" dist/* --repo "${{ github.repository }}" --latest \
               --title "EmbyJav ${VERSION}" --notes-file release.md
           fi
