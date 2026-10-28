@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""导入的命令行入口。Windows 版客户端按需启动它（不常驻、不开端口），读它打印的 JSON。
+打包后是 embyjav-tool.exe，用户看不到它；开发时用 python backend/cli.py。
+
+  cli.py --settings 设置.json status
+  cli.py --settings 设置.json plan
+  cli.py --settings 设置.json override ID [--code ABP-123] [--action replace|keep|skip|auto]
+  cli.py --settings 设置.json import [--ids ID,ID]
+  cli.py --settings 设置.json undo
+
+设置文件由客户端写（字段见 docs/backend/import.md「设置」），不读 .env。
+输出约定（客户端按这个读）：stdout 每行一个 JSON。
+  import 执行中打印 {"progress": "…"}，最后一行是结果；其他命令只打印一行结果。
+  出错时打印 {"error": "原因"}，退出码 1。
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import logging
+import os
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+from importer.service import ImportService, settings_from_json  # noqa: E402
+
+
+def emit(obj) -> None:
+    print(json.dumps(obj, ensure_ascii=False), flush=True)
+
+
+def _test_scraper():
+    """只给测试用：EMBYJAV_TEST_SCRAPER 指向一个带 scrape(item, out, say) 的 .py，代替真的联网刮削。"""
+    path = os.environ.get("EMBYJAV_TEST_SCRAPER")
+    if not path:
+        return None
+    spec = importlib.util.spec_from_file_location("embyjav_test_scraper", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.scrape
+
+
+def main(argv: list[str] | None = None) -> int:
+    # 打包成无窗口程序（避免每次调用都闪一个黑色命令行窗口）时，Python 可能没给 sys.stdout；
+    # 客户端是用管道启动的，句柄其实在，直接按文件描述符打开
+    for name, fd in (("stdout", 1), ("stderr", 2)):
+        if getattr(sys, name) is None:
+            try:
+                setattr(sys, name, open(fd, "w", encoding="utf-8", closefd=False))
+            except OSError:
+                setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+    # Windows 控制台默认 GBK；客户端按 UTF-8 读
+    sys.stdout.reconfigure(encoding="utf-8")
+    # 刮削的日志写到 stderr，客户端出错时取最后一行显示
+    logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(name)s %(levelname)s %(message)s")
+    parser = argparse.ArgumentParser(description="EmbyJav 导入")
+    parser.add_argument("--settings", required=True, help="客户端写的设置文件（JSON）")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("status")
+    sub.add_parser("plan")
+    ov = sub.add_parser("override")
+    ov.add_argument("id")
+    ov.add_argument("--code")
+    ov.add_argument("--action", choices=["replace", "keep", "skip", "auto"])
+    imp = sub.add_parser("import")
+    imp.add_argument("--ids", help="逗号分隔；不给就导入预览里全部可导入的")
+    sub.add_parser("undo")
+    args = parser.parse_args(argv)
+
+    try:
+        data = json.loads(Path(args.settings).read_text(encoding="utf-8"))
+        default_work = Path(args.settings).resolve().parent / "work"
+        service = ImportService(settings_from_json(data, default_work), scraper=_test_scraper())
+        if args.cmd == "status":
+            emit(service.status())
+        elif args.cmd == "plan":
+            emit({"items": [i.to_json() for i in service.plan()]})
+        elif args.cmd == "override":
+            items = service.override(
+                args.id, code=args.code, set_code=args.code is not None,
+                action=None if args.action == "auto" else args.action,
+                set_action=args.action is not None)
+            emit({"items": [i.to_json() for i in items]})
+        elif args.cmd == "import":
+            ids = args.ids.split(",") if args.ids else None
+            result = service.run(ids, progress=lambda s: emit({"progress": s}))
+            emit({"batch": result.batch, "results": [asdict(r) for r in result.items]})
+        elif args.cmd == "undo":
+            emit(service.undo_latest())
+    except Exception as e:  # 客户端只认 {"error"}；详细堆栈打到 stderr 方便排查
+        import traceback
+        traceback.print_exc()
+        emit({"error": str(e)})
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

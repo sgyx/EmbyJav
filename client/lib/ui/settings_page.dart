@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../emby/image_cache.dart';
 import 'app_shell.dart';
+import 'import_link.dart';
+import 'import_settings_page.dart';
 import 'login_page.dart';
 import 'tag_review_page.dart';
 import 'theme.dart';
@@ -61,6 +63,18 @@ class SettingsPage extends StatelessWidget {
               child: const Text('重新读取'),
             ),
           ),
+          if (ImportLink.supported)
+            ListTile(
+              leading: const Icon(Icons.move_to_inbox_outlined),
+              title: const Text('导入与刮削'),
+              subtitle: const Text('下载文件夹、片库文件夹、代理、字幕、翻译'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ImportSettingsPage(services: services),
+                ),
+              ),
+            ),
           const _ImageCacheTile(),
           ListTile(
             leading: const Icon(Icons.sell_outlined),

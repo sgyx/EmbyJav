@@ -50,11 +50,11 @@
 | 阶段 | 内容 | 状态 |
 |------|------|------|
 | P0 | ① Emby 摸底 ② 设置检查 ③ 剧集层检查 | ✅ |
-| P0 | ④ Flutter + media_kit 播放验证（Mac / Android / Windows 播放 + 进度在 Infuse 可见） | ✅ Mac、Android 通过（2026-10-27）；字幕已实现待实测；Windows 白屏暂缓 |
+| P0 | ④ Flutter + media_kit 播放验证（Mac / Android / Windows 播放 + 进度在 Infuse 可见） | ✅ Mac、Android 通过（2026-10-27）；字幕已实现待实测；Windows 白屏是远程桌面导致，本机正常 |
 | P0' | Quest：Skybox / DeoVR 唤起、投影、多段、流畅度 | ✅ 定为 DeoVR（2026-10-27，`docs/Quest测试流程.md`） |
 | P1 | ① 关闭「视频」库 NFO 写回 ② 多段片补 `tvshow.nfo` | ✅ 220 部全部补齐 |
 | P1 | ③ 查清 `_Conflict.nfo` 冲突文件来源 ④ 清理 `.torrent`、`.db` 缩略图缓存等杂项 | ⬜ |
-| P2 | 后台程序 + 一键导入（番号识别规则合并、预览 / 执行 / 撤回） | ⬜ |
+| P2 | 后台程序 + 一键导入（番号识别规则合并、预览 / 执行 / 撤回） | 🟡 代码完成（`docs/backend/import.md`），待在 Windows 上实测 |
 | P3 | 客户端 MVP。P3-1 导航、首页、片库、详情、搜索；P3-2 演员 / 厂牌 / 系列、标签映射；P3-3 VR 专区与 Quest 布局（`docs/P3界面设计.md`） | 🟡 P3-1、P3-2、P3-3 代码完成（标签整理待用户核对、Gfriends 补头像脚本待在 Windows 上跑、DeoVR 跳转待在 Quest 上实测），连真实 Emby 的界面验证未完成 |
 | P4 | Quest 适配（VR 专区、跳转 DeoVR） | 🟡 代码随 P3-3 完成，待装到 Quest 上实测 |
 | P5 | 演员订阅 + 想要清单 + 红点提醒 | ⬜ |

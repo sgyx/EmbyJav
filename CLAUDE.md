@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-> EmbyJav（本地目录 localemby）—— 个人 JAV 片库方案：**Emby 负责管理和观看记录，自研 Flutter 客户端负责按 JAV 的方式展示和播放**，Windows 上的脚本负责摸底与补资料。
+> EmbyJav（本地目录 localemby）—— 个人 JAV 片库方案：**Emby 负责管理和观看记录，自研 Flutter 客户端负责按 JAV 的方式展示和播放**，Windows 版客户端还带导入和刮削（JavSP 已并入）。目标是**一个程序做完以前所有流程**，普通人也会用。
 
 ## 知识库导航（先读这里，不要盲扫仓库）
 
@@ -21,6 +21,7 @@
 | 改播放、进度上报、续播 | `docs/client/playback.md` |
 | 改摸底脚本 / 在 Windows 上跑脚本 | `docs/tools/survey_scripts.md` |
 | 改 `series_nfo.py` / 动 NAS 上的 NFO | `docs/tools/series_nfo.md` |
+| 改导入工具、导入规则、客户端导入页 | `docs/backend/import.md`、`docs/P2导入设计.md` |
 | 补演员头像 / 改 `gfriends_avatars.py` | `docs/tools/gfriends_avatars.md` |
 
 ## 项目概览
@@ -29,7 +30,8 @@
 - **客户端**（`client/`，Flutter + media_kit）直连 Emby，直传播放原始文件并按 Emby 规范上报进度，
   Infuse 等其他客户端能接着看。目标平台 macOS / Windows / Android / Quest3（Android 版）。
 - **工具脚本**（`tools/`，Python，在 Windows 上运行）：只读摸底、多段片补 `tvshow.nfo`、按路径查条目、演员头像统计与 Gfriends 补头像。
-- **Windows 后台程序**（`backend/`，Python + FastAPI）：**还没开始写**，P2 才做。
+- **导入工具**（`backend/`，Python）：番号识别、导入预览、执行、撤回，刮削（`backend/javsp/`，由用户的 JavSP fork 拷进来改的）。**不常驻**：Windows 版客户端点「导入」时运行一次。打包成 `embyjav-tool.exe` 随安装程序带，用户不用装 Python；设置都在客户端里，没有配置文件。
+- **Windows 安装程序**：GitHub Actions 自动打包（`.github/workflows/windows.yml`），在仓库 Releases 下载。
 
 当前阶段：P3 客户端界面（P3-1、P3-2、P3-3 代码完成），待 Quest 实测。详见 `docs/architecture/overview.md` 的「当前进度」。
 
@@ -44,6 +46,10 @@
 | `client/lib/platform.dart` + `android/…/MainActivity.kt` | 认出 Quest、唤起 DeoVR / Skybox 的方法通道 | ✅ |
 | `client/lib/session_store.dart` | 本地保存服务器地址、令牌、设备 ID、上次选的媒体库 | ✅ |
 | `tools/` | Windows 上运行的摸底与维护脚本 | ✅ |
+| `backend/` | 导入工具：`cli.py` 命令行入口，`importer/` 番号识别、预览、执行与撤回，`javsp/` 刮削，`tests/` 单测，`embyjav-tool.spec` 打包配置 | ✅ |
+| `backend/.venv/` | 开发用的 Python 虚拟环境（`requirements.txt`） | ❌ |
+| `client/lib/backend/` | 客户端的导入设置、运行导入工具（只在 Windows 上用） | ✅ |
+| `packaging/`、`.github/workflows/` | Windows 安装程序（Inno Setup）和 GitHub Actions 打包流程 | ✅ |
 | `docs/` | 方案文档 + AI 知识库 | ✅ |
 | `_ref/` | 参考仓库（peach、JavSP fork） | ❌ |
 | `_scratch/` | 临时脚本（如 `mock_emby.py` 假 Emby） | ❌ |
@@ -59,6 +65,7 @@
 ~/flutter-sdks/flutter/bin/flutter analyze           # 静态检查
 ~/flutter-sdks/flutter/bin/flutter test              # 单测（连真实 Emby 的那条默认跳过）
 python3 tools/check_docs.py                          # 知识库自检
+cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假刮削，不联网、不碰真实文件；第一次先建 .venv 装 requirements.txt）
 ```
 
 ## 最高频硬约束
@@ -84,16 +91,21 @@ python3 tools/check_docs.py                          # 知识库自检
 | `tools/gfriends_avatars.py` 的 `apply` | 直接改 Emby 的演员图片。必须先写 `_survey/avatar_backup/manifest.json` 再上传，否则中断后还原不了 |
 | `tools/series_nfo.py` 的 `has_data` | 「有演员或番号才算有资料」。放宽判据会拿空壳 NFO 替换空壳，之前真的发生过（方案审查记录第 14 条） |
 | `client/lib/player/vr_handoff.dart` 的 JSON 服务 | 只绑 `127.0.0.1`，不要改成 `0.0.0.0`：JSON 里带着 Emby 令牌，绑到局域网就把令牌暴露给同网的设备 |
+| `backend/importer/execute.py` 的 `run_batch` / `undo` | 真的移动 NAS 上的视频。每一步必须先记清单（`Manifest.add`）；去掉或调换顺序，中断后就撤回不了 |
+| `backend/javsp/config.py` 的 `configure()` | 必须在第一次 `Cfg()` 之前调（各抓取器导入时就读设置，比如 javdb 的地址）；换设置要清 `Cfg.confz_instance` |
+| `backend/javsp/LICENSE` | JavSP 是 GPL-3.0，不能删；安装包只自用 |
+| `backend/importer/codes.py` 的日期番号 | 分隔符 `_` / `-` 是片商区别，统一成一种会让 JavSP 刮到别的片 |
 | `client/pubspec.yaml` 的 `enable-swift-package-manager: false` | 本机 CocoaPods 1.12.1 读不了 SPM 引用，去掉后 macOS 编不过 |
 
 ## 当前进度
 
 - ✅ P0 ①②③ Emby 摸底、设置检查、剧集层检查（结论在 `docs/方案.md` 第 11、12 节）
 - ✅ P1 ① 关闭「视频」库 NFO 写回 ② 220 部多段片补 `tvshow.nfo`，演员 / 番号覆盖 100%
-- ✅ P0 ④ 客户端播放验证：Mac、Android 播放、上报、Infuse 续播通过；字幕已实现待实测；Windows 白屏暂缓
+- ✅ P0 ④ 客户端播放验证：Mac、Android 播放、上报、Infuse 续播通过；字幕已实现待实测；Windows 白屏是远程桌面导致的，本机运行正常
 - ✅ P0' Quest 播放器定为 DeoVR（VR 不做续播）
 - 🟡 P3-1 导航、首页、片库、详情、搜索：代码完成、测试通过，连真实 Emby 的界面验证未完成
 - 🟡 P3-2 演员、厂牌、系列、标签整理：代码完成、测试通过；映射表待用户核对，`tools/gfriends_avatars.py` 待在 Windows 上跑
 - 🟡 P3-3 / P4 VR 专区、Quest 布局、DeoVR 跳转：代码完成、测试通过、安卓包能编译；待装到 Quest 上实测
-- ⬜ P1 ③④ 冲突文件溯源与杂项清理、P2 后台程序与导入、P5 订阅
+- 🟡 P2 一键导入 + JavSP 并入：代码完成（导入工具 35 条单测；打包后的工具在 Mac 上真实刮削、导入通过；设置都在客户端里）；待 GitHub Actions 出 Windows 安装包、在 Windows 上试一部
+- ⬜ P1 ③④ 冲突文件溯源与杂项清理、P5 订阅
 - ✅ AI 知识库（`docs/`）+ `tools/check_docs.py` 自检

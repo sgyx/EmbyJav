@@ -7,9 +7,11 @@ import '../library/work.dart';
 import '../platform.dart';
 import '../session_store.dart';
 import 'actors_page.dart';
+import 'import_link.dart';
 import 'group_list_page.dart';
 import 'exit_guard.dart';
 import 'home_page.dart';
+import 'import_page.dart';
 import 'library_browser_page.dart';
 import 'login_page.dart';
 import 'search_page.dart';
@@ -22,11 +24,15 @@ import 'work_detail_page.dart';
 
 /// 各页面共用的东西：Emby 连接、片库、本地设置。
 class AppServices {
-  AppServices({required this.client, required this.store, required this.repo});
+  AppServices({required this.client, required this.store, required this.repo})
+    : imports = ImportLink(store);
 
   final EmbyClient client;
   final SessionStore store;
   final LibraryRepository repo;
+
+  /// 导入工具（只在 Windows 上有）。
+  final ImportLink imports;
 
   Future<void> openWork(BuildContext context, Work work) =>
       Navigator.of(context).push(
@@ -113,6 +119,7 @@ enum _Dest {
   series('系列', Icons.collections_bookmark_outlined, Icons.collections_bookmark),
   vr('VR', Icons.view_in_ar_outlined, Icons.view_in_ar),
   wants('想要', Icons.favorite_border, Icons.favorite),
+  imports('导入', Icons.move_to_inbox_outlined, Icons.move_to_inbox),
   settings('设置', Icons.settings_outlined, Icons.settings);
 
   const _Dest(this.label, this.icon, this.selectedIcon);
@@ -172,13 +179,15 @@ class _AppShellState extends State<AppShell> {
       await repo.load();
       // 系列要逐个读合集，放到后台；详情页的「同系列作品」和系列页会等它
       repo.loadSeries().ignore();
-      setState(
-        () => _services = AppServices(
-          client: widget.client,
-          store: widget.store,
-          repo: repo,
-        ),
+      final services = AppServices(
+        client: widget.client,
+        store: widget.store,
+        repo: repo,
       );
+      // 待导入数变了就重画侧栏红点
+      services.imports.status.addListener(_onImports);
+      services.imports.init().ignore();
+      setState(() => _services = services);
     } on EmbyUnreachableException catch (e) {
       // 连不上多半是地址不对（在外面还用着内网地址），回登录页换地址；令牌还在，不用重输密码
       _toLogin('$e。\n在家要用内网地址，在外面要用 Tailscale 地址；只换地址的话密码可以不填。');
@@ -191,6 +200,16 @@ class _AppShellState extends State<AppShell> {
     } catch (e) {
       setState(() => _error = '$e');
     }
+  }
+
+  void _onImports() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _services?.imports.status.removeListener(_onImports);
+    super.dispose();
   }
 
   void _toLogin(String notice) {
@@ -238,6 +257,7 @@ class _AppShellState extends State<AppShell> {
       child: s.seriesPage(),
     ),
     _Dest.wants => const _ComingSoon('想要', 'P5'),
+    _Dest.imports => ImportPage(services: s, onReload: _reload),
   };
 
   @override
@@ -296,11 +316,13 @@ class _AppShellState extends State<AppShell> {
   Widget _layout(BuildContext context, AppServices s) {
     final wide = MediaQuery.sizeOf(context).width >= navBreakpoint;
     if (wide) {
+      final imports = s.imports.status.value;
       SideNavItem item(_Dest d) => SideNavItem(
         label: d.label,
         icon: d == _dest ? d.selectedIcon : d.icon,
         selected: d == _dest,
         onTap: () => setState(() => _dest = d),
+        badge: d == _Dest.imports ? imports?.attention ?? 0 : 0,
       );
       return Scaffold(
         body: Row(
@@ -314,7 +336,10 @@ class _AppShellState extends State<AppShell> {
               libraryName: _libraryName,
               items: [
                 for (final d in _Dest.values)
-                  if (d != _Dest.settings) item(d),
+                  // 导入只在 Windows 上有（要用那里的 JavSP、代理和 Z: 盘）
+                  if (d != _Dest.settings &&
+                      (d != _Dest.imports || ImportLink.supported))
+                    item(d),
               ],
               footer: [item(_Dest.settings)],
             ),

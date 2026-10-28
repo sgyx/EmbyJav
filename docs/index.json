@@ -38,6 +38,15 @@
       "status": "P3-1、P3-2 已实现（导航、首页、片库、详情、搜索、演员、厂牌、系列、标签整理），待连真实 Emby 验证"
     },
     {
+      "key": "backend",
+      "name": "导入、刮削与安装包",
+      "path": "docs/backend/_index.json",
+      "about": "backend/：Windows 版客户端按需运行的导入工具（预览、执行、撤回）、并入的 JavSP 刮削、设置传递；PyInstaller 打包与 GitHub Actions 安装程序",
+      "doc_count": 1,
+      "when_to_read": "改 backend/（含 javsp/）、客户端导入页或导入设置、打包流程，或第一次在 Windows 上装 EmbyJav 时读 import.md",
+      "status": "代码完成；Windows 安装包待 GitHub Actions 实际跑"
+    },
+    {
       "key": "tools",
       "name": "Windows 工具脚本",
       "path": "docs/tools/_index.json",

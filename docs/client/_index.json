@@ -73,7 +73,15 @@
         "图片缓存",
         "emby_images",
         "image_cache_test",
-        "path_provider"
+        "path_provider",
+        "ImportPage",
+        "ImportTool",
+        "ImportLink",
+        "import_tool_test",
+        "ImportSettings",
+        "ImportSettingsPage",
+        "file_selector",
+        "refreshLibrary"
       ],
       "sections": [
         {

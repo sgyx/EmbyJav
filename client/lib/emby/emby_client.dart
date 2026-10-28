@@ -207,6 +207,9 @@ class EmbyClient {
     return [for (final i in EmbyItem.listFrom(body)) i.id];
   }
 
+  /// 让 Emby 扫描所有媒体库的变化（导入、撤回后调用）。要管理员账号，否则 Emby 返回 401 / 403。
+  Future<void> refreshLibrary() => _post('/Library/Refresh', {});
+
   /// 标记为已播放。多段片传剧集 ID，Emby 会把每一段都标上。
   /// VR 交给 DeoVR 播放时用：DeoVR 不回报进度，跳转时就算看过（方案 v2.8）。
   Future<void> markPlayed(String itemId) =>

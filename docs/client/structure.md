@@ -22,6 +22,7 @@ AppShell（ui/app_shell.dart）
   ├── ActorsPage          演员头像网格（含头像覆盖率）
   ├── GroupListPage       厂牌 / 系列列表
   ├── SettingsPage        服务器、重新读取片库、标签整理、外观、退出登录
+  ├── ImportPage          导入（只在 Windows 上有；本机运行 backend/cli.py；有待导入时侧栏红点），见 docs/backend/import.md
   └── 想要（P5）目前是占位页
 
 任意页面 ──作品卡片──▶ WorkDetailPage ──播放──▶ PlayerPage
@@ -38,7 +39,7 @@ AppShell（ui/app_shell.dart）
 
 | 文件 | 职责 |
 |------|------|
-| `client/lib/main.dart` | `StartupPage`：先显示启动页再初始化 media_kit、读登录状态；初始化失败时显示错误和调用栈（排查 Windows 白屏用）。启动时读回深浅色偏好；`MaterialApp` 用 `theme.dart` 的深浅两套主题，监听 `themeModeSetting` |
+| `client/lib/main.dart` | `StartupPage`：先显示启动页再初始化 media_kit、读登录状态；初始化失败时显示错误和调用栈（远程桌面下 Windows 会白屏，本机正常；这个改动留着排查启动问题）。启动时读回深浅色偏好；`MaterialApp` 用 `theme.dart` 的深浅两套主题，监听 `themeModeSetting` |
 | `client/lib/platform.dart` | `AppPlatform`：`isQuest`（Mac 上可用 `--dart-define=QUEST=true` 假装）、`isInstalled`、`launch`。安卓实现在 `MainActivity.kt` |
 | `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID、深浅色偏好（退出登录时保留）、用户名、最近用过的服务器地址。**不存密码** |
 | `client/lib/emby/emby_client.dart` | 全部 Emby 请求，见 `docs/emby/api_usage.md` |
@@ -60,6 +61,11 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/work_collection_page.dart` | 一组作品的页面（演员、厂牌、系列共用）：可自定义页头 + 筛选（未看、看到一半、中文字幕、VR）+ 排序（默认发行日期）+ 网格，页头跟着网格滚 |
 | `client/lib/ui/vr_page.dart` | VR 专区 |
 | `client/lib/ui/vr_actions.dart` | `projectionOf`（按标签判断投影，JAV 约定所以放在 ui 层而不是 player 层）、`handOffVr`（跳转提示和报错） |
+| `client/lib/backend/import_settings.dart` | 导入与刮削设置（文件夹、代理、字幕、高清封面、翻译），写成 JSON 给导入工具 |
+| `client/lib/backend/import_tool.dart` | 找导入工具（安装版的 `tools\embyjav-tool\embyjav-tool.exe`；开发时 `backend/cli.py`），按需运行、按行读 JSON（进度和结果） |
+| `client/lib/ui/import_link.dart` | 设置读写、每次运行前写设置文件、待导入数（侧栏红点）；不轮询 |
+| `client/lib/ui/import_page.dart` | 导入页：预览分组（需要填番号 / 可导入 / 下载中 / 已跳过）、改番号、冲突处理、导入进度、撤回上一批；导入和撤回后用本机的 Emby 登录通知扫描；没设置时引导去设置 |
+| `client/lib/ui/import_settings_page.dart` | 设置 → 导入与刮削（只在 Windows 上有）：两个文件夹（可点「选择…」）、代理、字幕、高清封面、翻译引擎和密钥 |
 | `client/lib/ui/exit_guard.dart` | 安卓二次返回退出，见「返回与退出」 |
 | `client/lib/ui/tag_review_page.dart` | 标签整理：把映射表套在当前片库上，列出合并、丢弃、不变的标签，开关「使用整理后的标签」 |
 | `client/lib/ui/theme.dart` | 视觉风格：`AppTokens`（深浅两套颜色、圆角、控件高度）和 `buildTheme`；`themeModeSetting`（当前深浅色模式，全局 `ValueNotifier`） |
@@ -150,6 +156,7 @@ AppShell（ui/app_shell.dart）
 | `client/test/vr_test.dart` | 直传地址补扩展名；DeoVR 单段 JSON（投影、编码、分辨率、时长）和多段片单（指回本机 JSON 服务）；按标签判断投影 |
 | `client/test/connection_test.dart` | 连不上时的异常和文案（不含 Socket 原文）、Emby 长堆栈只留第一行、换地址时带原令牌验证。要真的发网络请求，**不能和 testWidgets 放一个文件**（那会把 HttpClient 换成一律返回 400 的假实现） |
 | `client/test/login_page_test.dart` | 最近地址去重和排序；登录页显示原因、预填用户名、列出最近地址、点胶囊换地址 |
+| `client/test/import_tool_test.dart` | 客户端 → 真的 `backend/cli.py` → 假刮削：状态、预览、改番号、导入带进度、撤回、没设置文件夹的中文原因；设置 JSON 和导入工具对得上。要真的起进程，不和 testWidgets 放一起 |
 | `client/test/exit_guard_test.dart` | 安卓上返回：先交给 onBack（回首页），再提示，两秒内第二次才退出 |
 | `client/test/image_cache_test.dart` | 换地址缓存键不变、换图键变、没 tag 不缓存；第一次下载落盘、换地址直接读磁盘；要真的发网络请求，不和 testWidgets 放一起 |
 | `client/test/login_check_test.dart` | 连真实 Emby 用不存在的账号登录，期望 401（证明请求没被代理拦成 502）。不传 `--dart-define=EMBY=…` 时跳过 |

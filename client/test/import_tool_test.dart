@@ -1,0 +1,124 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:localemby/backend/import_settings.dart';
+import 'package:localemby/backend/import_tool.dart';
+
+/// 客户端 → 真的 Python 导入工具（backend/cli.py）→ 假的刮削（backend/tests/fake_scraper.py）。
+/// Windows 版客户端就是这样调用的（安装版换成打包好的 exe）。要真的起进程，不和 testWidgets 放一个文件。
+void main() {
+  late Directory tmp;
+  late Directory incoming;
+  late Directory library;
+  late ImportTool tool;
+  late File settingsFile;
+  final repo = Directory.current.parent.path; // flutter test 在 client/ 下运行
+
+  setUp(() async {
+    tmp = await Directory.systemTemp.createTemp('import_tool_test');
+    incoming = Directory('${tmp.path}/临时')..createSync();
+    library = Directory('${tmp.path}/视频')..createSync();
+    settingsFile = File('${tmp.path}/import_settings.json');
+    final settings = ImportSettings(
+      incoming: incoming.path,
+      library: library.path,
+    );
+    settingsFile.writeAsStringSync(
+      ImportSettings.encodeWithWork(settings, '${tmp.path}/work'),
+    );
+    tool = (await ImportTool.locate(
+      settingsPath: settingsFile.path,
+      environment: {
+        'EMBYJAV_TEST_SCRAPER': '$repo/backend/tests/fake_scraper.py',
+      },
+    ))!;
+  });
+
+  tearDown(() => tmp.deleteSync(recursive: true));
+
+  void add(String rel) {
+    final f = File('${incoming.path}/$rel')..createSync(recursive: true);
+    // 稀疏文件：过 100 MB 门槛又不占空间
+    f.openSync(mode: FileMode.write)
+      ..truncateSync(150 * 1024 * 1024)
+      ..closeSync();
+  }
+
+  test('状态 → 预览 → 改番号 → 导入（带进度）→ 撤回', () async {
+    add('hhd800.com@ABP-123/hhd800.com@ABP-123.mp4');
+    add('abc/random.mp4');
+
+    final st = await tool.status();
+    expect((st.pending, st.unrecognized, st.undoable), (1, 1, null));
+
+    final unknown = (await tool.plan()).firstWhere(
+      (i) => i.status == 'unrecognized',
+    );
+    final items = await tool.override(unknown.id, code: 'mkbd-s120');
+    expect(items.map((i) => i.code), contains('MKBD-S120'));
+
+    final steps = <String>[];
+    final run = await tool.runImport(onProgress: steps.add);
+    expect(steps, contains('ABP-123：抓取资料'));
+    expect(
+      run.results.where((r) => r.status == 'done').map((r) => r.code).toSet(),
+      {'ABP-123', 'MKBD-S120'},
+    );
+    expect(File('${library.path}/ABP-123/movie.nfo').existsSync(), isTrue);
+
+    expect((await tool.status()).undoable, isNotNull);
+    expect(await tool.undo(), isEmpty);
+    expect(File('${incoming.path}/abc/random.mp4').existsSync(), isTrue);
+    expect(
+      () => tool.undo(),
+      throwsA(
+        isA<ImportToolException>().having(
+          (e) => e.message,
+          'message',
+          '没有可以撤回的批次',
+        ),
+      ),
+    );
+  });
+
+  test('没设置文件夹给中文原因', () async {
+    settingsFile.writeAsStringSync(
+      jsonEncode(ImportSettings(library: library.path).toJson()),
+    );
+    expect(
+      () => tool.status(),
+      throwsA(
+        isA<ImportToolException>().having(
+          (e) => e.message,
+          'message',
+          '还没设置下载文件夹',
+        ),
+      ),
+    );
+  });
+
+  test('设置的 JSON 和导入工具对得上', () {
+    final s = ImportSettings(
+      incoming: r'Z:\临时',
+      library: r'Z:\视频',
+      proxy: 'http://127.0.0.1:7897',
+      translateEngine: 'baidu',
+      translateAppId: 'id',
+      translateKey: 'k',
+    );
+    expect(s.toJson(work: 'W'), {
+      'incoming': r'Z:\临时',
+      'library': r'Z:\视频',
+      'work': 'W',
+      'scraper': {
+        'proxy': 'http://127.0.0.1:7897',
+        'subtitles': true,
+        'highres_cover': true,
+        'translate': {'engine': 'baidu', 'app_id': 'id', 'api_key': 'k'},
+      },
+    });
+    expect(ImportSettings.decode(s.encode()).translateKey, 'k');
+    expect(ImportSettings().ready, isFalse);
+  });
+}

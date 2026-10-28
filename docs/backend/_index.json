@@ -1,0 +1,90 @@
+{
+  "category": "backend",
+  "description": "导入、刮削与 Windows 安装包：客户端按需运行的导入工具（预览、执行、撤回）、并入的 JavSP 刮削、设置传递、PyInstaller 与 GitHub Actions 打包。改 backend/、客户端导入相关代码或打包流程前必读。",
+  "documents": [
+    {
+      "file": "import.md",
+      "summary": "一个程序做完所有事的整体结构；cli.py 命令与输出约定；设置 JSON 与设置页字段对照；JavSP 改了什么（删哪些、scrape.py、configure）；番号与命名规则；测试、真实刮削与打包验证；安装程序与发布。",
+      "keywords": [
+        "DEFAULTS",
+        "EMBYJAV_TEST_SCRAPER",
+        "EmbyJav.iss",
+        "GPL-3.0",
+        "GitHub Actions",
+        "ImportLink",
+        "ImportPage",
+        "ImportService",
+        "ImportSettings",
+        "ImportSettingsPage",
+        "ImportTool",
+        "Inno Setup",
+        "Manifest",
+        "Override",
+        "PyInstaller",
+        "backend",
+        "build_plan",
+        "check_codes.py",
+        "cli.py",
+        "codes.py",
+        "configure",
+        "embyjav-tool.spec",
+        "execute.py",
+        "extract_code",
+        "fake_javsp.py",
+        "fake_scraper.py",
+        "import_settings.json",
+        "javsp",
+        "nightly",
+        "parse",
+        "plan.py",
+        "refreshLibrary",
+        "run_batch",
+        "scrape.py",
+        "scraper_overrides",
+        "service.py",
+        "settings_from_json",
+        "undo",
+        "windows.yml",
+        "导入",
+        "待导入",
+        "按需运行",
+        "撤回",
+        "替换"
+      ],
+      "sections": [
+        {
+          "title": "一图流",
+          "about": "从下载到 Emby 扫描：客户端、导入工具、刮削各做什么"
+        },
+        {
+          "title": "文件",
+          "about": "后端、刮削、打包、客户端各文件的职责"
+        },
+        {
+          "title": "设置（客户端传给导入工具的 JSON）",
+          "about": "字段、设置页选项与刮削设置的对应、存在哪"
+        },
+        {
+          "title": "JavSP 改了什么",
+          "about": "删掉的模块、scrape.py、configure、脏标签、javdb 登录"
+        },
+        {
+          "title": "关键规则",
+          "about": "命名、日期番号、数字前缀、先刮后移、跳过条件、移动方式、清单、冲突"
+        },
+        {
+          "title": "测试",
+          "about": "后端单测、客户端到 cli.py 的测试、真实刮削与打包验证"
+        },
+        {
+          "title": "怎么改 / 怎么新增",
+          "about": "加番号形态、加设置项、改刮削、发新版"
+        },
+        {
+          "title": "约定与禁止事项",
+          "about": "不动现有片库、密钥不进仓库、客户端不依赖导入、GPL"
+        }
+      ]
+    }
+  ]
+}

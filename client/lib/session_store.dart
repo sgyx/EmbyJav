@@ -15,6 +15,7 @@ class SessionStore {
   static const _themeMode = 'themeMode';
   static const _user = 'userName';
   static const _servers = 'recentServers';
+  static const _importSettings = 'importSettings';
   static const _unifiedTags = 'unifiedTags';
 
   Future<SharedPreferences> get _prefs => SharedPreferences.getInstance();
@@ -108,4 +109,11 @@ class SessionStore {
 
   Future<void> saveUnifiedTags(bool on) async =>
       (await _prefs).setBool(_unifiedTags, on);
+
+  /// 导入与刮削的设置（JSON，见 ImportSettings）。代理、翻译密钥也在里面，只存在本机。
+  Future<String?> importSettings() async =>
+      (await _prefs).getString(_importSettings);
+
+  Future<void> saveImportSettings(String json) async =>
+      (await _prefs).setString(_importSettings, json);
 }

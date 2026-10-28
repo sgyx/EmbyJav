@@ -8,12 +8,16 @@ class SideNavItem {
     required this.icon,
     required this.selected,
     required this.onTap,
+    this.badge = 0,
   });
 
   final String label;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
+
+  /// 大于 0 时图标右上角显示红点（导入页：有新下载等着处理）。
+  final int badge;
 }
 
 /// 左侧导航：离窗口边缘留一圈空、圆角的浮起面板，可以收成只剩图标的窄条。
@@ -174,7 +178,16 @@ class _NavTile extends StatelessWidget {
                 : MainAxisAlignment.center,
             children: [
               if (expanded) const SizedBox(width: 10),
-              Icon(item.icon, size: 18, color: item.selected ? t.ink : t.muted),
+              Badge(
+                isLabelVisible: item.badge > 0,
+                smallSize: 7,
+                backgroundColor: const Color(0xFFFF3B30),
+                child: Icon(
+                  item.icon,
+                  size: 18,
+                  color: item.selected ? t.ink : t.muted,
+                ),
+              ),
               if (expanded) ...[
                 const SizedBox(width: 10),
                 Expanded(

@@ -1,0 +1,327 @@
+import 'dart:convert';
+import 'dart:io';
+
+/// 导入工具：Windows 版客户端在本机按需运行它，读它打印的 JSON（输出约定见 backend/cli.py）。
+///
+/// 不常驻、不开端口（用户 2026-10-28 定：导入不需要实时，打开软件时手动点）。
+/// 安装版里它是随程序带的 `tools\embyjav-tool\embyjav-tool.exe`（Python 和刮削都打包在里面，用户不用装任何东西）；
+/// 开发时用仓库里的 `backend/cli.py`。设置由客户端写成 JSON 文件传给它（[settingsPath]），不读 .env。
+class ImportTool {
+  ImportTool({
+    required this.command,
+    required this.settingsPath,
+    this.environment = const {},
+  });
+
+  /// 启动命令的前半段：安装版是 `[embyjav-tool.exe]`，开发时是 `[python, …/backend/cli.py]`。
+  final List<String> command;
+
+  /// 客户端写的设置文件。
+  final String settingsPath;
+
+  /// 额外的环境变量（测试里用来换成假的刮削）。
+  final Map<String, String> environment;
+
+  static String _join(List<String> parts) => parts.join(Platform.pathSeparator);
+
+  /// 找导入工具：先找随安装包带的 exe，再找仓库里的 backend/cli.py（开发时）。找不到返回 null。
+  static Future<ImportTool?> locate({
+    required String settingsPath,
+    Map<String, String> environment = const {},
+  }) async {
+    final appDir = File(Platform.resolvedExecutable).parent.path;
+    final bundled = _join([
+      appDir,
+      'tools',
+      'embyjav-tool',
+      'embyjav-tool.exe',
+    ]);
+    if (File(bundled).existsSync()) {
+      return ImportTool(
+        command: [bundled],
+        settingsPath: settingsPath,
+        environment: environment,
+      );
+    }
+    // 开发时：从程序位置或当前目录往上找仓库
+    String? backend;
+    for (final start in [Platform.resolvedExecutable, Directory.current.path]) {
+      var dir = Directory(start).existsSync()
+          ? Directory(start)
+          : File(start).parent;
+      for (var i = 0; i < 10 && backend == null; i++) {
+        if (File(_join([dir.path, 'backend', 'cli.py'])).existsSync()) {
+          backend = _join([dir.path, 'backend']);
+        }
+        if (dir.parent.path == dir.path) break;
+        dir = dir.parent;
+      }
+    }
+    if (backend == null) return null;
+    final cli = _join([backend, 'cli.py']);
+    // 优先用仓库里的虚拟环境（装好了刮削要的包）；`python` 可能是 Python 2 或微软商店的占位程序，要实际看版本
+    for (final py in [
+      [
+        _join([backend, '.venv', 'Scripts', 'python.exe']),
+      ],
+      [
+        _join([backend, '.venv', 'bin', 'python']),
+      ],
+      ['py', '-3'],
+      ['python3'],
+      ['python'],
+    ]) {
+      try {
+        final r = await Process.run(py.first, [
+          ...py.skip(1),
+          '-c',
+          'import sys; print(sys.version_info >= (3, 10))',
+        ]);
+        if (r.exitCode == 0 && '${r.stdout}'.trim() == 'True') {
+          return ImportTool(
+            command: [...py, cli],
+            settingsPath: settingsPath,
+            environment: environment,
+          );
+        }
+      } on ProcessException {
+        // 没有这个命令，试下一个
+      }
+    }
+    throw ImportToolException('找不到 Python 3.10 以上（开发环境）；安装版不需要 Python');
+  }
+
+  /// 跑一个命令，返回最后一行 JSON。[onLine] 收到中间的进度行。
+  Future<Map<String, dynamic>> _run(
+    List<String> args, {
+    void Function(Map<String, dynamic>)? onLine,
+  }) async {
+    final process = await Process.start(
+      command.first,
+      [...command.skip(1), '--settings', settingsPath, ...args],
+      environment: {
+        'PYTHONIOENCODING': 'utf-8',
+        'PYTHONUTF8': '1',
+        ...environment,
+      },
+    );
+    final stderr = process.stderr.transform(utf8.decoder).join();
+    Map<String, dynamic>? last;
+    await for (final line
+        in process.stdout
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())) {
+      if (line.trim().isEmpty) continue;
+      final Map<String, dynamic> json;
+      try {
+        json = jsonDecode(line) as Map<String, dynamic>;
+      } on FormatException {
+        continue; // 不是 JSON 的输出（比如第三方库的提示）忽略
+      }
+      if (json.containsKey('progress')) {
+        onLine?.call(json);
+      } else {
+        last = json;
+      }
+    }
+    final code = await process.exitCode;
+    final err = await stderr;
+    if (last != null && last['error'] != null) {
+      throw ImportToolException(last['error'] as String);
+    }
+    if (code != 0 || last == null) {
+      final tail = err
+          .trim()
+          .split('\n')
+          .where((l) => l.trim().isNotEmpty)
+          .lastOrNull;
+      throw ImportToolException(
+        '导入工具出错（退出码 $code）${tail == null ? '' : '：$tail'}',
+      );
+    }
+    return last;
+  }
+
+  Future<ImportStatus> status() async =>
+      ImportStatus.fromJson(await _run(['status']));
+
+  Future<List<ImportItem>> plan() async => _items(await _run(['plan']));
+
+  /// 改番号（[code]）或冲突处理（[action]：replace / keep / skip / auto 恢复默认）；返回新的预览。
+  Future<List<ImportItem>> override(
+    String id, {
+    String? code,
+    String? action,
+  }) async => _items(
+    await _run([
+      'override',
+      id,
+      if (code != null) ...['--code', code],
+      if (action != null) ...['--action', action],
+    ]),
+  );
+
+  /// 执行导入。刮削一部要几十秒，[onProgress] 收到「刮削资料」「导入 ABP-123」这样的进度。
+  Future<ImportRun> runImport({
+    List<String>? ids,
+    void Function(String step)? onProgress,
+  }) async => ImportRun.fromJson(
+    await _run([
+      'import',
+      if (ids != null) ...['--ids', ids.join(',')],
+    ], onLine: (j) => onProgress?.call(j['progress'] as String)),
+  );
+
+  /// 撤回最近一批；返回没能复原的问题（通常为空）。
+  Future<List<String>> undo() async {
+    final body = await _run(['undo']);
+    return [for (final p in (body['problems'] as List? ?? const [])) '$p'];
+  }
+
+  List<ImportItem> _items(Map<String, dynamic> body) => [
+    for (final i in (body['items'] as List))
+      ImportItem.fromJson(i as Map<String, dynamic>),
+  ];
+}
+
+class ImportToolException implements Exception {
+  ImportToolException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+class ImportStatus {
+  ImportStatus({
+    required this.pending,
+    required this.unrecognized,
+    this.undoable,
+  });
+
+  factory ImportStatus.fromJson(Map<String, dynamic> j) => ImportStatus(
+    pending: (j['pending'] as num?)?.toInt() ?? 0,
+    unrecognized: (j['unrecognized'] as num?)?.toInt() ?? 0,
+    undoable: j['undoable'] as String?,
+  );
+
+  /// 可以导入的作品数。
+  final int pending;
+
+  /// 认不出番号、要手动填的文件数。
+  final int unrecognized;
+
+  /// 能撤回的最近一批的批次号。
+  final String? undoable;
+
+  /// 红点：有东西等着处理。
+  int get attention => pending + unrecognized;
+}
+
+class ImportFile {
+  ImportFile({
+    required this.source,
+    required this.targetName,
+    required this.size,
+  });
+
+  factory ImportFile.fromJson(Map<String, dynamic> j) => ImportFile(
+    source: j['source'] as String,
+    targetName: j['target_name'] as String,
+    size: (j['size'] as num?)?.toInt() ?? 0,
+  );
+
+  final String source;
+  final String targetName;
+  final int size;
+
+  /// 原文件名（不含目录）。后台程序在 Windows 上，路径分隔符是反斜杠。
+  String get sourceName => source.split(RegExp(r'[\\/]')).last;
+}
+
+/// 导入预览里的一部作品。字段和 backend/importer/plan.py 的 PlanItem 一一对应。
+class ImportItem {
+  ImportItem({
+    required this.id,
+    required this.status,
+    required this.code,
+    required this.versions,
+    required this.multiPart,
+    required this.vr,
+    required this.files,
+    required this.folder,
+    required this.conflicts,
+    required this.action,
+    required this.notes,
+  });
+
+  factory ImportItem.fromJson(Map<String, dynamic> j) => ImportItem(
+    id: j['id'] as String,
+    status: j['status'] as String,
+    code: j['code'] as String?,
+    versions: [for (final v in (j['versions'] as List? ?? const [])) '$v'],
+    multiPart: j['multi_part'] == true,
+    vr: j['vr'] == true,
+    files: [
+      for (final f in (j['files'] as List? ?? const []))
+        ImportFile.fromJson(f as Map<String, dynamic>),
+    ],
+    folder: j['folder'] as String?,
+    conflicts: [for (final c in (j['conflicts'] as List? ?? const [])) '$c'],
+    action: j['action'] as String? ?? 'skip',
+    notes: [for (final n in (j['notes'] as List? ?? const [])) '$n'],
+  );
+
+  final String id;
+
+  /// ready / downloading / unrecognized / skipped
+  final String status;
+  final String? code;
+  final List<String> versions;
+  final bool multiPart;
+  final bool vr;
+  final List<ImportFile> files;
+  final String? folder;
+  final List<String> conflicts;
+
+  /// import / replace / keep / skip
+  final String action;
+  final List<String> notes;
+
+  int get totalSize => files.fold(0, (s, f) => s + f.size);
+}
+
+class ImportResult {
+  ImportResult({
+    required this.code,
+    required this.status,
+    required this.message,
+  });
+
+  factory ImportResult.fromJson(Map<String, dynamic> j) => ImportResult(
+    code: j['code'] as String? ?? '',
+    status: j['status'] as String? ?? '',
+    message: j['message'] as String? ?? '',
+  );
+
+  final String code;
+
+  /// done / failed / skipped
+  final String status;
+  final String message;
+}
+
+class ImportRun {
+  ImportRun({required this.batch, required this.results});
+
+  factory ImportRun.fromJson(Map<String, dynamic> j) => ImportRun(
+    batch: j['batch'] as String? ?? '',
+    results: [
+      for (final r in (j['results'] as List? ?? const []))
+        ImportResult.fromJson(r as Map<String, dynamic>),
+    ],
+  );
+
+  final String batch;
+  final List<ImportResult> results;
+}
