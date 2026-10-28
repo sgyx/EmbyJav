@@ -40,15 +40,18 @@ void main() {
     late HttpServer server;
     late Directory dir;
     var hits = 0;
+    var status = 200;
 
     setUp(() async {
       hits = 0;
+      status = 200;
       dir = await Directory.systemTemp.createTemp('img_cache_test');
       EmbyImageCache.instance.directoryOverride = dir;
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((r) async {
         hits++;
-        r.response.add([1, 2, 3, 4]);
+        r.response.statusCode = status;
+        if (status == 200) r.response.add([1, 2, 3, 4]);
         await r.response.close();
       });
     });
@@ -71,6 +74,39 @@ void main() {
       );
       expect(hits, 1);
       expect(await EmbyImageCache.instance.size(), 4);
+    });
+
+    test('取不到的图记一天，期间不再请求；连不上的不记', () async {
+      status = 500;
+      final url =
+          'http://127.0.0.1:${server.port}/emby/Items/8/Images/Primary?maxWidth=240&tag=t1';
+      final key = EmbyImageCache.keyFor(url)!;
+      await expectLater(
+        EmbyImageCache.instance.load(url, key),
+        throwsA(isA<HttpException>()),
+      );
+      await expectLater(
+        EmbyImageCache.instance.load(url, key),
+        throwsA(isA<HttpException>()),
+      );
+      expect(hits, 1);
+      // 记录没了（设置里清除缓存）就重新请求；补了头像也会因为 tag 变了而重新请求
+      File('${dir.path}/$key.failed').deleteSync();
+      status = 200;
+      expect(await EmbyImageCache.instance.load(url, key), [1, 2, 3, 4]);
+      expect(hits, 2);
+
+      const offline =
+          'http://127.0.0.1:1/emby/Items/9/Images/Primary?maxWidth=240&tag=t1';
+      await expectLater(
+        EmbyImageCache.instance.load(offline, EmbyImageCache.keyFor(offline)!),
+        throwsA(anything),
+      );
+      expect(
+        File('${dir.path}/${EmbyImageCache.keyFor(offline)}.failed')
+            .existsSync(),
+        isFalse,
+      );
     });
   });
 }

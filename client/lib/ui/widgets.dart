@@ -18,6 +18,10 @@ double pagePadding(BuildContext context) =>
 /// 读数类文字（数量、时长、日期）用等宽数字，数字变化时不跳动。
 const tabular = [FontFeature.tabularFigures()];
 
+/// 竖版海报一律按这个宽度向 Emby 要。宽度是图片缓存键的一部分（emby/image_cache.dart），
+/// 片库卡片和厂牌、系列列表的小封面用同一个宽度，同一张海报只下载、只存一份。显示得小的地方用 decodeWidth 缩小解码。
+const posterFetchWidth = 360;
+
 String formatDuration(Duration d) {
   final h = d.inHours;
   final m = (d.inMinutes % 60).toString().padLeft(2, '0');
@@ -609,7 +613,7 @@ class PosterCard extends StatelessWidget {
         children: [
           Expanded(
             child: _Cover(
-              url: client.imageUrl(work.item, maxWidth: 360),
+              url: client.imageUrl(work.item, maxWidth: posterFetchWidth),
               decodeWidth: 360,
               work: work,
               progress: work.inProgress ? work.progress : null,
@@ -675,10 +679,14 @@ class PersonAvatar extends StatelessWidget {
   final EmbyClient client;
   final double radius;
 
+  /// 头像一律按这个宽度向 Emby 要图。宽度是缓存键的一部分，以前按显示大小要（演员页还是按窗口宽度算的），
+  /// 换个窗口大小、换个页面就是另一个键，同一位演员反复下载（2026-10-28 发现）。头像本来就小，统一一个宽度，一位演员只存一份。
+  static const fetchWidth = 240;
+
   @override
   Widget build(BuildContext context) {
     final t = AppTokens.of(context);
-    final url = client.personImageUrl(person, maxWidth: (radius * 4).round());
+    final url = client.personImageUrl(person, maxWidth: fetchWidth);
     return CircleAvatar(
       radius: radius,
       backgroundColor: t.sunk,
@@ -1004,7 +1012,11 @@ class GroupTile extends StatelessWidget {
                       Expanded(
                         child: i < covers.length
                             ? NetImage(
-                                client.imageUrl(covers[i].item, maxWidth: 240),
+                                client.imageUrl(
+                                  covers[i].item,
+                                  maxWidth: posterFetchWidth,
+                                ),
+                                // 格子小，按 240 解码省内存；磁盘上和片库卡片共用 360 那张
                                 decodeWidth: 240,
                               )
                             : const SizedBox.shrink(),

@@ -24,6 +24,12 @@ class EmbyImageCache {
 
   Directory? _dir;
 
+  /// 取不到的图（Emby 返回 404、500）记这么久，期间不再请求。
+  /// 演员头像是外部网址、NAS 连不上那个网站时，Emby 每次都要等那个网站超时再返回 500，
+  /// 不记的话每次打开、每次滚动都重新等一遍，界面上一直是灰色占位（2026-10-28 发现）。
+  /// 键里有 Emby 的图片 tag，补了头像 tag 就变了，不受这个记录影响。
+  static const failureTtl = Duration(days: 1);
+
   final HttpClient _http = HttpClient()
     // 和 EmbyClient 一样直连，不走系统代理
     ..findProxy = ((_) => 'DIRECT')
@@ -71,12 +77,22 @@ class EmbyImageCache {
     if (await file.exists()) {
       return file.readAsBytes();
     }
+    final failed = File('${file.path}.failed');
+    if (await failed.exists() &&
+        DateTime.now().difference(await failed.lastModified()) < failureTtl) {
+      throw HttpException('图片之前取不到，暂不重试', uri: Uri.parse(url));
+    }
     final request = await _http.getUrl(Uri.parse(url));
     final response = await request.close();
     if (response.statusCode != 200) {
       await response.drain<void>();
+      // 只记服务器明确回了错误的；连不上（断网、换地址）不记，下次照常重试
+      if (response.statusCode >= 400) {
+        await failed.writeAsString('${response.statusCode}');
+      }
       throw HttpException('图片 ${response.statusCode}', uri: Uri.parse(url));
     }
+    if (await failed.exists()) await failed.delete();
     final bytes = await consolidateHttpClientResponseBytes(response);
     if (bytes.isEmpty) throw HttpException('图片为空', uri: Uri.parse(url));
     // 先写临时文件再改名：写到一半被打断时不会留下半张图
