@@ -31,6 +31,7 @@ void main() {
       settingsPath: settingsFile.path,
       environment: {
         'EMBYJAV_TEST_SCRAPER': '$repo/backend/tests/fake_scraper.py',
+        'EMBYJAV_TEST_RELEASES': '$repo/backend/tests/fake_releases.py',
       },
     ))!;
   });
@@ -112,6 +113,28 @@ void main() {
     final batch = list.batches.singleWhere((b) => b.kind == 'cleanup');
     expect((batch.undone, batch.videos), (true, 0));
     expect((await tool.deleteBackup(batch)).batches, isEmpty);
+  });
+
+  test('检查新片：演员名有日文，走请求文件；一位出错不影响别人', () async {
+    final steps = <String>[];
+    final check = await tool.releases([
+      {
+        'name': '三上悠亜',
+        'source_id': '',
+        'since': '2026-08-29',
+        'codes': ['SSIS-001'],
+      },
+      {'name': '没这个人', 'source_id': '', 'since': '', 'codes': <String>[]},
+    ], onProgress: steps.add);
+    expect(steps, ['三上悠亜（1/2）', '没这个人（2/2）']);
+    final mikami = check.actors.first;
+    expect(mikami.sourceId, 'okq');
+    expect(mikami.releases.map((r) => r.code), contains('SONE-999'));
+    expect(
+      mikami.releases.firstWhere((r) => r.code == 'OFJE-667').compilation,
+      isTrue,
+    );
+    expect(check.actors.last.error, contains('找不到'));
   });
 
   test('没设置文件夹给中文原因', () async {

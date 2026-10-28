@@ -70,6 +70,19 @@ class LibraryRepository {
     WorkQuery(sort: WorkSort.dateAdded, flags: {if (vr == true) WorkFlag.vr}),
   ).where((w) => vr != false || !w.isVr).take(limit).toList();
 
+  /// 这位演员在库里的几部片的番号，最近入库的在前。检查新片时来源网站按它认人（同名、改名都靠它分清）。
+  List<String> codesOf(String actor, {int limit = 3}) {
+    final list = works.where((w) => w.actors.contains(actor)).toList()
+      ..sort(
+        (a, b) =>
+            (b.dateAdded ?? DateTime(0)).compareTo(a.dateAdded ?? DateTime(0)),
+      );
+    return [for (final w in list.take(limit)) w.code];
+  }
+
+  /// 库里所有作品的番号（规范化后），想要清单对账用。
+  Set<String> codeKeys() => {for (final w in works) codeKey(w.code)};
+
   /// 常看演员：按观看次数，其次按作品数。
   List<ActorStat> topActors({int limit = 12}) {
     final list = [...actorStats()]

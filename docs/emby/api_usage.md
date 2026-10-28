@@ -21,6 +21,14 @@
   │        GET /Items/{id}/Images/Primary?tag=…        竖版海报 / 演员头像（personId）
   │        GET /Items/{id}/Images/Backdrop/0?tag=…     横版封面（backdropUrl）
   │
+  ├─ 存数据 GET/POST /DisplayPreferences/{id}?UserId=…&Client=embyjav   本程序的自定义设置（customPrefs，想要清单和订阅）
+  │
+  ├─ 管理  GET /Users/{uid}                             是不是管理员（isAdministrator）
+  │        GET /Items/{personId}/Images                 演员头像存在哪（primaryImagePath）
+  │        POST /Items/{personId}/Images/Primary        上传头像，请求体是 base64（uploadPrimaryImage）
+  │        DELETE /Items/{personId}/Images/Primary      删除头像（405 时退回 POST …/Delete）
+  │        POST /Library/Refresh                        让 Emby 扫描（导入、撤回后）
+  │
   └─ 播放  POST /Items/{id}/PlaybackInfo               取 MediaSourceId + PlaySessionId + 外挂字幕
            GET  /Videos/{id}/{媒体源}/Subtitles/{序号}/Stream.{格式}   外挂字幕（给 media_kit）
            GET  /Videos/{id}/stream?Static=true&…       原始文件直传（给 media_kit）

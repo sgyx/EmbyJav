@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
-from . import backups, health
+from . import backups, health, releases
 from .execute import Scraper, Settings, latest_batch, run_batch, undo
 from .plan import Override, PlanItem, build_plan
 
@@ -103,6 +103,10 @@ class ImportService:
 
     def undo_clean(self) -> dict:
         return health.undo_latest(self._cleanup_backup)
+
+    # ---- 检查订阅演员的新片（importer/releases.py）。只返回列表，并进想要清单由客户端做
+    def releases(self, actors: list[dict], progress: Callable[[str], None] | None = None) -> dict:
+        return releases.check(actors, releases.get_source(self.settings.scraper), progress)
 
     # ---- 备份管理（importer/backups.py）。导入、清理、补 tvshow.nfo 的备份都在这一个目录下
     def backups(self) -> dict:

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../backend/import_tool.dart';
+import '../library/work.dart';
 import 'app_shell.dart';
 import 'import_settings_page.dart';
 import 'theme.dart';
@@ -123,6 +124,14 @@ class _ImportPageState extends State<ImportPage> {
       if (mounted) setState(() => _lastRun = run);
       if (run.results.any((r) => r.status == 'done')) {
         await _refreshEmby();
+        // 想要清单里刚导入的标为已入库。Emby 还在扫描，片库里暂时没有，直接按这批的番号标
+        final done = {
+          for (final r in run.results)
+            if (r.status == 'done') codeKey(r.code),
+        };
+        widget.services.wants
+            .reconcile({...widget.services.repo.codeKeys(), ...done})
+            .catchError((_) {});
       }
     } finally {
       if (mounted) setState(() => _step = null);

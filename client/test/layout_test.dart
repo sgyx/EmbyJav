@@ -5,6 +5,7 @@ import 'package:localemby/backend/import_tool.dart';
 import 'package:localemby/emby/models.dart';
 import 'package:localemby/library/avatar_fill.dart';
 import 'package:localemby/library/library_repository.dart';
+import 'package:localemby/library/wants.dart';
 import 'package:localemby/library/work.dart';
 import 'package:localemby/session_store.dart';
 import 'package:localemby/ui/actors_page.dart';
@@ -21,6 +22,7 @@ import 'package:localemby/ui/side_nav.dart';
 import 'package:localemby/ui/tag_review_page.dart';
 import 'package:localemby/ui/theme.dart';
 import 'package:localemby/ui/vr_page.dart';
+import 'package:localemby/ui/wants_page.dart';
 import 'package:localemby/ui/widgets.dart';
 import 'package:localemby/ui/work_detail_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -111,6 +113,32 @@ void main() {
     '设置': (s) => SettingsPage(services: s, onReload: () async {}),
     '标签整理': (s) => TagReviewPage(services: s),
     '演员头像': (s) => AvatarPage(services: s, onReload: () async {}),
+    '想要（读不到）': (s) => WantsPage(services: s),
+    '想要': (s) {
+      final long = 'とても長い日本語のタイトルがここに入ります。8K画質×ほぼノーカット×リアルSEXを実現！';
+      s.wants.data.value = WantsData(
+        items: [
+          for (final (i, st) in WantStatus.values.indexed)
+            WantItem(
+              code: 'ABCDEFG-${1000 + i}',
+              title: long,
+              actors: ['とても長い名前の女優さんテスト（旧芸名・別名義あり）', '石原希望'],
+              date: '2026-10-20',
+              source: i == 0 ? '石原希望' : '',
+              added: DateTime(2026, 10, 28),
+              status: st,
+            ),
+        ],
+        subs: [
+          Subscription(
+            name: '石原希望',
+            since: '2026-08-29',
+            lastChecked: DateTime(2026, 10, 28, 20),
+          ),
+        ],
+      );
+      return WantsPage(services: s);
+    },
     '片库体检': (s) => LibraryHealthPage(
       services: s,
       initialReport: HealthReport(

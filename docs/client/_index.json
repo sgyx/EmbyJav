@@ -189,6 +189,59 @@
           "about": "改间隔、切音轨、切版本、标记已看"
         }
       ]
+    },
+    {
+      "file": "wants.md",
+      "summary": "想要清单与演员订阅（P5）：存在 Emby 的 DisplayPreferences 里各设备共用；订阅起点、合集、对账、红点规则；检查新片（Windows 版，导入工具 releases）；新片来源待用户决定（JavBus 要绕验证）；文件与测试。",
+      "keywords": [
+        "想要",
+        "订阅",
+        "wants",
+        "WantsStore",
+        "WantsRules",
+        "DisplayPreferences",
+        "CustomPrefs",
+        "releases",
+        "库外作品",
+        "检查新片",
+        "红点",
+        "reconcile",
+        "mergeReleases",
+        "JavBus",
+        "来源",
+        "P5",
+        "web_image"
+      ],
+      "sections": [
+        {
+          "title": "一图流",
+          "about": "订阅、手动添加、检查新片、对账各从哪来、存到哪"
+        },
+        {
+          "title": "为什么存在 Emby 里",
+          "about": "没有常驻服务器时各设备共用一份数据的办法和限制"
+        },
+        {
+          "title": "规则",
+          "about": "订阅起点、不自动加的情况、合集、不要了与删除、红点"
+        },
+        {
+          "title": "新片来源（待用户决定）",
+          "about": "接口、JavBus 试验结果和为什么没接、可选方向"
+        },
+        {
+          "title": "文件",
+          "about": "各文件职责"
+        },
+        {
+          "title": "测试",
+          "about": "单测命令和没验证的部分"
+        },
+        {
+          "title": "约定与禁止事项",
+          "about": "不另存本机、接口层不放业务、不擅自绕验证、兼容旧数据"
+        }
+      ]
     }
   ]
 }

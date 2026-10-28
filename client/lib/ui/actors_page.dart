@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../library/library_repository.dart';
+import '../library/wants.dart';
 import 'app_shell.dart';
+import 'wants_actions.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'work_collection_page.dart';
@@ -171,8 +173,8 @@ class ActorTile extends StatelessWidget {
   }
 }
 
-/// 演员页：头像、统计、常合作演员，下面是作品网格（默认按发行日期）。
-/// 别名、订阅新片、库外新片要等小数据库（P5）。
+/// 演员页：头像、统计、订阅新片、常合作演员，下面是作品网格（默认按发行日期）。
+/// 库外作品只在 Windows 版里能查（要用导入工具）。
 Widget actorPage(AppServices s, String name) {
   final works = s.repo.query(WorkQuery(actor: name));
   return WorkCollectionPage(
@@ -241,6 +243,8 @@ class _ActorHeader extends StatelessWidget {
                         fontFeatures: tabular,
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    _SubscribeRow(services: services, name: name),
                   ],
                 ),
               ),
@@ -284,4 +288,70 @@ class _ActorHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 订阅新片（各设备都能点，存在 Emby 里）、库外作品（只在 Windows 版里有）。
+class _SubscribeRow extends StatelessWidget {
+  const _SubscribeRow({required this.services, required this.name});
+
+  final AppServices services;
+  final String name;
+
+  Future<void> _toggle(BuildContext context, bool subscribed) async {
+    try {
+      await services.wants.update((d) {
+        subscribed
+            ? WantsRules.unsubscribe(d, name)
+            : WantsRules.subscribe(d, name);
+        return true;
+      });
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              subscribed
+                  ? '已取消订阅 $name'
+                  : '已订阅 $name：最近两个月和以后的新片，在 Windows 版点「检查新片」后会进想要清单',
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('没能保存订阅：$e')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<WantsData?>(
+    valueListenable: services.wants.data,
+    builder: (context, d, _) {
+      final subscribed = d?.sub(name) != null;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          subscribed
+              ? FilledButton.tonalIcon(
+                  icon: const Icon(Icons.notifications_active, size: 18),
+                  label: const Text('已订阅'),
+                  onPressed: () => _toggle(context, true),
+                )
+              : OutlinedButton.icon(
+                  icon: const Icon(Icons.notifications_none, size: 18),
+                  label: const Text('订阅新片'),
+                  onPressed: () => _toggle(context, false),
+                ),
+          if (canCheckReleases)
+            OutlinedButton.icon(
+              icon: const Icon(Icons.travel_explore, size: 18),
+              label: const Text('库外作品'),
+              onPressed: () => showActorReleases(context, services, name),
+            ),
+        ],
+      );
+    },
+  );
 }

@@ -25,6 +25,16 @@ Gfriends 多个目录都有同一人时取哪张（现在是优先 `AI-Fix`，�
 已知一类坏头像（2026-10-28 实测）：部分演员的图片在 Emby 里是外链（如 `seejav.cyou`），NAS 不走代理连不上，
 Emby 请求图片时直接返回 500，客户端显示灰色占位。摸底时把这类单独统计出来，用 Gfriends 补成本地图片。
 
+### [2026-10-28] 检查新片：r18.dev 是个人站点
+
+用户比较后选定 r18.dev（作品列表）+ jav321（演员名换编号），都是公开页面、不用过验证（`docs/client/wants.md`「新片来源」）。
+r18.dev 哪天停了：现在会自动退回 jav321 演员页（慢）；长期备选是申请 DMM 官方 API。无码片（一本道、加勒比）订阅不到，只能手动加。
+
+### [2026-10-28] 想要清单存进 Emby 的 DisplayPreferences 待实测
+
+`/DisplayPreferences/embyjav-wants?UserId=…&Client=embyjav` 读写在假 Emby 上测过，真实 Emby 4.9 上没试。
+验证：在一台设备订阅一位演员、手动加一个番号，到另一台设备打开「想要」看是否一样。
+
 ### [2026-10-28] Windows 安装包和导入待实测
 
 代码完成：JavSP 已并入（`backend/javsp/`），导入工具打包成 exe 随安装程序带，设置都在客户端里。

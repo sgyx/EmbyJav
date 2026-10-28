@@ -47,6 +47,7 @@ AppShell（ui/app_shell.dart）
 | `client/lib/emby/models.dart` | `EmbyItem`、`EmbyPerson`、`PlaybackTicket`、`ExternalSubtitle` |
 | `client/lib/library/work.dart` | **JAV 专属**：`codeKey` / `searchKey` 番号规范化、`WorkVersion`（从文件夹或文件名后缀认版本）、`Work`（同番号合并的一部作品）、`groupWorks` |
 | `client/lib/library/library_repository.dart` | **JAV 专属**：一次读完媒体库、按番号归并、本地筛选 / 排序 / 搜索（`query` 可限定在一组作品里）、继续观看、演员统计与常合作演员、厂牌分组、系列（合集）读取与反查、标签整理开关 |
+| `client/lib/library/wants.dart`、`web_image.dart` | **JAV 专属**：想要清单和订阅的数据、规则、存进 Emby（`WantsStore`）；库外作品封面（走代理、落盘）。见 `docs/client/wants.md` |
 | `client/lib/library/avatar_fill.dart`、`gfriends.dart` | **JAV 专属**：补演员头像（检查、补、撤回最近一批，清单在程序数据目录 `avatar_backup/`）；Gfriends 索引和下载，访问 GitHub 单独配代理。见 `docs/tools/gfriends_avatars.md` |
 | `client/lib/library/tag_map.dart` | **JAV 专属**：标签整理规则（拆分、繁简 / 日文新字体转换、同义词、丢弃表），见下文「演员、厂牌、系列、标签」 |
 | `client/lib/player/playback_session.dart` | 播放、上报、字幕，见 `docs/client/playback.md` |
@@ -58,6 +59,7 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/search_page.dart` | 输入即搜；顶部是和一级页面同款的胶囊输入框 |
 | `client/lib/ui/settings_page.dart` | 服务器（更换地址）、重新读取片库、导入与刮削入口、片库体检、备份入口（Windows）、演员头像入口、图片缓存（占用 / 清除）、标签整理入口、外观（跟随系统 / 浅色 / 深色）、退出登录 |
 | `client/lib/ui/library_health_page.dart` | 设置 → 片库体检（只在 Windows 上有）：按类列出杂项和问题文件，勾选的移到备份，撤回上次清理。见 `docs/backend/health.md` |
+| `client/lib/ui/wants_page.dart`、`wants_actions.dart` | 想要页（检查新片、手动添加、订阅管理、三个分组）；检查新片、演员页「库外作品」、共用的 `WantRow`。见 `docs/client/wants.md` |
 | `client/lib/ui/backups_page.dart` | 设置 → 备份（只在 Windows 上有）：按类列出导入、片库体检、补 tvshow.nfo 的备份批次，删除（有视频的要多勾一下确认） |
 | `client/lib/ui/avatar_page.dart` | 设置 → 演员头像：代理、检查（进度、四种状态统计、要补的演员列表）、补全 / 先补 20 位、撤回上一批；不是管理员时只能检查 |
 | `client/lib/ui/actors_page.dart` | 演员列表（按名字过滤、按作品数 / 最近入库 / 名字排序、头像覆盖率）、`ActorTile`、演员页（`actorPage`：头像、统计、常合作演员 + 作品网格） |

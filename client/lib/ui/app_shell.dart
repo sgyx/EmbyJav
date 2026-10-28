@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../emby/emby_client.dart';
 import '../emby/models.dart';
 import '../library/library_repository.dart';
+import '../library/wants.dart';
 import '../library/work.dart';
 import '../platform.dart';
 import '../session_store.dart';
@@ -17,6 +18,7 @@ import 'login_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'vr_page.dart';
+import 'wants_page.dart';
 import 'side_nav.dart';
 import 'widgets.dart';
 import 'work_collection_page.dart';
@@ -25,7 +27,8 @@ import 'work_detail_page.dart';
 /// 各页面共用的东西：Emby 连接、片库、本地设置。
 class AppServices {
   AppServices({required this.client, required this.store, required this.repo})
-    : imports = ImportLink(store);
+    : imports = ImportLink(store),
+      wants = WantsStore(client);
 
   final EmbyClient client;
   final SessionStore store;
@@ -33,6 +36,9 @@ class AppServices {
 
   /// 导入工具（只在 Windows 上有）。
   final ImportLink imports;
+
+  /// 想要清单和订阅（存在 Emby 里，各设备共用）。
+  final WantsStore wants;
 
   Future<void> openWork(BuildContext context, Work work) =>
       Navigator.of(context).push(
@@ -184,9 +190,12 @@ class _AppShellState extends State<AppShell> {
         store: widget.store,
         repo: repo,
       );
-      // 待导入数变了就重画侧栏红点
+      // 待导入数、想要清单里没看过的数变了就重画红点
       services.imports.status.addListener(_onImports);
       services.imports.init().ignore();
+      services.wants.data.addListener(_onImports);
+      // 想要清单存在 Emby 里：启动时读一次，顺便把已经入库的标掉（读不到只影响想要页，不影响浏览）
+      services.wants.reconcile(repo.codeKeys()).catchError((_) {});
       setState(() => _services = services);
     } on EmbyUnreachableException catch (e) {
       // 连不上多半是地址不对（在外面还用着内网地址），回登录页换地址；令牌还在，不用重输密码
@@ -209,6 +218,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     _services?.imports.status.removeListener(_onImports);
+    _services?.wants.data.removeListener(_onImports);
     super.dispose();
   }
 
@@ -225,6 +235,10 @@ class _AppShellState extends State<AppShell> {
     final repo = _services?.repo;
     await repo?.load();
     repo?.loadSeries().ignore();
+    // 导入的新片读进来了，想要清单里对应的标为已入库
+    if (repo != null) {
+      _services?.wants.reconcile(repo.codeKeys()).catchError((_) {});
+    }
     setState(() => _homeVersion++);
   }
 
@@ -256,7 +270,7 @@ class _AppShellState extends State<AppShell> {
       key: ValueKey('series$_homeVersion'),
       child: s.seriesPage(),
     ),
-    _Dest.wants => const _ComingSoon('想要', 'P5'),
+    _Dest.wants => WantsPage(services: s),
     _Dest.imports => ImportPage(services: s, onReload: _reload),
   };
 
@@ -322,7 +336,11 @@ class _AppShellState extends State<AppShell> {
         icon: d == _dest ? d.selectedIcon : d.icon,
         selected: d == _dest,
         onTap: () => setState(() => _dest = d),
-        badge: d == _Dest.imports ? imports?.attention ?? 0 : 0,
+        badge: switch (d) {
+          _Dest.imports => imports?.attention ?? 0,
+          _Dest.wants => s.wants.data.value?.unseen ?? 0,
+          _ => 0,
+        },
       );
       return Scaffold(
         body: Row(
@@ -358,27 +376,17 @@ class _AppShellState extends State<AppShell> {
         destinations: [
           for (final d in _mobileDests)
             NavigationDestination(
-              icon: Icon(d.icon),
+              icon: Badge(
+                isLabelVisible:
+                    d == _Dest.wants && (s.wants.data.value?.unseen ?? 0) > 0,
+                smallSize: 7,
+                child: Icon(d.icon),
+              ),
               selectedIcon: Icon(d.selectedIcon),
               label: d.label,
             ),
         ],
       ),
-    );
-  }
-}
-
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon(this.title, this.phase);
-
-  final String title;
-  final String phase;
-
-  @override
-  Widget build(BuildContext context) {
-    return PageScaffold(
-      title: title,
-      body: Center(child: Text('「$title」在 $phase 阶段实现')),
     );
   }
 }

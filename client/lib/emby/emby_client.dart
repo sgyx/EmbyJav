@@ -277,6 +277,37 @@ class EmbyClient {
     _decode(res);
   }
 
+  /// 本程序在 Emby 里按用户存的自定义设置（Emby 的 DisplayPreferences.CustomPrefs，键值都是字符串）。
+  /// 没有自己的服务器时，靠它让手机、Mac、Windows 看到同一份数据（想要清单、订阅）。
+  /// 用自己的 Id 和 Client 名，不会碰到 Emby 网页端自己的设置。
+  static const _prefsClient = 'embyjav';
+
+  Future<Map<String, String>> customPrefs(String id) async {
+    final body = await _get('/DisplayPreferences/$id', {
+      'UserId': userId,
+      'Client': _prefsClient,
+    });
+    final prefs = (body as Map?)?['CustomPrefs'] as Map?;
+    return {
+      for (final e in (prefs ?? const {}).entries) '${e.key}': '${e.value}',
+    };
+  }
+
+  /// 整份替换 [id] 下的自定义设置。Emby 的接口要完整的对象，先读回来再改 CustomPrefs。
+  Future<void> saveCustomPrefs(String id, Map<String, String> prefs) async {
+    final query = {'UserId': userId, 'Client': _prefsClient};
+    final current =
+        (await _get('/DisplayPreferences/$id', query) as Map?)
+            ?.cast<String, dynamic>() ??
+        <String, dynamic>{};
+    await _post('/DisplayPreferences/$id', {
+      ...current,
+      'Id': id,
+      'Client': _prefsClient,
+      'CustomPrefs': prefs,
+    }, query);
+  }
+
   /// 看到一半的条目（影片或多段片的某一段），最近播放的在前。
   Future<List<EmbyItem>> resumeItems(String parentId, {int limit = 40}) async {
     final body = await _get('/Users/$userId/Items/Resume', {

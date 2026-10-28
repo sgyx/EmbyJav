@@ -24,6 +24,8 @@ Mac：用户把 _survey 打包发回 → 解压到 _survey_in*/ 分析 → 结�
 | `tools/emby_find.py` | 按路径或名称找 Emby 条目，打印类型、外部 ID、演员、厂牌、标签 | 只读 |
 | `tools/series_nfo.py` | 多段片补 `tvshow.nfo`，见 `docs/tools/series_nfo.md` | **默认预览，`--apply` 才写** |
 | `tools/gfriends_avatars.py` | 演员头像覆盖率统计，缺的和外链坏的用 Gfriends 补，见 `docs/tools/gfriends_avatars.md`。需要能访问 GitHub | **默认只读，`--apply` 才上传到 Emby** |
+| `tools/check_emby_features.py` | 对真实 Emby 自检新功能要用的接口：管理员、想要清单的存储（DisplayPreferences 读写）、演员头像接口。见 `docs/Windows夜间测试.md` 4.1 | 只读，唯一写的是测试用的显示偏好 `embyjav-selftest` |
+| `tools/make_test_sandbox.py` | 在 NAS 上搭测试用的下载文件夹 + 片库（假视频、真番号）和给导入工具用的设置，`--reset` 整个删掉（只认自己建的）。见 `docs/Windows夜间测试.md` 4.2 | 只在指定的测试目录里建文件 |
 | `tools/common.py` | 读 `.env`、宽松的番号正则 `CODE_RE`、文件夹 / 文件命名形态分类 | — |
 | `run_survey.bat` | 找 Python（先 `py -3` 再 `python`），依次跑两个摸底脚本 | — |
 | `tools/check_docs.py` | 知识库自检，在 Mac 上跑，**不打进**给 Windows 的 zip | 只读 |

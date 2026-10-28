@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../library/wants.dart' show Release;
+
 /// 导入工具：Windows 版客户端在本机按需运行它，读它打印的 JSON（输出约定见 backend/cli.py）。
 ///
 /// 不常驻、不开端口（用户 2026-10-28 定：导入不需要实时，打开软件时手动点）。
@@ -199,6 +201,26 @@ class ImportTool {
   /// 真的删掉一批备份；返回删完后的列表。
   Future<BackupList> deleteBackup(BackupBatch b) async =>
       BackupList.fromJson(await _run(['backup-delete', b.kind, b.name]));
+
+  /// 检查订阅演员的新片。演员名有日文，写进请求文件传过去（放在设置文件旁边），不放命令行。
+  /// [actors]：`{name, source_id, since, codes}`，codes 是这位演员在库里的几部片的番号（来源网站按它认人）。
+  /// [onProgress] 收到「三上悠亜（1/5）」这样的进度。
+  Future<ReleaseCheck> releases(
+    List<Map<String, Object>> actors, {
+    void Function(String step)? onProgress,
+  }) async {
+    final request = File(
+      '${File(settingsPath).parent.path}${Platform.pathSeparator}releases_request.json',
+    );
+    await request.writeAsString(jsonEncode({'actors': actors}));
+    return ReleaseCheck.fromJson(
+      await _run([
+        'releases',
+        '--request',
+        request.path,
+      ], onLine: (j) => onProgress?.call(j['progress'] as String)),
+    );
+  }
 
   List<ImportItem> _items(Map<String, dynamic> body) => [
     for (final i in (body['items'] as List))
@@ -536,4 +558,47 @@ class BackupList {
   final List<BackupBatch> batches;
 
   int get totalSize => batches.fold(0, (s, b) => s + b.size);
+}
+
+/// 检查新片的结果（backend/importer/releases.py 的 check）。
+class ReleaseCheck {
+  ReleaseCheck({required this.source, required this.actors});
+
+  factory ReleaseCheck.fromJson(Map<String, dynamic> j) => ReleaseCheck(
+    source: j['source'] as String? ?? '',
+    actors: [
+      for (final a in (j['actors'] as List? ?? const []))
+        ActorReleases.fromJson(a as Map<String, dynamic>),
+    ],
+  );
+
+  final String source;
+  final List<ActorReleases> actors;
+}
+
+class ActorReleases {
+  ActorReleases({
+    required this.name,
+    required this.sourceId,
+    required this.note,
+    required this.error,
+    required this.releases,
+  });
+
+  factory ActorReleases.fromJson(Map<String, dynamic> j) => ActorReleases(
+    name: j['name'] as String,
+    sourceId: j['source_id'] as String? ?? '',
+    note: j['note'] as String? ?? '',
+    error: j['error'] as String? ?? '',
+    releases: [
+      for (final r in (j['releases'] as List? ?? const []))
+        Release.fromJson(r as Map<String, dynamic>),
+    ],
+  );
+
+  final String name;
+  final String sourceId;
+  final String note;
+  final String error;
+  final List<Release> releases;
 }
