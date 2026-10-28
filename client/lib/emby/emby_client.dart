@@ -18,7 +18,8 @@ class EmbyClient {
     this.token = '',
   }) : server = _normalize(server);
 
-  static const clientName = 'localemby';
+  /// Emby 后台「设备」里显示的应用名。
+  static const clientName = 'EmbyJav';
   static const clientVersion = '0.1.0';
 
   /// 形如 `http://100.x.x.x:8096`，不带结尾的 `/` 和 `/emby`。

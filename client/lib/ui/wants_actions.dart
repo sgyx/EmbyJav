@@ -58,6 +58,30 @@ Future<String> checkNewReleases(
   return ['查了 ${result.actors.length} 位演员，新加 $added 部', ...problems].join('\n');
 }
 
+/// 打开 Windows 版时自动查一次新片，查到的亮红点（不在想要页里，所以不算看过）。
+/// 方案里的「订阅演员，有新片时提醒」：用户不一定记得去点「检查新片」。
+/// 距上次检查不到 [autoCheckEvery] 就不查，免得每次打开都去请求别人的网站；出错不打扰，问题记在订阅上，想要页里能看到。
+const autoCheckEvery = Duration(hours: 12);
+
+Future<void> autoCheckNewReleases(AppServices s) async {
+  if (!canCheckReleases || s.imports.tool.value == null) return;
+  if (!s.imports.settings.value.ready) return;
+  try {
+    final d = await s.wants.load();
+    if (d.subs.isEmpty) return;
+    final last = d.subs
+        .map((x) => x.lastChecked)
+        .whereType<DateTime>()
+        .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    if (last != null && DateTime.now().difference(last) < autoCheckEvery) {
+      return;
+    }
+    await checkNewReleases(s);
+  } catch (_) {
+    // 自动检查失败不弹提示：网络不好时每次打开都报错太烦，手动点「检查新片」能看到原因
+  }
+}
+
 /// 演员页「库外作品」：查这位演员在来源网站上的全部作品，列出库里没有的，可以一部部加进想要。
 /// 和订阅无关，没订阅的演员也能看。只在 Windows 版里有。
 Future<void> showActorReleases(

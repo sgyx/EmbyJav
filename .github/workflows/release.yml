@@ -111,7 +111,7 @@ jobs:
       - name: 打成 DMG
         run: |
           mkdir -p dmg dist
-          cp -R client/build/macos/Build/Products/Release/localemby.app dmg/EmbyJav.app
+          cp -R client/build/macos/Build/Products/Release/EmbyJav.app dmg/EmbyJav.app
           ln -s /Applications dmg/Applications
           hdiutil create -volname EmbyJav -srcfolder dmg -ov -format UDZO "dist/EmbyJav-${VERSION}-macos.dmg"
       - uses: actions/upload-artifact@v4

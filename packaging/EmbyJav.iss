@@ -34,9 +34,13 @@ Name: "desktopicon"; Description: "在桌面创建快捷方式"; GroupDescriptio
 ; 客户端（Flutter 构建产物）+ tools\embyjav-tool\（导入与刮削，Python 已打包在里面）
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; 2026-10-28 程序文件从 localemby.exe 改名为 EmbyJav.exe：覆盖安装时删掉旧的，免得目录里留两个
+Type: files; Name: "{app}\localemby.exe"
+
 [Icons]
-Name: "{group}\EmbyJav"; Filename: "{app}\localemby.exe"
-Name: "{autodesktop}\EmbyJav"; Filename: "{app}\localemby.exe"; Tasks: desktopicon
+Name: "{group}\EmbyJav"; Filename: "{app}\EmbyJav.exe"
+Name: "{autodesktop}\EmbyJav"; Filename: "{app}\EmbyJav.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\localemby.exe"; Description: "打开 EmbyJav"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\EmbyJav.exe"; Description: "打开 EmbyJav"; Flags: nowait postinstall skipifsilent

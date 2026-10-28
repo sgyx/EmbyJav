@@ -3,7 +3,7 @@
     <application
         android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="false"
-        android:label="localemby"
+        android:label="EmbyJav"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

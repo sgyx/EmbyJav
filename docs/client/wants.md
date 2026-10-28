@@ -40,7 +40,7 @@
 | 不知道发行日期的也加 | 宁可多提醒 |
 | 番号按 `codeKey` 比（`SSIS-1` = `SSIS-001`） | 和片库同番号合并用的是同一个规则 |
 | 「不要了」≠「删除记录」 | 不要了会一直记着，检查新片不再加回；删除记录后以后可能再被加回来 |
-| 红点 = 检查新片加进来、还没在想要页看过的；打开想要页就清掉 | 不接外部推送（方案 5.2）。现在检查新片是在想要页里点的，加进来当场就算看过，所以平时不会亮；留给以后自动检查（比如打开软件时查一次）用 |
+| 红点 = 检查新片加进来、还没在想要页看过的；打开想要页就清掉 | 不接外部推送（方案 5.2）。Windows 版打开时，距上次检查超过 12 小时就自动查一次（`autoCheckNewReleases`），查到的亮红点；在想要页里手动点「检查新片」加进来的当场就算看过，不亮。自动检查出错不弹提示，问题记在订阅上 |
 
 ## 新片来源：r18.dev + jav321
 
@@ -83,7 +83,7 @@ r18.dev 停了以后的备选：jav321 演员页（已实现，慢）；或申�
 | `client/lib/library/wants.dart` | 数据结构（`WantsData` / `WantItem` / `Subscription` / `Release`）、规则 `WantsRules`、`WantsStore`（读写 Emby、红点数） |
 | `client/lib/library/web_image.dart` | 库外作品的封面：走设置里的代理，落盘缓存（`web_images/`） |
 | `client/lib/ui/wants_page.dart` | 想要页：检查新片（Windows）、手动添加、订阅管理、想要 / 已入库 / 不要了三个分组 |
-| `client/lib/ui/wants_actions.dart` | `checkNewReleases`、演员页「库外作品」对话框、共用的 `WantRow`（点番号复制） |
+| `client/lib/ui/wants_actions.dart` | `checkNewReleases`、`autoCheckNewReleases`（打开 Windows 版时，12 小时最多一次）、演员页「库外作品」对话框、共用的 `WantRow`（点番号复制） |
 | `client/lib/ui/actors_page.dart` 的 `_SubscribeRow` | 演员页「订阅新片 / 已订阅」「库外作品」 |
 | `client/lib/ui/import_page.dart` | 导入成功后按这批的番号标已入库（Emby 还在扫描，等不到片库里有） |
 | `client/lib/backend/import_tool.dart` 的 `releases` | 写请求文件（演员名有日文，不放命令行）、读结果 |

@@ -46,7 +46,7 @@
 | `Z:` | NAS 共享 `sgyx` 的 SMB 映射盘；`Z:\视频` 是片库，`Z:\临时` 是下载文件夹 |
 | 代理 | Windows 上开着代理软件。端口用下面的命令看（`ProxyServer` 那一项，比如 `127.0.0.1:7897`），后面填设置时用 `http://` + 它 |
 | 仓库 | 用户 Windows 上的 EmbyJav 仓库（以前做 Quest 测试时用过的那个文件夹） |
-| 程序装在哪 | `%LOCALAPPDATA%\Programs\EmbyJav\localemby.exe`；导入工具在同目录 `tools\embyjav-tool\embyjav-tool.exe` |
+| 程序装在哪 | `%LOCALAPPDATA%\Programs\EmbyJav\EmbyJav.exe`（2026-10-28 前的版本叫 `localemby.exe`）；导入工具在同目录 `tools\embyjav-tool\embyjav-tool.exe` |
 
 看代理端口：
 
@@ -101,7 +101,7 @@ py -3 --version
 3. 运行安装程序（装到当前用户目录，不需要管理员）。装完确认：
 
    ```powershell
-   Test-Path "$env:LOCALAPPDATA\Programs\EmbyJav\localemby.exe"
+   Test-Path "$env:LOCALAPPDATA\Programs\EmbyJav\EmbyJav.exe"
    Test-Path "$env:LOCALAPPDATA\Programs\EmbyJav\tools\embyjav-tool\embyjav-tool.exe"
    ```
 
@@ -381,7 +381,7 @@ Measure-Command { & $TOOL --settings $env:TEMP\real.json health | Select-Object 
    - 订阅的演员如果是一本道、加勒比这类无码女优，会报「没认出」或查不到，这是已知限制（只覆盖 DMM 收录的片）。选一位 S1、MOODYZ、SOD 这类大厂的演员测。
    - 「订阅 1 位演员」里能看到上次检查的问题（如果有）。
 6. 演员页点「库外作品」。预期：弹出对话框，列出这位演员库里没有的作品（封面、番号、日期，合集和活动券标「合集 / 特典」）；点某一部的「加入想要」，变成「已在想要」，想要页里出现它（标「手动」）。
-7. 红点不用测：检查新片是在想要页里点的，加进来的当场就算看过，所以平时不会亮。红点是留给以后自动检查用的，逻辑在单测里测过。
+7. 自动检查和红点：Windows 版打开时，如果距上次检查超过 12 小时，会自动查一次，查到新片侧栏「想要」亮红点（打开想要页就清掉）。今晚刚手动查过，重开软件不会触发，所以不用专门测；明天再打开时看一眼有没有红点就行。
 8. **验证存进了 Emby**（别的设备能看到）：
 
    ```powershell

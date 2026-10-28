@@ -48,6 +48,8 @@ embyjav-tool.exe（= backend/cli.py，PyInstaller 打包，Python 和依赖都�
 | `packaging/EmbyJav.iss` | Inno Setup 安装程序：装到当前用户目录，不要管理员权限 |
 | `.github/workflows/release.yml` | GitHub Actions（原 `windows.yml`）：Windows（后端单测 → 打包导入工具 → 构建客户端 → 合进 `tools\` → 编安装程序）、macOS（通用版 → DMG）、安卓（按 CPU 分三个 APK，发布签名）三个平台并行，最后生成发布说明一起发布。见下文「发布」 |
 | `packaging/release_notes.py`、`CHANGELOG.md` | 发布页说明：CHANGELOG 里这一版的内容 + 下载按钮表格（只给真打出来的文件画按钮） |
+
+程序名 2026-10-28 统一成 **EmbyJav**：Windows `EmbyJav.exe`（安装程序覆盖安装时删掉旧的 `localemby.exe`；设置目录变成 `%APPDATA%\com.localemby\EmbyJav`）、Mac `EmbyJav.app`（包名 `com.localemby.localemby` 没变，设置和缓存都还在）、安卓桌面名、Emby 后台「设备」里的应用名。Dart 包名、仓库目录、NAS 上的 `_localemby_backup` 没改（改了要动大量代码或挪真实备份）。
 | `client/lib/backend/import_settings.dart` | 设置的数据结构，和 `settings_from_json` 字段一一对应 |
 | `client/lib/backend/import_tool.dart` | 找导入工具（安装版的 exe；开发时仓库的 `backend/cli.py`，优先 `backend/.venv`）、运行、读 JSON |
 | `client/lib/ui/import_link.dart` | 设置读写、写设置文件、状态（侧栏红点）；不轮询 |

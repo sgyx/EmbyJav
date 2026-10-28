@@ -18,6 +18,7 @@ import 'login_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
 import 'vr_page.dart';
+import 'wants_actions.dart';
 import 'wants_page.dart';
 import 'side_nav.dart';
 import 'widgets.dart';
@@ -192,7 +193,11 @@ class _AppShellState extends State<AppShell> {
       );
       // 待导入数、想要清单里没看过的数变了就重画红点
       services.imports.status.addListener(_onImports);
-      services.imports.init().ignore();
+      // 导入工具准备好以后（Windows 版）顺便自动查一次订阅演员的新片
+      services.imports
+          .init()
+          .then((_) => autoCheckNewReleases(services))
+          .ignore();
       services.wants.data.addListener(_onImports);
       // 想要清单存在 Emby 里：启动时读一次，顺便把已经入库的标掉（读不到只影响想要页，不影响浏览）
       services.wants.reconcile(repo.codeKeys()).catchError((_) {});
