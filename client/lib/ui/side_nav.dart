@@ -41,6 +41,12 @@ class SideNav extends StatelessWidget {
   static const expandedWidth = 208.0;
   static const collapsedWidth = 60.0;
 
+  static const _padding = 8.0;
+  static const _border = 1.0;
+
+  /// 完全展开时面板里面的宽度。Container 会把边框也算进内边距，漏掉它的话永远达不到、文字永远不显示（2026-10-28 出过）。
+  static const _innerExpanded = expandedWidth - 2 * (_padding + _border);
+
   @override
   Widget build(BuildContext context) {
     final t = AppTokens.of(context);
@@ -49,11 +55,11 @@ class SideNav extends StatelessWidget {
       curve: Curves.easeOutCubic,
       width: expanded ? expandedWidth : collapsedWidth,
       margin: const EdgeInsets.fromLTRB(10, 10, 0, 10),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: _padding, vertical: 10),
       decoration: BoxDecoration(
         color: t.panel,
         borderRadius: BorderRadius.circular(AppTokens.radiusPanel),
-        border: Border.all(color: t.lineSoft),
+        border: Border.all(color: t.lineSoft, width: _border),
         boxShadow: const [
           BoxShadow(
             color: Color(0x14111827),
@@ -72,7 +78,7 @@ class SideNav extends StatelessWidget {
         // 只看 expanded 的话，展开 / 收起的那 220ms 里文字排在窄面板里会溢出
         child: LayoutBuilder(
           builder: (context, box) {
-            final wide = expanded && box.maxWidth >= expandedWidth - 16 - 0.5;
+            final wide = expanded && box.maxWidth >= _innerExpanded - 0.5;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
