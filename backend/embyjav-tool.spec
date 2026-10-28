@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 # 把导入工具（cli.py + 导入规则 + 刮削）打包成 embyjav-tool.exe，随 Windows 安装程序一起装。
-# 用法（GitHub Actions 里自动跑，见 .github/workflows/windows.yml）：
+# 用法（GitHub Actions 里自动跑，见 .github/workflows/release.yml）：
 #   pip install -r backend/requirements.txt pyinstaller
 #   pyinstaller backend/embyjav-tool.spec --distpath build_tool
 # 用文件夹模式（onedir）而不是单文件：客户端每个操作都要启动它一次，单文件每次都要先解压，慢。

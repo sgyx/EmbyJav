@@ -1,4 +1,4 @@
-; Windows 安装程序（Inno Setup）。GitHub Actions 里自动编译，见 .github/workflows/windows.yml。
+; Windows 安装程序（Inno Setup）。GitHub Actions 里自动编译，见 .github/workflows/release.yml。
 ; 装到当前用户的目录，不需要管理员权限；设置和缓存在用户数据目录，卸载重装不丢。
 #ifndef AppVersion
   #define AppVersion "0.0.0"

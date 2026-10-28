@@ -34,7 +34,7 @@
   Infuse 等其他客户端能接着看。目标平台 macOS / Windows / Android / Quest3（Android 版）。
 - **工具脚本**（`tools/`，Python，在 Windows 上运行）：只读摸底、多段片补 `tvshow.nfo`、按路径查条目、演员头像统计与 Gfriends 补头像（补头像已搬进客户端「设置 → 演员头像」，脚本留作对照）。
 - **导入工具**（`backend/`，Python）：番号识别、导入预览、执行、撤回，片库体检（杂项移到备份、能撤回）、备份管理（自己决定删哪批），刮削（`backend/javsp/`，由用户的 JavSP fork 拷进来改的）。**不常驻**：Windows 版客户端点「导入」时运行一次。打包成 `embyjav-tool.exe` 随安装程序带，用户不用装 Python；设置都在客户端里，没有配置文件。
-- **Windows 安装程序**：GitHub Actions 自动打包（`.github/workflows/windows.yml`），在仓库 Releases 下载。
+- **安装包**：GitHub Actions 自动打包三个平台（`.github/workflows/release.yml`）：Windows 安装程序、Mac DMG、安卓 APK（手机和 Quest 通用），在仓库 Releases 下载；发布页说明取自 `CHANGELOG.md`。
 
 当前阶段：P3 客户端界面（P3-1、P3-2、P3-3 代码完成），待 Quest 实测。详见 `docs/architecture/overview.md` 的「当前进度」。
 
@@ -52,7 +52,8 @@
 | `backend/` | 导入工具：`cli.py` 命令行入口，`importer/` 番号识别、预览、执行与撤回、片库体检，`javsp/` 刮削，`tests/` 单测，`embyjav-tool.spec` 打包配置 | ✅ |
 | `backend/.venv/` | 开发用的 Python 虚拟环境（`requirements.txt`） | ❌ |
 | `client/lib/backend/` | 客户端的导入设置、运行导入工具（只在 Windows 上用） | ✅ |
-| `packaging/`、`.github/workflows/` | Windows 安装程序（Inno Setup）和 GitHub Actions 打包流程 | ✅ |
+| `packaging/`、`.github/workflows/`、`CHANGELOG.md` | Windows 安装程序（Inno Setup）、三平台打包与发布流程、发布页说明脚本、更新日志 | ✅ |
+| `_secrets/` | 安卓发布签名的密钥和要填进 GitHub Secrets 的值 | ❌ |
 | `docs/` | 方案文档 + AI 知识库 | ✅ |
 | `_ref/` | 参考仓库（peach、JavSP fork） | ❌ |
 | `_scratch/` | 临时脚本（如 `mock_emby.py` 假 Emby） | ❌ |
@@ -74,8 +75,9 @@ cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假�
 ## 分支
 
 - **日常开发在 `dev` 分支**；要出 Windows 安装包时把 `dev` 合并到 `main` 再推送（用户 2026-10-28 定）。
-- 推 `main` 会触发 GitHub Actions 打包（`.github/workflows/windows.yml`，占用 Actions 免费额度）；推 `dev` 不打包。
-- 正式版：在 `main` 上打 `v1.2.3` 这样的标签推上去，Releases 里会多一个正式版本。
+- 推 `main` 会触发 GitHub Actions 打包三个平台（`.github/workflows/release.yml`，一次约用掉 150 分钟免费额度，macOS 最贵）；推 `dev` 不打包。
+- **合并到 `main` 前，把这一批的改动写进 `CHANGELOG.md` 的「未发布」**：发布页的「更新内容」就取自这里。
+- 正式版：先把 `CHANGELOG.md` 的「未发布」改成 `## v1.2.3（日期）`，再在 `main` 上打 `v1.2.3` 标签推上去。
 
 ## 最高频硬约束
 
@@ -108,6 +110,7 @@ cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假�
 | `backend/javsp/config.py` 的 `configure()` | 必须在第一次 `Cfg()` 之前调（各抓取器导入时就读设置，比如 javdb 的地址）；换设置要清 `Cfg.confz_instance` |
 | `backend/javsp/LICENSE` | JavSP 是 GPL-3.0，不能删；安装包只自用 |
 | `backend/importer/codes.py` 的日期番号 | 分隔符 `_` / `-` 是片商区别，统一成一种会让 JavSP 刮到别的片 |
+| `client/android/app/build.gradle.kts` 的签名、`_secrets/embyjav-release.jks` | 安卓发布签名每次必须一样，换了密钥或丢了密钥，所有设备都只能卸载重装。密钥不能提交 |
 | `client/pubspec.yaml` 的 `enable-swift-package-manager: false` | 本机 CocoaPods 1.12.1 读不了 SPM 引用，去掉后 macOS 编不过 |
 
 ## 当前进度

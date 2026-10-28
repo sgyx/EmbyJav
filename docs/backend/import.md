@@ -1,6 +1,6 @@
 # 导入、刮削与 Windows 安装包
 
-> 类别：backend · 更新：2026-10-28 · 状态：代码完成；导入工具在 Mac 上打包后真实刮削、导入通过；Windows 安装包还没在 GitHub Actions 上实际跑过
+> 类别：backend · 更新：2026-10-28 · 状态：代码完成；导入工具在 Mac 上打包后真实刮削、导入通过；安卓（发布签名）和 Mac DMG 在 Mac 上本地打过；三平台打包还没在 GitHub Actions 上实际跑过
 
 设计和用户的决定见 `docs/P2导入设计.md`（文首两次调整），这里写「现在是什么、怎么改」。
 
@@ -46,7 +46,8 @@ embyjav-tool.exe（= backend/cli.py，PyInstaller 打包，Python 和依赖都�
 | `backend/check_codes.py` | 开发用：番号规则对 Emby 现有文件的回归检查（读 `.env`，不进安装包） |
 | `backend/tests/fake_scraper.py` | 假刮削（不联网）；单测直接用，命令行和客户端测试用 `EMBYJAV_TEST_SCRAPER` 指向它 |
 | `packaging/EmbyJav.iss` | Inno Setup 安装程序：装到当前用户目录，不要管理员权限 |
-| `.github/workflows/windows.yml` | GitHub Actions：Windows 上跑后端单测 → 打包导入工具 → 构建客户端 → 合进 `tools\` → 编安装程序 → 发布 |
+| `.github/workflows/release.yml` | GitHub Actions（原 `windows.yml`）：Windows（后端单测 → 打包导入工具 → 构建客户端 → 合进 `tools\` → 编安装程序）、macOS（通用版 → DMG）、安卓（按 CPU 分三个 APK，发布签名）三个平台并行，最后生成发布说明一起发布。见下文「发布」 |
+| `packaging/release_notes.py`、`CHANGELOG.md` | 发布页说明：CHANGELOG 里这一版的内容 + 下载按钮表格（只给真打出来的文件画按钮） |
 | `client/lib/backend/import_settings.dart` | 设置的数据结构，和 `settings_from_json` 字段一一对应 |
 | `client/lib/backend/import_tool.dart` | 找导入工具（安装版的 exe；开发时仓库的 `backend/cli.py`，优先 `backend/.venv`）、运行、读 JSON |
 | `client/lib/ui/import_link.dart` | 设置读写、写设置文件、状态（侧栏红点）；不轮询 |
@@ -121,12 +122,36 @@ cd client && ~/flutter-sdks/flutter/bin/flutter test test/import_tool_test.dart 
 - **加一种番号形态**：改 `codes.py`，`backend/tests/test_codes.py` 加用例；在 Windows 上跑 `backend\check_codes.py` 看现有片库没变差。
 - **设置页加一个选项**：`import_settings.dart`（字段、`toJson`）→ `service.scraper_overrides`（转成 `javsp.config` 的结构）→ `test_scrape_settings.py` 和 `import_tool_test.dart` 加用例。
 - **改刮削**：在 `backend/javsp/` 里直接改，它已经是本仓库的代码。加抓取器要同时加进 `config.py` 的 `CrawlerID` 和 `DEFAULTS` 的数据源列表。
-- **发新版**：推到 main 自动出「最新构建」（Releases 里 tag `nightly`）；正式版推 `v1.2.3` 这样的标签。
+- **发新版**：见下面「发布」。
+
+## 发布（三个平台）
+
+照 FlClash 的发布页做（用户 2026-10-28 定）：发布页上方是「更新内容」，下方是按平台分行的下载按钮表格。
+
+```
+合并到 main（或推 v1.2.3 标签）→ .github/workflows/release.yml
+  meta      算版本号：最新构建 0.{yyMMdd}.{运行序号}；正式版取标签。三个平台用同一个，构建号用运行序号（安卓靠它判断新旧）
+  windows   dist/EmbyJav-Setup-{版本}.exe
+  macos     dist/EmbyJav-{版本}-macos.dmg（Apple 芯片 + Intel 通用版，本机临时签名）
+  android   dist/EmbyJav-{版本}-android-{arm64-v8a|armeabi-v7a|x86_64}.apk（发布签名）
+  release   packaging/release_notes.py 生成说明 → 「最新构建」删旧建新 / 正式版新建
+```
+
+| 事项 | 怎么做 / 为什么 |
+|---|---|
+| 更新内容 | 合并到 main 前把这一批写进 `CHANGELOG.md` 的「未发布」（按「新功能 / 修复」分组，每条前面粗体写模块）。最新构建取「未发布」；发正式版先把「未发布」改成 `## v1.2.3（日期）` 再打标签 |
+| 某个平台失败 | 其他平台照样发布；说明里只给真打出来的文件画按钮，不会有点了 404 的链接 |
+| 安卓签名 | `client/android/app/build.gradle.kts` 读 `android/key.properties`（Actions 从 Secrets 写出）；没有就用调试签名。**签名必须每次一样**，不然装好的旧版升级不了，只能卸载重装（设置、登录都丢）。密钥 2026-10-28 在 Mac 上生成，放在仓库根目录的 `_secrets/`（不提交），四个 Secrets 的值在 `_secrets/github_secrets.txt` |
+| 第一次换成发布签名 | 手机 / Quest 上原来装的是 Mac 上 `flutter run` 装的（调试签名），装发布版前要先卸载一次 |
+| Mac 没有签名 | 没有苹果开发者证书，只做了本机临时签名。第一次打开会被拦下：「系统设置 → 隐私与安全性」点「仍要打开」 |
+| Actions 额度 | 私有仓库按分钟算，macOS 1 分钟算 10 分钟、Windows 算 2 分钟，跑一次约 150 分钟额度（每月免费 2000）。所以只在要出安装包时合并到 main |
+| 下载次数图 | 私有仓库 shields.io 读不到，不放 |
 
 ## 约定与禁止事项
 
 - ❌ 禁止改动片库里已有的文件，除了「替换」时整个文件夹移到备份（硬约束 4）。
 - ❌ 禁止把用户的代理、翻译密钥写进仓库或安装包；它们只在用户本机的设置里。
 - ❌ 禁止让客户端依赖导入工具才能浏览和播放（方案 5.2）。
+- ❌ 禁止把 `_secrets/`、`key.properties`、`*.jks` 提交进仓库；禁止换安卓签名密钥（换了以后所有设备都要卸载重装）。
 - ❌ 禁止去掉 `backend/javsp/LICENSE`。JavSP 是 GPL-3.0，安装包只自用；要分发给别人得同时提供源码。
 - ✅ 第一次在 Windows 上用：先放一部片试，确认片库、Emby、撤回都对，再成批导入。

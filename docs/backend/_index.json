@@ -4,7 +4,7 @@
   "documents": [
     {
       "file": "import.md",
-      "summary": "一个程序做完所有事的整体结构；cli.py 命令与输出约定；设置 JSON 与设置页字段对照；JavSP 改了什么（删哪些、scrape.py、configure）；番号与命名规则；测试、真实刮削与打包验证；安装程序与发布。",
+      "summary": "一个程序做完所有事的整体结构；cli.py 命令与输出约定；设置 JSON 与设置页字段对照；JavSP 改了什么（删哪些、scrape.py、configure）；番号与命名规则；测试、真实刮削与打包验证；安装程序与发布；三平台打包（Windows、Mac DMG、安卓 APK）、发布页说明（CHANGELOG + 下载按钮）、安卓发布签名、Actions 额度。",
       "keywords": [
         "DEFAULTS",
         "EMBYJAV_TEST_SCRAPER",
@@ -44,12 +44,20 @@
         "service.py",
         "settings_from_json",
         "undo",
-        "windows.yml",
         "导入",
         "待导入",
         "按需运行",
         "撤回",
-        "替换"
+        "替换",
+        "release.yml",
+        "release_notes.py",
+        "CHANGELOG.md",
+        "发布",
+        "签名",
+        "key.properties",
+        "DMG",
+        "APK",
+        "_secrets"
       ],
       "sections": [
         {
@@ -79,6 +87,10 @@
         {
           "title": "怎么改 / 怎么新增",
           "about": "加番号形态、加设置项、改刮削、发新版"
+        },
+        {
+          "title": "发布（三个平台）",
+          "about": "release.yml 各平台产物、CHANGELOG 写法、平台失败怎么办、安卓签名、Mac 没签名、Actions 额度"
         },
         {
           "title": "约定与禁止事项",
