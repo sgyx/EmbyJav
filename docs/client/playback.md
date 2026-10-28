@@ -10,6 +10,7 @@
 PlayerPage.initState
   └── client.item(id)                  取最新的 UserData（续播位置、是否已看完）
   └── PlaybackSession.open(item, fromStart:)
+        ├── （构造时）VideoController(player)  必须在 open 之前建好，否则 Windows 黑屏
         ├── client.playbackInfo(id)    → PlaybackTicket（直传地址 + 会话 ID + 外挂字幕列表）
         ├── player.open(Media(url, start: 续播位置))
         ├── 时长加载出来后            → 自动挂一条外挂字幕（中文优先）
@@ -91,6 +92,7 @@ PlayerPage.initState
 ## 约定与禁止事项
 
 - ❌ 禁止在本地保存播放进度。原因：Emby 是唯一数据源，本地存一份必然和 Infuse 对不上。
+- ❌ 禁止把 `PlaybackSession.controller`（`VideoController`）改回用到时才创建。原因：它必须在 `player.open()` 之前建好，media_kit 才会等画面输出准备完再加载文件；晚建的话 Windows 上只有声音、黑屏（`pitfalls.md` 2026-10-28）。
 - ❌ 禁止去掉 `stop()` 里的 `_stopped` 防重入。原因：播放完成和页面关闭都会调 `stop()`，防重入保证一次播放会话只报一次 Stopped。
 - ❌ 禁止把直传换成 Emby 转码地址。原因：Emby 没有 Premiere，不能硬件转码；方案定的是客户端直接播放原始文件、不依赖转码（`docs/方案.md` 第 7 节）。
 - ✅ 验证播放流畅度要在内网测。原因：Tailscale 走中转时慢，不代表播放器有问题（`docs/architecture/build_and_env.md`）。

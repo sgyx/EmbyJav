@@ -1,6 +1,6 @@
 # 踩坑档案
 
-> 类别：conventions · 更新：2026-10-26 · 状态：持续追加
+> 类别：conventions · 更新：2026-10-28 · 状态：持续追加
 
 每条都是**真实发生过**的问题，带日期、现象、根因、结论。遇到构建、网络、环境类问题先查这里。
 
@@ -206,3 +206,31 @@ macOS 工程默认窗口只有 800×600 左右，而导航切换点最初写的�
 - 网络层错误统一换成 `EmbyUnreachableException`，显示「连不上 Emby（主机）：连接超时」这类中文；建立连接 10 秒超时。
 - 启动时连不上或令牌失效，直接回登录页并说明原因；令牌还在时只换地址不用重输密码；最近用过的地址点一下就能填上。设置页也有「更换地址」。
 - 排查 Tailscale：`tailscale ping` 通而 `tailscale ping --tsmp` 不通，说明数据通道断了，先在 Mac 上重连 Tailscale，不行再在群晖套件中心重启 Tailscale。
+
+---
+
+## [2026-10-28] Windows 上播放只有声音、画面全黑
+
+**现象**
+
+Windows 版（本机直接用，不是远程桌面）点播放：有声音，画面全黑。mpv 日志：
+
+```
+[vo/libmpv] fatal: No render context set.
+[cplayer] fatal: Error opening/initializing the selected video_out (--vo) device.
+[libmpv_render/dxva2-egl] error: Failed to create EGL surface
+```
+
+**根因**
+
+`PlaybackSession.controller`（`VideoController`）以前是 `late final`，要等播放页画出 `Video` 组件时才创建，那时 `player.open()` 已经调过了。
+media_kit 只有在**已经建了** `VideoController` 时，`open` 才会等画面输出准备好；没建就直接加载文件，mpv 找不到画面输出，把视频轨关掉，只剩声音。
+Mac 上碰巧来得及，Windows（尤其 Debug 版）来不及。
+
+**结论**
+
+- `VideoController` 在 `PlaybackSession` 构造时就建好，保证在 `open` 之前。
+- `dxva2-egl: Failed to create EGL surface` 和 `Failed to create file cache` 修好后仍会出现，不影响播放（mpv 换别的硬解方式），不用管。
+- 换硬解方式（`hwdec`）、关 GPU 加速都没用，排查时别往这个方向走。
+- 本机装着 ToDesk、GameViewer 的虚拟显卡，和这个问题无关。
+

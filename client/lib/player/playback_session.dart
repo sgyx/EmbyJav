@@ -15,13 +15,18 @@ import '../emby/models.dart';
 /// 直传播放时播放器看不到，要从 Emby 取地址单独加载。文件加载完成后自动挂上一条外挂字幕，
 /// 优先中文或 Emby 标记为默认的那条。
 class PlaybackSession {
-  PlaybackSession(this.client);
+  PlaybackSession(this.client) {
+    // 画面输出必须在 open 之前建好：建了控制器，media_kit 的 open 才会等画面输出准备完再加载文件。
+    // 以前等播放页画 Video 组件时才建，Windows 上 mpv 先加载文件、找不到画面输出就关掉视频轨，
+    // 结果只有声音、黑屏（Mac 上碰巧赶得上）。
+    controller = VideoController(player);
+  }
 
   static const progressInterval = Duration(seconds: 10);
 
   final EmbyClient client;
   final Player player = Player();
-  late final VideoController controller = VideoController(player);
+  late final VideoController controller;
 
   PlaybackTicket? ticket;
   final _subscriptions = <StreamSubscription>[];
