@@ -601,7 +601,7 @@ class PosterCard extends StatelessWidget {
   }
 }
 
-/// 横版封面卡片：继续观看、VR 用。
+/// 横版封面卡片：继续观看、VR 用。高度由外面给（CardRow 的行高、网格的比例）。
 class WideCard extends StatelessWidget {
   const WideCard({
     super.key,
@@ -625,8 +625,9 @@ class WideCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AspectRatio(
-            aspectRatio: 1.5,
+          // 封面占掉标题以外的全部高度，不用固定比例：字体放大或格子变矮时只是封面裁多一点，
+          // 不会把标题挤出格子（Quest 上字放大 1.15 倍时出现过 BOTTOM OVERFLOWED）
+          Expanded(
             child: _Cover(
               url: client.backdropUrl(work.item, maxWidth: 640),
               decodeWidth: 640,

@@ -1,0 +1,176 @@
+import 'dart:convert';
+import 'dart:io';
+
+import '../emby/emby_client.dart';
+import '../emby/models.dart';
+import '../platform.dart';
+
+/// VR 投影。DeoVR 的写法：screenType dome = 180°，sphere = 360°；stereoMode sbs = 左右，tb = 上下。
+enum VrProjection {
+  dome180Sbs('dome', 'sbs', '180° 左右'),
+  dome180Tb('dome', 'tb', '180° 上下'),
+  sphere360Sbs('sphere', 'sbs', '360° 左右'),
+  sphere360Tb('sphere', 'tb', '360° 上下');
+
+  const VrProjection(this.screenType, this.stereoMode, this.label);
+  final String screenType;
+  final String stereoMode;
+  final String label;
+}
+
+class VrHandoffException implements Exception {
+  VrHandoffException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// 把 VR 片交给 Quest 上的 DeoVR 播放（2026-10-27 实测定下的方案，见 docs/Quest测试流程.md）。
+///
+/// DeoVR 只认 `deovr://<JSON 地址>`，JSON 要能用 HTTP 读到。Quest 上没有别的服务，
+/// 所以客户端自己在 127.0.0.1 上开一个小 HTTP 服务放 JSON（同一台设备上的应用都能访问本机回环地址）。
+/// JSON 里的视频地址直接指向 Emby 直传，DeoVR 自己去 Emby 拉流。
+///
+/// DeoVR 不回报进度，所以不做续播：跳转成功就在 Emby 里标记已播放（方案 v2.8）。
+class VrHandoff {
+  VrHandoff._();
+  static final instance = VrHandoff._();
+
+  static const deoVrPackage = 'com.deovr.gearvr';
+  static const skyboxPackage = 'xyz.skybox.player.ovr';
+
+  HttpServer? _server;
+  Map<String, String> _files = const {};
+  int _serial = 0;
+
+  /// JSON 服务一直开着、内容每次替换：DeoVR 启动后十几秒才来读，多段片还会在切段时再读各段的 JSON。
+  Future<String> _base() async {
+    final server = _server ??=
+        await HttpServer.bind(InternetAddress.loopbackIPv4, 0)
+          ..listen(_handle);
+    return 'http://127.0.0.1:${server.port}';
+  }
+
+  Future<void> _handle(HttpRequest request) async {
+    final body = _files[request.uri.path];
+    request.response.statusCode = body == null ? 404 : 200;
+    request.response.headers.contentType = ContentType.json;
+    if (body != null) request.response.write(body);
+    await request.response.close();
+  }
+
+  /// 生成 DeoVR 要的 JSON：单段片是一个视频，多段片是片单（DeoVR 里能切段，播完自动接下一段）。
+  /// 返回 `{路径: JSON}`；[base] 是 JSON 服务的地址，片单里的每一段要指回它。
+  static Map<String, String> buildFiles({
+    required String base,
+    required String prefix,
+    required String title,
+    required List<PlaybackTicket> segments,
+    required String thumbnailUrl,
+    required VrProjection projection,
+  }) {
+    Map<String, Object> video(PlaybackTicket t, int index) => {
+      'id': index,
+      'title': segments.length == 1 ? title : '$title 第 $index 段',
+      'videoLength': t.runTime.inSeconds,
+      'is3d': true,
+      'screenType': projection.screenType,
+      'stereoMode': projection.stereoMode,
+      'thumbnailUrl': thumbnailUrl,
+      'encodings': [
+        {
+          'name': switch (t.videoCodec.toLowerCase()) {
+            'hevc' || 'h265' => 'h265',
+            '' => 'h264',
+            final c => c,
+          },
+          'videoSources': [
+            {'resolution': t.videoHeight, 'url': t.urlWithExtension},
+          ],
+        },
+      ],
+    };
+
+    final files = <String, String>{};
+    for (var i = 0; i < segments.length; i++) {
+      files['$prefix/part${i + 1}.json'] = jsonEncode(
+        video(segments[i], i + 1),
+      );
+    }
+    if (segments.length > 1) {
+      files['$prefix/all.json'] = jsonEncode({
+        'scenes': [
+          {
+            'name': title,
+            'list': [
+              for (var i = 0; i < segments.length; i++)
+                {
+                  'title': '$title 第 ${i + 1} 段',
+                  'videoLength': segments[i].runTime.inSeconds,
+                  'thumbnailUrl': thumbnailUrl,
+                  'video_url': '$base$prefix/part${i + 1}.json',
+                },
+            ],
+          },
+        ],
+      });
+    }
+    return files;
+  }
+
+  /// 交给 DeoVR。[segments] 按播放顺序；[markPlayedId] 是作品本身（多段片传剧集）。
+  Future<void> playInDeoVr({
+    required EmbyClient client,
+    required String title,
+    required List<EmbyItem> segments,
+    required String thumbnailUrl,
+    required String markPlayedId,
+    VrProjection projection = VrProjection.dome180Sbs,
+  }) async {
+    if (!await AppPlatform.isInstalled(deoVrPackage)) {
+      throw VrHandoffException('没有装 DeoVR，请在 Quest 商店安装 DeoVR Video Player');
+    }
+    final tickets = await Future.wait(
+      segments.map((s) => client.playbackInfo(s.id)),
+    );
+    final base = await _base();
+    // 每次换一个路径前缀，免得 DeoVR 用上一次缓存的 JSON
+    final prefix = '/h${++_serial}';
+    _files = buildFiles(
+      base: base,
+      prefix: prefix,
+      title: title,
+      segments: tickets,
+      thumbnailUrl: thumbnailUrl,
+      projection: projection,
+    );
+    final entry = tickets.length == 1 ? 'part1.json' : 'all.json';
+    final ok = await AppPlatform.launch(
+      'deovr://$base$prefix/$entry',
+      package: deoVrPackage,
+      clearTask: true,
+    );
+    if (!ok) throw VrHandoffException('DeoVR 没有响应跳转');
+    await client.markPlayed(markPlayedId);
+  }
+
+  /// 备选：交给 Skybox，只能一次一段，投影要在 Skybox 里手动选「3D 左右 + 180°」。
+  Future<void> playInSkybox({
+    required EmbyClient client,
+    required EmbyItem segment,
+    required String markPlayedId,
+  }) async {
+    if (!await AppPlatform.isInstalled(skyboxPackage)) {
+      throw VrHandoffException('没有装 Skybox');
+    }
+    final ticket = await client.playbackInfo(segment.id);
+    final ok = await AppPlatform.launch(
+      ticket.urlWithExtension,
+      package: skyboxPackage,
+      type: 'video/mp4',
+    );
+    if (!ok) throw VrHandoffException('Skybox 没有响应');
+    await client.markPlayed(markPlayedId);
+  }
+}

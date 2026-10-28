@@ -31,7 +31,7 @@
 - **工具脚本**（`tools/`，Python，在 Windows 上运行）：只读摸底、多段片补 `tvshow.nfo`、按路径查条目、演员头像统计与 Gfriends 补头像。
 - **Windows 后台程序**（`backend/`，Python + FastAPI）：**还没开始写**，P2 才做。
 
-当前阶段：P3 客户端界面（P3-1、P3-2 代码完成）。详见 `docs/architecture/overview.md` 的「当前进度」。
+当前阶段：P3 客户端界面（P3-1、P3-2、P3-3 代码完成），待 Quest 实测。详见 `docs/architecture/overview.md` 的「当前进度」。
 
 ## 目录表
 
@@ -40,7 +40,8 @@
 | `client/lib/emby/` | Emby 接口层：登录、读片库、播放地址、进度上报 | ✅ |
 | `client/lib/player/` | 播放器层：media_kit 播放 + 上报节奏 | ✅ |
 | `client/lib/library/` | JAV 领域层：番号规范化、同番号合并、版本识别、本地筛选 / 排序 / 搜索、演员 / 厂牌 / 系列、标签整理 | ✅ |
-| `client/lib/ui/` | 浏览界面层：导航框架、首页、片库、详情、搜索、演员、厂牌、系列、标签整理、设置、播放页 | ✅ |
+| `client/lib/ui/` | 浏览界面层：导航框架、首页、片库、详情、搜索、演员、厂牌、系列、VR 专区、标签整理、设置、播放页 | ✅ |
+| `client/lib/platform.dart` + `android/…/MainActivity.kt` | 认出 Quest、唤起 DeoVR / Skybox 的方法通道 | ✅ |
 | `client/lib/session_store.dart` | 本地保存服务器地址、令牌、设备 ID、上次选的媒体库 | ✅ |
 | `tools/` | Windows 上运行的摸底与维护脚本 | ✅ |
 | `docs/` | 方案文档 + AI 知识库 | ✅ |
@@ -81,6 +82,7 @@ python3 tools/check_docs.py                          # 知识库自检
 | `tools/series_nfo.py` 的 `apply` / `rollback` | 直接写 NAS 上的 `tvshow.nfo`。备份路径是媒体库根目录上一级的 `_localemby_backup/series_nfo/`，改备份逻辑前先读 `docs/tools/series_nfo.md` |
 | `tools/gfriends_avatars.py` 的 `apply` | 直接改 Emby 的演员图片。必须先写 `_survey/avatar_backup/manifest.json` 再上传，否则中断后还原不了 |
 | `tools/series_nfo.py` 的 `has_data` | 「有演员或番号才算有资料」。放宽判据会拿空壳 NFO 替换空壳，之前真的发生过（方案审查记录第 14 条） |
+| `client/lib/player/vr_handoff.dart` 的 JSON 服务 | 只绑 `127.0.0.1`，不要改成 `0.0.0.0`：JSON 里带着 Emby 令牌，绑到局域网就把令牌暴露给同网的设备 |
 | `client/pubspec.yaml` 的 `enable-swift-package-manager: false` | 本机 CocoaPods 1.12.1 读不了 SPM 引用，去掉后 macOS 编不过 |
 
 ## 当前进度
@@ -91,5 +93,6 @@ python3 tools/check_docs.py                          # 知识库自检
 - ✅ P0' Quest 播放器定为 DeoVR（VR 不做续播）
 - 🟡 P3-1 导航、首页、片库、详情、搜索：代码完成、测试通过，连真实 Emby 的界面验证未完成
 - 🟡 P3-2 演员、厂牌、系列、标签整理：代码完成、测试通过；映射表待用户核对，`tools/gfriends_avatars.py` 待在 Windows 上跑
-- ⬜ P1 ③④ 冲突文件溯源与杂项清理、P2 后台程序与导入、P3-3、P4 Quest 适配、P5 订阅
+- 🟡 P3-3 / P4 VR 专区、Quest 布局、DeoVR 跳转：代码完成、测试通过、安卓包能编译；待装到 Quest 上实测
+- ⬜ P1 ③④ 冲突文件溯源与杂项清理、P2 后台程序与导入、P5 订阅
 - ✅ AI 知识库（`docs/`）+ `tools/check_docs.py` 自检

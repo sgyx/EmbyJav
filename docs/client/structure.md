@@ -1,11 +1,11 @@
 # 客户端结构与页面
 
-> 类别：client · 更新：2026-10-28 · 状态：P3-1、P3-2 已实现（导航框架、首页、片库、作品详情、搜索、演员、厂牌、系列、标签整理）；连真实 Emby 的界面验证未完成
+> 类别：client · 更新：2026-10-28 · 状态：P3-1、P3-2、P3-3 已实现（导航框架、首页、片库、作品详情、搜索、演员、厂牌、系列、标签整理、VR 专区、Quest 布局、DeoVR 跳转）；连真实 Emby 的界面验证和 Quest 实测未完成
 
 ## 一图流
 
 ```
-main.dart  StartupPage：先画界面，再初始化（失败时把错误显示在窗口里）
+main.dart  AppPlatform.init()（认出 Quest，第一帧之前）→ StartupPage：先画界面，再初始化（失败时把错误显示在窗口里）
   ├── MediaKit.ensureInitialized()
   └── SessionStore.restore()  ── 有令牌 → AppShell
                               └─ 没有   → LoginPage ──登录成功──▶ AppShell
@@ -15,7 +15,8 @@ AppShell（ui/app_shell.dart）
   ├── 宽度 ≥ 600（navBreakpoint）：左侧浮起式侧栏 SideNav（首页、片库、演员、厂牌、系列、VR、想要；设置在底部），可收成图标条
   │   窄屏：底部 NavigationBar（首页、片库、演员、想要），设置在首页右上角，厂牌 / 系列 / VR 在片库标题右侧
   ├── HomePage            继续观看 / 最近入库 / 常看演员 / VR 新入库
-  ├── LibraryBrowserPage  片库；VR 专区 = 固定 VR 筛选的同一个页面
+  ├── LibraryBrowserPage  片库
+  ├── VrPage              VR 专区：大横版封面，筛选未看 / 演员，排序入库 / 发行；Quest 上是默认页
   ├── ActorsPage          演员头像网格（含头像覆盖率）
   ├── GroupListPage       厂牌 / 系列列表
   ├── SettingsPage        服务器、重新读取片库、标签整理、外观、退出登录
@@ -36,6 +37,7 @@ AppShell（ui/app_shell.dart）
 | 文件 | 职责 |
 |------|------|
 | `client/lib/main.dart` | `StartupPage`：先显示启动页再初始化 media_kit、读登录状态；初始化失败时显示错误和调用栈（排查 Windows 白屏用）。启动时读回深浅色偏好；`MaterialApp` 用 `theme.dart` 的深浅两套主题，监听 `themeModeSetting` |
+| `client/lib/platform.dart` | `AppPlatform`：`isQuest`（Mac 上可用 `--dart-define=QUEST=true` 假装）、`isInstalled`、`launch`。安卓实现在 `MainActivity.kt` |
 | `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID、深浅色偏好（退出登录时保留）。**不存密码** |
 | `client/lib/emby/emby_client.dart` | 全部 Emby 请求，见 `docs/emby/api_usage.md` |
 | `client/lib/emby/models.dart` | `EmbyItem`、`EmbyPerson`、`PlaybackTicket`、`ExternalSubtitle` |
@@ -43,6 +45,7 @@ AppShell（ui/app_shell.dart）
 | `client/lib/library/library_repository.dart` | **JAV 专属**：一次读完媒体库、按番号归并、本地筛选 / 排序 / 搜索（`query` 可限定在一组作品里）、继续观看、演员统计与常合作演员、厂牌分组、系列（合集）读取与反查、标签整理开关 |
 | `client/lib/library/tag_map.dart` | **JAV 专属**：标签整理规则（拆分、繁简 / 日文新字体转换、同义词、丢弃表），见下文「演员、厂牌、系列、标签」 |
 | `client/lib/player/playback_session.dart` | 播放、上报、字幕，见 `docs/client/playback.md` |
+| `client/lib/player/vr_handoff.dart` | 把 VR 片交给 DeoVR / Skybox：本机 JSON 服务、DeoVR JSON 生成、跳转、标记已播放，见 `docs/client/playback.md`「Quest3 / VR」 |
 | `client/lib/ui/app_shell.dart` | `AppServices`（各页面共用的 client / store / repo，以及打开详情、搜索的方法）、导航框架、读库进度和失败重试 |
 | `client/lib/ui/home_page.dart` | 首页四块 |
 | `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序 |
@@ -52,12 +55,20 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/actors_page.dart` | 演员列表（按名字过滤、按作品数 / 最近入库 / 名字排序、头像覆盖率）、`ActorTile`、演员页（`actorPage`：头像、统计、常合作演员 + 作品网格） |
 | `client/lib/ui/group_list_page.dart` | 厂牌、系列列表：并排三张海报的卡片，异步加载（系列要等合集读完） |
 | `client/lib/ui/work_collection_page.dart` | 一组作品的页面（演员、厂牌、系列共用）：可自定义页头 + 筛选（未看、看到一半、中文字幕、VR）+ 排序（默认发行日期）+ 网格，页头跟着网格滚 |
+| `client/lib/ui/vr_page.dart` | VR 专区 |
+| `client/lib/ui/vr_actions.dart` | `projectionOf`（按标签判断投影，JAV 约定所以放在 ui 层而不是 player 层）、`handOffVr`（跳转提示和报错） |
 | `client/lib/ui/tag_review_page.dart` | 标签整理：把映射表套在当前片库上，列出合并、丢弃、不变的标签，开关「使用整理后的标签」 |
 | `client/lib/ui/theme.dart` | 视觉风格：`AppTokens`（深浅两套颜色、圆角、控件高度）和 `buildTheme`；`themeModeSetting`（当前深浅色模式，全局 `ValueNotifier`） |
 | `client/lib/ui/side_nav.dart` | 宽屏的浮起式侧栏：圆角面板、可收成图标条、悬停 / 选中只铺淡色 |
 | `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 大标题，代替 AppBar）、`SubpageBar`（二级页面顶部：圆形返回按钮 + 标题或输入框）、`RoundIconButton`、`EmptyHint`（空状态）、`FilterPanel` / `FilterDivider` / `SortButtons`（筛选区）、`InlineSearchField`、`GroupTile`、`WorkSliverGrid`、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
 | `client/lib/ui/login_page.dart` | 服务器地址 + 用户名 + 密码（标签在输入框上方）；上次的服务器地址会预填 |
 | `client/lib/ui/player_page.dart` | **固定深色**（不跟随 App 设置，黑边旁边放浅色顶栏太刺眼）；media_kit 自带控件 + 顶部返回按钮和字幕胶囊菜单 + 底部状态条（直传格式、文件大小、最近上报、当前字幕、错误）；`fromStart` 参数用于「从头播放」 |
+
+## Quest 布局
+
+- Quest 跑的是安卓版，`AppPlatform.isQuest` 为真时：默认页是 VR 专区；整个 App 的字放大到 1.15 倍（`main.dart` 的 `builder`）；VR 专区卡片最宽 440（其他设备 380）。
+- 平面窗口一般宽于 600，走侧栏布局。
+- 详情页 VR 片：Quest 上是「在 DeoVR 播放」+「用 Skybox」，没有续播；其他设备只有「在本机播放（平面）」。
 
 ## 视觉风格
 
@@ -70,6 +81,8 @@ AppShell（ui/app_shell.dart）
 - 页面不用 AppBar：一级页面顶部胶囊搜索框，下面是 28px 粗体大标题；推进来的二级页面（详情、搜索、播放）用 `SubpageBar` 的圆形返回按钮。内容用留白分段，不套卡片框。
 - 数量、时长、日期用等宽数字（`tabular`）。
 - 颜色、圆角一律从 `AppTokens` 取，不要在页面里写死颜色。
+- 固定高度的格子（网格比例、`CardRow` 行高）里，封面 / 头像用 `Expanded` 吃掉剩余高度，不要用固定宽高比：字放大时固定比例会把标题挤出格子（2026-10-28 VR 专区出现过）。改界面后跑一遍 `layout_test.dart`。
+- 宽度会动画变化的容器（侧栏）按 `LayoutBuilder` 给的实际宽度决定显示什么，不要只看目标状态。
 
 ## 片库为什么一次读完、放在内存里
 
@@ -116,6 +129,8 @@ AppShell（ui/app_shell.dart）
 | `client/test/library_test.dart` | 番号规范化、版本后缀识别（含番号里本身带 C、文件夹缺前导零）、同番号合并与主版本、VR / 多段 / 看过 / 看到一半、筛选、排序、搜索 |
 | `client/test/subtitle_test.dart` | 本机假 Emby：只列外挂文本字幕，字幕地址拼接 |
 | `client/test/browse_test.dart` | 标签整理（繁简、日文、同义词、丢弃、拆分）；本机假 Emby 上的演员统计与常合作演员、厂牌分组、标签筛选开关、系列只留本库合集并能反查 |
+| `client/test/layout_test.dart` | 布局冒烟：13 个页面 × 4 种窗口（手机 390、640、Mac 默认 800、Quest 1280）× 3 种字号（1.0 / 1.15 / 1.4）不能溢出；宽屏带侧栏。网络请求在测试里都失败，所以「继续观看」卡片、分段列表、系列列表这些要连 Emby 才有的内容没覆盖；播放页没覆盖 |
+| `client/test/vr_test.dart` | 直传地址补扩展名；DeoVR 单段 JSON（投影、编码、分辨率、时长）和多段片单（指回本机 JSON 服务）；按标签判断投影 |
 | `client/test/login_check_test.dart` | 连真实 Emby 用不存在的账号登录，期望 401（证明请求没被代理拦成 502）。不传 `--dart-define=EMBY=…` 时跳过 |
 
 ## 怎么改 / 怎么新增

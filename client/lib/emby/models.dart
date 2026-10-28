@@ -146,6 +146,9 @@ class PlaybackTicket {
     required this.container,
     required this.size,
     this.externalSubtitles = const [],
+    this.videoCodec = '',
+    this.videoHeight = 0,
+    this.runTimeTicks = 0,
   });
 
   final String itemId;
@@ -154,6 +157,20 @@ class PlaybackTicket {
   final String url;
   final String container;
   final int size;
+
+  /// 视频轨的编码（如 `hevc`）和高度。交给 DeoVR 时要写进 JSON。
+  final String videoCodec;
+  final int videoHeight;
+  final int runTimeTicks;
+
+  Duration get runTime => Duration(microseconds: runTimeTicks ~/ 10);
+
+  /// 带扩展名的直传地址（`/stream.mp4?…`）。外部播放器按扩展名认格式，Quest 实测用的就是这种。
+  String get urlWithExtension {
+    final u = Uri.parse(url);
+    final ext = container.split(',').first;
+    return ext.isEmpty ? url : u.replace(path: '${u.path}.$ext').toString();
+  }
 
   /// 视频旁边的外挂字幕（如同名 `.srt`）。直传播放时播放器看不到它们，要单独加载。
   /// 视频文件里内嵌的字幕轨道由播放器自己识别，不在这里。

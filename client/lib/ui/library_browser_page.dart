@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../library/library_repository.dart';
 import 'app_shell.dart';
+import 'vr_page.dart';
 import 'widgets.dart';
 
 /// 片库浏览：快速筛选、演员 / 厂牌 / 标签 / 年份筛选、排序。VR 专区也用它（固定 VR 筛选）。
@@ -39,11 +40,7 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
     required List<(String, int)> options,
     required void Function(String?) onPicked,
   }) async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => _OptionSheet(title: title, options: options),
-    );
+    final picked = await pickOption(context, title: title, options: options);
     if (picked != null) onPicked(picked.isEmpty ? null : picked);
   }
 
@@ -101,11 +98,7 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
                   label: 'VR',
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => LibraryBrowserPage(
-                        services: widget.services,
-                        title: 'VR',
-                        fixed: const {WorkFlag.vr},
-                      ),
+                      builder: (_) => VrPage(services: widget.services),
                     ),
                   ),
                 ),
@@ -180,18 +173,29 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
   }
 }
 
+/// 弹出筛选候选；返回选中的值，空字符串表示清除，null 表示取消。
+Future<String?> pickOption(
+  BuildContext context, {
+  required String title,
+  required List<(String, int)> options,
+}) => showModalBottomSheet<String>(
+  context: context,
+  isScrollControlled: true,
+  builder: (_) => OptionSheet(title: title, options: options),
+);
+
 /// 筛选候选列表，带搜索框。
-class _OptionSheet extends StatefulWidget {
-  const _OptionSheet({required this.title, required this.options});
+class OptionSheet extends StatefulWidget {
+  const OptionSheet({super.key, required this.title, required this.options});
 
   final String title;
   final List<(String, int)> options;
 
   @override
-  State<_OptionSheet> createState() => _OptionSheetState();
+  State<OptionSheet> createState() => OptionSheetState();
 }
 
-class _OptionSheetState extends State<_OptionSheet> {
+class OptionSheetState extends State<OptionSheet> {
   String _filter = '';
 
   @override

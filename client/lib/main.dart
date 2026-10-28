@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'emby/emby_client.dart';
+import 'platform.dart';
 import 'session_store.dart';
 import 'ui/app_shell.dart';
 import 'ui/login_page.dart';
@@ -11,9 +12,11 @@ import 'ui/theme.dart';
 
 /// 先把界面画出来，再初始化播放器和读取登录状态。
 /// 初始化失败时把错误显示在窗口里，而不是停在白屏（Windows 上缺播放器库时就会这样）。
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = _DirectHttpOverrides();
+  // 先认出是不是 Quest：决定默认页和界面放大，要在第一帧之前知道。只在安卓上真的去问系统
+  await AppPlatform.init();
   runApp(const LocalEmbyApp());
 }
 
@@ -40,6 +43,14 @@ class LocalEmbyApp extends StatelessWidget {
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: mode,
+        // Quest 的平面窗口离眼睛远、用手柄射线点选，字和控件整体放大一档
+        builder: AppPlatform.isQuest
+            ? (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.15)),
+                child: child!,
+              )
+            : null,
         home: home,
       ),
       child: const StartupPage(),

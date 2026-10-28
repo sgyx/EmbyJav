@@ -64,19 +64,26 @@ class SideNav extends StatelessWidget {
         ],
       ),
       child: ClipRect(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Header(
-              expanded: expanded,
-              libraryName: libraryName,
-              onToggle: onToggle,
-            ),
-            const SizedBox(height: 10),
-            for (final item in items) _NavTile(item: item, expanded: expanded),
-            const Spacer(),
-            for (final item in footer) _NavTile(item: item, expanded: expanded),
-          ],
+        // 宽度动画进行中，按「现在实际有多宽」决定显示文字还是只显示图标；
+        // 只看 expanded 的话，展开 / 收起的那 220ms 里文字排在窄面板里会溢出
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide = expanded && box.maxWidth >= expandedWidth - 16 - 0.5;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Header(
+                  expanded: wide,
+                  libraryName: libraryName,
+                  onToggle: onToggle,
+                ),
+                const SizedBox(height: 10),
+                for (final item in items) _NavTile(item: item, expanded: wide),
+                const Spacer(),
+                for (final item in footer) _NavTile(item: item, expanded: wide),
+              ],
+            );
+          },
         ),
       ),
     );

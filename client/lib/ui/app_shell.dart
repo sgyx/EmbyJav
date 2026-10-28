@@ -4,6 +4,7 @@ import '../emby/emby_client.dart';
 import '../emby/models.dart';
 import '../library/library_repository.dart';
 import '../library/work.dart';
+import '../platform.dart';
 import '../session_store.dart';
 import 'actors_page.dart';
 import 'group_list_page.dart';
@@ -11,6 +12,7 @@ import 'home_page.dart';
 import 'library_browser_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
+import 'vr_page.dart';
 import 'side_nav.dart';
 import 'widgets.dart';
 import 'work_collection_page.dart';
@@ -124,7 +126,9 @@ class _AppShellState extends State<AppShell> {
   AppServices? _services;
   String? _error;
   String _step = '读取媒体库';
-  _Dest _dest = _Dest.home;
+
+  /// Quest 上默认进 VR 专区（P3 设计：VR 只在 Quest 上看）。
+  _Dest _dest = AppPlatform.isQuest ? _Dest.vr : _Dest.home;
 
   /// 侧栏展开状态；null 表示还没手动切换过，按窗口宽度决定。
   bool? _navExpanded;
@@ -199,12 +203,7 @@ class _AppShellState extends State<AppShell> {
       services: s,
       title: '片库',
     ),
-    _Dest.vr => LibraryBrowserPage(
-      key: const ValueKey('vr'),
-      services: s,
-      title: 'VR',
-      fixed: const {WorkFlag.vr},
-    ),
+    _Dest.vr => VrPage(key: ValueKey('vr$_homeVersion'), services: s),
     _Dest.settings => SettingsPage(services: s, onReload: _reload),
     _Dest.actors => ActorsPage(
       key: ValueKey('actors$_homeVersion'),

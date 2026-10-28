@@ -50,12 +50,36 @@ PlayerPage.initState
 - **切换**：播放页右上角菜单：关闭 / 外挂 / 内嵌。状态条显示当前字幕。
 - `-C` 版大多是字幕烧在画面里，没有字幕轨道，菜单会显示「这部片没有字幕轨道」，这是正常的。
 
-## Quest3 / VR（已定方案，P3-3 / P4 实现）
+## Quest3 / VR（P3-3 已实现，待在 Quest 上实测）
 
-- 2026-10-27 实测后定为 **DeoVR**：客户端生成写明投影（180° 左右分屏）、包含全部分段的 JSON，通过 `deovr://` 跳转。Skybox 作备选。测试记录见 `docs/Quest测试流程.md`。
-- **VR 不做续播**：每次从头播，跳转时把作品在 Emby 里标记为「已播放」。
-- 待解决：DeoVR 运行中不响应新的跳转；Quest 上的客户端怎么在本机提供 JSON（`docs/方案.md` 第 15 节）。
-- 手机、电脑上播 VR 片会持续掉帧（8K HEVC），不作为主要场景；详情页会提示去 Quest 看。
+- 2026-10-27 实测后定为 **DeoVR**，Skybox 作备选。测试记录见 `docs/Quest测试流程.md`。
+- **VR 不做续播**：每次从头播，跳转成功就把作品在 Emby 里标记为已播放（`EmbyClient.markPlayed`，多段片标剧集，Emby 会把每段都标上）。
+
+```
+详情页「在 DeoVR 播放」（只在 Quest 上出现）
+  → vr_actions.handOffVr：投影按标签判断（projectionOf，默认 180° 左右）
+  → VrHandoff.playInDeoVr（player/vr_handoff.dart）
+      ├─ 查 DeoVR 装没装（AppPlatform.isInstalled）
+      ├─ 每段取一次 PlaybackInfo：直传地址（带扩展名 stream.mp4）、编码、高度、时长
+      ├─ 在 127.0.0.1 的随机端口开 JSON 服务（只开一次，内容每次替换，路径前缀 /h{n} 每次不同）
+      │    单段：/h{n}/part1.json      多段：/h{n}/all.json 片单 → 各段 part{i}.json
+      ├─ AppPlatform.launch('deovr://http://127.0.0.1:{端口}/h{n}/…', package: DeoVR, clearTask: true)
+      └─ markPlayed(作品)
+分段列表里点某一段：只把那一段交给 DeoVR
+「用 Skybox」：把第一段的直传地址用 VIEW + video/mp4 交给 Skybox，投影要在 Skybox 里手动选
+```
+
+| 设计点 | 为什么 |
+|---|---|
+| JSON 由客户端自己在本机回环地址上提供 | DeoVR 只认 `deovr://<JSON 地址>`；Quest 上没有别的服务，同一台设备上的应用都能访问 127.0.0.1 |
+| JSON 服务常开、内容替换 | DeoVR 被唤起后十几秒才读 JSON；片单切段时还会再读各段的 JSON |
+| `FLAG_ACTIVITY_CLEAR_TASK` | 实测 DeoVR 运行中不响应新的跳转；清掉它的任务栈让它重新启动 |
+| 视频地址直接指向 Emby | DeoVR 自己从 Emby 拉流，客户端不转发视频 |
+
+- 系统能力在 `client/lib/platform.dart`（Dart）和 `client/android/app/src/main/kotlin/com/localemby/localemby/MainActivity.kt`（Kotlin，方法通道 `embyjav/platform`）：
+  `deviceInfo`（认 Quest）、`isInstalled`、`launch`。没引第三方插件。`AndroidManifest.xml` 的 `<queries>` 声明了两个播放器的包名（Android 11 起不声明就查不到）。
+- **还没在 Quest 上验证**的三点（`docs/QA_PENDING.md`）：客户端退到后台后 DeoVR 还能不能读到本机 JSON；`CLEAR_TASK` 能不能让运行中的 DeoVR 重新读新 JSON；Quest 识别是否准确。
+- 手机、电脑上播 VR 片会持续掉帧（8K HEVC），不作为主要场景：详情页只给「在本机播放（平面）」，并提示去 Quest 看。
 
 ## 怎么改 / 怎么新增
 

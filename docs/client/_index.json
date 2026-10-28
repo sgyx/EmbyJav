@@ -43,7 +43,15 @@
         "browse_test",
         "SubpageBar",
         "FilterPanel",
-        "SortButtons"
+        "SortButtons",
+        "VrPage",
+        "vr_actions",
+        "projectionOf",
+        "AppPlatform",
+        "platform.dart",
+        "isQuest",
+        "QUEST",
+        "vr_test"
       ],
       "sections": [
         {
@@ -57,6 +65,10 @@
         {
           "title": "片库为什么一次读完、放在内存里",
           "about": "两千部一次读完本地筛选；只放内存不落盘；观看状态何时刷新"
+        },
+        {
+          "title": "Quest 布局",
+          "about": "isQuest 时默认 VR 专区、字放大、卡片放大"
         },
         {
           "title": "作品（Work）的规则",
@@ -103,7 +115,15 @@
         "VR",
         "字幕",
         "ExternalSubtitle",
-        "fromStart"
+        "fromStart",
+        "VrHandoff",
+        "vr_handoff.dart",
+        "deovr://",
+        "markPlayed",
+        "FLAG_ACTIVITY_CLEAR_TASK",
+        "MainActivity.kt",
+        "embyjav/platform",
+        "127.0.0.1"
       ],
       "sections": [
         {
@@ -123,8 +143,8 @@
           "about": "外挂字幕的来源、自动加载时机、内嵌轨道、切换菜单"
         },
         {
-          "title": "Quest3 / VR（已定方案，P3-3 / P4 实现）",
-          "about": "DeoVR 跳转、VR 不做续播、待解决问题"
+          "title": "Quest3 / VR（P3-3 已实现，待在 Quest 上实测）",
+          "about": "DeoVR 跳转流程、本机 JSON 服务、CLEAR_TASK、Skybox 备选、待实测的三点"
         },
         {
           "title": "怎么改 / 怎么新增",

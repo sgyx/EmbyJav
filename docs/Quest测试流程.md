@@ -315,3 +315,33 @@ DeoVR：com.deovr.gearvr/com.unity3d.player.UnityPlayerActivity 注册了 Scheme
 | DeoVR 流畅度明显不如 Skybox，但 Skybox 的 T1 通过 | 以 Skybox 为主；再看 T2：投影能自动识别最好，否则要研究能否在地址上带投影信息 |
 | 两者的 T1、T3 都不通过 | 退回到 Skybox 用 SMB 浏览的现状；或者评估 HereSphere（付费，支持回传播放事件），或者自己做沉浸式播放器 |
 | T7 返回体验差 | 优先考虑「在 DeoVR 里直接浏览片单」：由后台程序生成按演员、厂牌分类的 DeoVR 片单，Quest 上不装客户端 |
+
+---
+
+## 13. 客户端实测（P3-3，2026-10-28 加）
+
+客户端已经能在 Quest 上直接选片并跳转 DeoVR，下面验证 `docs/QA_PENDING.md`「Quest 上的 DeoVR 跳转待实测」里的几点。
+准备同第 4 节（开发者模式、adb、DeoVR）。Quest 只在内网用，登录时服务器地址填 Emby 的**内网地址**。
+
+1. 装客户端：在仓库 `client\` 目录执行 `flutter build apk --debug`（用 3.47.8 的 Flutter），再执行
+   `adb install -r build\app\outputs\flutter-apk\app-debug.apk`。也可以用 Mac 上编好的 `app-debug.apk` 拷过来装。
+2. 在 Quest 的「应用 → 未知来源」里打开 localemby，登录。
+   - 看：默认页是不是 VR 专区，字是不是比手机上大。
+3. 选一部**单段** VR 片 → 详情页「在 DeoVR 播放」。
+   - 看：DeoVR 有没有打开并直接播放、投影对不对、Emby 里这部片有没有变成「已看」。
+4. 选一部**多段** VR 片（如 DSVR-047）→「在 DeoVR 播放」。
+   - 看：DeoVR 里是不是列出了所有分段；**播完第 1 段或手动切到第 2 段时能不能播**（这一步 DeoVR 要再读一次客户端提供的 JSON，客户端此时在后台）。
+5. **DeoVR 开着的时候**，回到客户端选另一部片再点「在 DeoVR 播放」。
+   - 看：DeoVR 有没有重新打开并播新选的片。
+6. 「用 Skybox」：看 Skybox 能否打开第一段（投影要手动切）。
+
+结果记在下面，有失败的把现象写清楚（比如 DeoVR 打开后一直转圈、报错文字）。
+
+| # | 项目 | 结果 | 备注 |
+|---|---|---|---|
+| 1 | 默认页 VR 专区、字放大 | | |
+| 2 | 单段片跳转播放、投影 | | |
+| 3 | 跳转后 Emby 标成已看 | | |
+| 4 | 多段片列出分段、切到第 2 段 | | |
+| 5 | DeoVR 开着时再跳转 | | |
+| 6 | Skybox 备选 | | |

@@ -30,6 +30,15 @@ Gfriends 多个目录都有同一人时取哪张（现在是优先 `AI-Fix`，�
 已知一类坏头像（2026-10-28 实测）：部分演员的图片在 Emby 里是外链（如 `seejav.cyou`），NAS 不走代理连不上，
 Emby 请求图片时直接返回 500，客户端显示灰色占位。摸底时把这类单独统计出来，用 Gfriends 补成本地图片。
 
+### [2026-10-28] Quest 上的 DeoVR 跳转待实测
+
+P3-3 代码完成（`docs/client/playback.md`「Quest3 / VR」），安卓包能编译，但没在 Quest 上跑过。要验证：
+1. Quest 识别：装到 Quest 后默认页应是 VR 专区、字变大。
+2. **客户端退到后台后 DeoVR 还能不能读到本机 127.0.0.1 上的 JSON**。系统可能冻结后台应用；读不到时考虑前台服务，或等 P2 后台程序在 Windows 上提供 JSON。
+3. **`FLAG_ACTIVITY_CLEAR_TASK` 能不能让运行中的 DeoVR 读新 JSON**（实测过 DeoVR 运行中不响应跳转）。不行的话界面上提示先退出 DeoVR。
+4. 多段片在 DeoVR 片单里切到第 2 段时（又要读本机 JSON）是否正常。
+5. 跳转后 Emby 里是否标成已看。
+
 ### [2026-10-28] 标签映射表待核对
 
 `client/lib/library/tag_map.dart` 按摸底样本和 JavSP 常见标签写的，还没在全部 388 个标签上核对过。

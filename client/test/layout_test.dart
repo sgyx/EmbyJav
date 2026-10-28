@@ -1,0 +1,203 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:localemby/emby/emby_client.dart';
+import 'package:localemby/emby/models.dart';
+import 'package:localemby/library/library_repository.dart';
+import 'package:localemby/library/work.dart';
+import 'package:localemby/session_store.dart';
+import 'package:localemby/ui/actors_page.dart';
+import 'package:localemby/ui/app_shell.dart';
+import 'package:localemby/ui/home_page.dart';
+import 'package:localemby/ui/library_browser_page.dart';
+import 'package:localemby/ui/login_page.dart';
+import 'package:localemby/ui/search_page.dart';
+import 'package:localemby/ui/settings_page.dart';
+import 'package:localemby/ui/side_nav.dart';
+import 'package:localemby/ui/tag_review_page.dart';
+import 'package:localemby/ui/theme.dart';
+import 'package:localemby/ui/vr_page.dart';
+import 'package:localemby/ui/widgets.dart';
+import 'package:localemby/ui/work_detail_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// 布局冒烟测试：每个页面在手机、小窗口、Mac 默认窗口、Quest 窗口四种尺寸下，
+/// 字号 1.0 / 1.15（Quest）/ 1.4（系统大字）都不能出现溢出。
+/// 网络请求在测试里一律失败（返回 400），页面要能显示出错状态而不是崩掉。
+const sizes = [Size(390, 800), Size(640, 480), Size(800, 600), Size(1280, 720)];
+const scales = [1.0, 1.15, 1.4];
+
+Map<String, dynamic> item(
+  String id,
+  String num, {
+  String type = 'Movie',
+  List<String> actors = const ['石原希望', '伊藤舞雪'],
+  List<String> tags = const ['苗條', '單體作品'],
+  bool vr = false,
+}) => {
+  'Id': id,
+  'Name': num,
+  'Type': type,
+  'OriginalTitle': '【VR】とても長い日本語のタイトルがここに入ります。8K画質×ほぼノーカット×リアルSEXを実現！',
+  'ProviderIds': {'num': num},
+  'Path': '/v/$num/$num.mp4',
+  'People': [
+    for (final a in actors) {'Name': a, 'Type': 'Actor', 'Id': 'p-$a'},
+  ],
+  'Studios': [
+    {'Name': 'MOODYZ'},
+  ],
+  'TagItems': [
+    for (final t in [...tags, if (vr) 'VR']) {'Name': t},
+  ],
+  'DateCreated': '2026-10-01T00:00:00Z',
+  'PremiereDate': '2025-05-01T00:00:00Z',
+  'RunTimeTicks': 72000000000,
+  'RecursiveItemCount': type == 'Series' ? 3 : null,
+  'UserData': {
+    'Played': id == '2',
+    'PlaybackPositionTicks': id == '3' ? 1e10 : 0,
+  },
+};
+
+void main() {
+  late AppServices services;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    final client = EmbyClient(
+      server: 'http://127.0.0.1:1',
+      deviceId: 't',
+      userId: 'u',
+      token: 'tk',
+    );
+    final repo = LibraryRepository(client, 'lib')
+      ..works = groupWorks([
+        for (var i = 1; i <= 12; i++)
+          EmbyItem.fromJson(item('$i', 'ABF-${100 + i}')),
+        EmbyItem.fromJson(item('20', 'MDVR-439', vr: true)),
+        EmbyItem.fromJson(
+          item('21', 'DSVR-047', type: 'Series', vr: true, actors: ['市川まさみ']),
+        ),
+      ]);
+    services = AppServices(client: client, store: SessionStore(), repo: repo);
+  });
+
+  final pages = <String, Widget Function(AppServices)>{
+    '首页': (s) => HomePage(services: s, onShowAll: (_) {}, onSettings: () {}),
+    '片库': (s) => LibraryBrowserPage(services: s, title: '片库'),
+    'VR': (s) => VrPage(services: s),
+    '演员': (s) => ActorsPage(services: s),
+    '演员页': (s) => actorPage(s, '石原希望'),
+    '厂牌': (s) => s.studiosPage(),
+    '系列': (s) => s.seriesPage(),
+    '详情': (s) => WorkDetailPage(services: s, work: s.repo.works.first),
+    'VR 详情': (s) => WorkDetailPage(
+      services: s,
+      work: s.repo.works.firstWhere((w) => w.isMultiPart),
+    ),
+    '搜索': (s) => SearchPage(services: s),
+    '设置': (s) => SettingsPage(services: s, onReload: () async {}),
+    '标签整理': (s) => TagReviewPage(services: s),
+    '登录': (s) => LoginPage(store: s.store),
+  };
+
+  for (final entry in pages.entries) {
+    testWidgets('${entry.key} 不溢出', (tester) async {
+      for (final size in sizes) {
+        for (final scale in scales) {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          final wide = size.width >= navBreakpoint;
+          final page = entry.value(services);
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: buildTheme(Brightness.dark),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              // 宽屏时和真实布局一样带上侧栏，页面实际宽度要减掉它
+              home: wide
+                  ? Scaffold(
+                      body: Row(
+                        children: [
+                          SideNav(
+                            expanded: size.width >= 900,
+                            onToggle: () {},
+                            libraryName: '视频',
+                            items: [
+                              for (final l in [
+                                '首页',
+                                '片库',
+                                '演员',
+                                '厂牌',
+                                '系列',
+                                'VR',
+                                '想要',
+                              ])
+                                SideNavItem(
+                                  label: l,
+                                  icon: Icons.circle_outlined,
+                                  selected: l == '首页',
+                                  onTap: () {},
+                                ),
+                            ],
+                            footer: [
+                              SideNavItem(
+                                label: '设置',
+                                icon: Icons.settings_outlined,
+                                selected: false,
+                                onTap: () {},
+                              ),
+                            ],
+                          ),
+                          Expanded(child: page),
+                        ],
+                      ),
+                    )
+                  : page,
+            ),
+          );
+          // 让网络请求失败、出错状态画出来
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.pump(const Duration(milliseconds: 100));
+          expect(
+            tester.takeException(),
+            isNull,
+            reason:
+                '${entry.key} ${size.width.toInt()}×${size.height.toInt()} 字号 $scale',
+          );
+        }
+      }
+      addTearDown(tester.view.reset);
+    });
+  }
+
+  testWidgets('横版卡片在矮格子里、字放大时不溢出', (tester) async {
+    final work = services.repo.works.firstWhere((w) => w.isVr);
+    for (final scale in scales) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Center(
+              child: SizedBox(
+                width: 300,
+                height: 300 / 1.22,
+                child: WideCard(
+                  work: work,
+                  client: services.client,
+                  subtitle: '石原希望 · 2 段 · 看过',
+                  onTap: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: '字放大 $scale 倍');
+    }
+  });
+}

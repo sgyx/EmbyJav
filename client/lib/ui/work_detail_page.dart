@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../emby/models.dart';
 import '../library/library_repository.dart';
 import '../library/work.dart';
+import '../platform.dart';
 import 'app_shell.dart';
 import 'player_page.dart';
 import 'theme.dart';
+import 'vr_actions.dart';
 import 'widgets.dart';
 
 /// 作品详情：封面、资料、版本切换、播放、分段、同演员作品。
@@ -99,8 +101,61 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
   String _segmentName(EmbyItem s) =>
       '第 ${s.indexNumber ?? (_segments!.indexOf(s) + 1)} 段';
 
+  /// VR 片：Quest 上交给 DeoVR（Skybox 备选），不做续播；其他设备只能平面播放，不作为主要场景。
+  Widget _vrPlayButtons() {
+    final multi = _version.item.isMultiPart;
+    final segments = multi ? _segments : [_item ?? _version.item];
+    if (!AppPlatform.isQuest) {
+      return OutlinedButton.icon(
+        icon: const Icon(Icons.play_arrow_rounded, size: 20),
+        label: const Text('在本机播放（平面）'),
+        onPressed: segments == null || segments.isEmpty
+            ? null
+            : () => _play(
+                segments.first,
+                multi
+                    ? '${widget.work.code} ${_segmentName(segments.first)}'
+                    : widget.work.code,
+                fromStart: true,
+              ),
+      );
+    }
+    Future<void> handOff(List<EmbyItem> segs, {bool skybox = false}) async {
+      await handOffVr(
+        context,
+        services: widget.services,
+        work: widget.work,
+        version: _version,
+        segments: segs,
+        skybox: skybox,
+      );
+      _refresh();
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        FilledButton.icon(
+          icon: const Icon(Icons.view_in_ar, size: 20),
+          label: const Text('在 DeoVR 播放'),
+          onPressed: segments == null || segments.isEmpty
+              ? null
+              : () => handOff(segments),
+        ),
+        OutlinedButton(
+          onPressed: segments == null || segments.isEmpty
+              ? null
+              : () => handOff(segments, skybox: true),
+          child: const Text('用 Skybox'),
+        ),
+      ],
+    );
+  }
+
   Widget _playButtons() {
     final work = widget.work;
+    if (work.isVr) return _vrPlayButtons();
     if (_version.item.isMultiPart) {
       final target = _resumeSegment;
       if (target == null) {
@@ -268,7 +323,10 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'VR 片请在 Quest 上用 DeoVR 观看；这里也可以播放，但画面是左右两个平面',
+                    AppPlatform.isQuest
+                        ? '投影 ${projectionOf(work).label}。DeoVR 不记播放位置，每次从头播；'
+                              '点播放即在 Emby 里记为看过。DeoVR 已经开着时会被重新打开。'
+                        : 'VR 片请在 Quest 上用 DeoVR 观看；在这里播放只能看到左右两个平面画面。',
                     style: TextStyle(fontSize: 12.5, color: t.ink2),
                   ),
                 ),
@@ -320,7 +378,16 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
                   horizontal: 6,
                   vertical: 10,
                 ),
-                onTap: () => _play(s, '${widget.work.code} ${_segmentName(s)}'),
+                // Quest 上的 VR 片：点哪段就让 DeoVR 只播哪段
+                onTap: widget.work.isVr && AppPlatform.isQuest
+                    ? () => handOffVr(
+                        context,
+                        services: widget.services,
+                        work: widget.work,
+                        version: _version,
+                        segments: [s],
+                      ).then((_) => _refresh())
+                    : () => _play(s, '${widget.work.code} ${_segmentName(s)}'),
                 child: Row(
                   children: [
                     Icon(

@@ -153,6 +153,11 @@ class EmbyClient {
     return [for (final i in EmbyItem.listFrom(body)) i.id];
   }
 
+  /// 标记为已播放。多段片传剧集 ID，Emby 会把每一段都标上。
+  /// VR 交给 DeoVR 播放时用：DeoVR 不回报进度，跳转时就算看过（方案 v2.8）。
+  Future<void> markPlayed(String itemId) =>
+      _post('/Users/$userId/PlayedItems/$itemId', {});
+
   /// 看到一半的条目（影片或多段片的某一段），最近播放的在前。
   Future<List<EmbyItem>> resumeItems(String parentId, {int limit = 40}) async {
     final body = await _get('/Users/$userId/Items/Resume', {
@@ -224,6 +229,10 @@ class EmbyClient {
     final source = sources.first as Map<String, dynamic>;
     final sourceId = source['Id'] as String;
     final playSessionId = (body['PlaySessionId'] as String?) ?? '';
+    final video = ((source['MediaStreams'] as List?) ?? const [])
+        .cast<Map>()
+        .where((m) => m['Type'] == 'Video')
+        .firstOrNull;
     // 原始文件直传（Static=true）：不经过 Emby 转码，解码交给 media_kit。
     final url = _uri('/Videos/$itemId/stream', {
       'Static': 'true',
@@ -239,6 +248,9 @@ class EmbyClient {
       url: url,
       container: source['Container'] as String? ?? '',
       size: (source['Size'] as num?)?.toInt() ?? 0,
+      videoCodec: (video?['Codec'] as String?) ?? '',
+      videoHeight: (video?['Height'] as num?)?.toInt() ?? 0,
+      runTimeTicks: (source['RunTimeTicks'] as num?)?.toInt() ?? 0,
       externalSubtitles: [
         for (final stream in (source['MediaStreams'] as List?) ?? const [])
           if ((stream as Map)['Type'] == 'Subtitle' &&
