@@ -104,6 +104,7 @@ AppShell（ui/app_shell.dart）
 - 页面不用 AppBar：一级页面顶部胶囊搜索框，下面是小标 + 大标题；推进来的二级页面用 `SubpageBar`。
 - 手机底栏是自己画的 `_TabBar`（`app_shell.dart`），不用 Material `NavigationBar`（胶囊指示器太像模板）。
 - 颜色、圆角一律从 `AppTokens` 取，不要在页面里写死颜色。例外：封面上的角标、看过标记固定半透明黑底白字（压在任何封面上都要看得清，和深浅主题无关）。
+- 应用图标还没设计（各平台仍是 Flutter 默认图标）。给设计师或 AI 的背景资料在 `docs/图标设计背景说明.md`，配色只从上面的色板取；图标定下来后界面里的字标 `BrandMark` 跟着换成一样的。
 
 ### 多端（Mac、Windows、安卓手机、Quest）
 
