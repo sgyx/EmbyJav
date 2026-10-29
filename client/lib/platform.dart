@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
-/// 系统能力：认出 Quest、查播放器装没装、唤起别的应用。安卓端实现在 MainActivity.kt。
+/// 系统能力：认出 Quest、查播放器装没装、唤起别的应用、用浏览器打开网页。
+/// 安卓端实现在 MainActivity.kt，Mac 端（只有 openWeb）在 MainFlutterWindow.swift。
 class AppPlatform {
   static const _channel = MethodChannel('embyjav/platform');
 
@@ -50,5 +51,32 @@ class AppPlatform {
           'clearTask': clearTask,
         }) ??
         false;
+  }
+
+  /// 用系统浏览器打开网页（想要清单里的作品详情页、JavDB 搜索）。返回 false 表示打不开。
+  /// Windows 用 rundll32 交给默认浏览器：它是窗口程序，不会像 `cmd /c start` 那样闪黑窗口。
+  static Future<bool> openWeb(String url) async {
+    try {
+      if (Platform.isAndroid) return await launch(url);
+      if (Platform.isMacOS) {
+        return await _channel.invokeMethod<bool>('openWeb', {'url': url}) ??
+            false;
+      }
+      if (Platform.isWindows) {
+        await Process.start('rundll32', ['url.dll,FileProtocolHandler', url]);
+        return true;
+      }
+      if (Platform.isLinux) {
+        await Process.start('xdg-open', [url]);
+        return true;
+      }
+    } on ProcessException {
+      return false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+    return false;
   }
 }

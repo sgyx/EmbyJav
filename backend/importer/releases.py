@@ -102,6 +102,19 @@ def cid_to_code(cid: str) -> str | None:
     return extract_code(m.group(1)) if m else None
 
 
+def _r18_code(dvd_id: str | None, content_id: str) -> str | None:
+    """r18.dev 一条记录的番号。通贩的蓝光、アウトレット版 dvd_id 本身就带 DMM 的数字前缀
+    （`88SSIS-063`、`9OFJE-588`，站点数据就是这样，2026-10-28 查过），直接用会和 `SSIS-063` 成了两部。
+    这种前缀去掉后和内部编号推出来的番号一样，就用推出来的；其他情况（比如 `MKD-S123` 这类推不准的）还是信 dvd_id。"""
+    from_cid = cid_to_code(content_id)
+    dvd = (dvd_id or "").strip().upper()
+    if not dvd or dvd == "NONE":
+        return from_cid
+    if from_cid and re.fullmatch(r"\d+" + re.escape(from_cid), dvd):
+        return from_cid
+    return dvd
+
+
 def _merge_edition(kept: dict, other: dict) -> None:
     """同一部片的另一个版本（DVD / 配信 / 限定版）：日期取最早的（配信版先出，能下载的就是它），
     标题、封面取不带「【数量限定】」之类前缀的那个。"""
@@ -119,7 +132,10 @@ class R18Source:
     #: 退回 jav321 时最多打开几部的详情页取日期
     MAX_DETAIL = 30
 
-    def __init__(self, proxy: str | None = None, session=None, pause: float = 0.5):
+    def __init__(self, proxy: str | None = None, session=None, pause: float = 0.5,
+                 jav321: str | None = None):
+        #: jav321 的地址和刮削共用设置页「站点地址」里的那个
+        self.jav321 = (jav321 or JAV321).rstrip("/")
         if session is None:
             import requests
             session = requests.Session()
@@ -141,7 +157,7 @@ class R18Source:
         seen: dict[str, str] = {}
         for code in codes[:3]:
             time.sleep(self.pause)
-            r = self.http.post(f"{JAV321}/search", data={"sn": code}, timeout=20)
+            r = self.http.post(f"{self.jav321}/search", data={"sn": code}, timeout=20)
             if r.status_code >= 400:
                 continue
             stars = {sid: html.unescape(n).strip() for sid, n in _STAR.findall(r.text)}
@@ -176,8 +192,7 @@ class R18Source:
                 if since and date and date < since:
                     older = True
                     break
-                dvd = v.get("dvd_id")
-                code = dvd if dvd and dvd != "None" else cid_to_code(v.get("content_id") or "")
+                code = _r18_code(v.get("dvd_id"), v.get("content_id") or "")
                 if not code:
                     continue
                 item = {
@@ -198,7 +213,7 @@ class R18Source:
 
     def _jav321(self, source_id: str, since: str) -> list[dict]:
         """r18.dev 打不开时：jav321 演员页（新的在前）+ 逐部打开详情页取日期，翻到比起点早就停。"""
-        page = self._get(f"{JAV321}/star/{source_id}/1").text
+        page = self._get(f"{self.jav321}/star/{source_id}/1").text
         out: list[dict] = []
         seen: set[str] = set()
         items = re.findall(r'<a href="/video/([^"]+)"><img[^>]*src="([^"]+)"[^>]*><br>([^<]+)</a>', page)
@@ -206,14 +221,14 @@ class R18Source:
             code = cid_to_code(cid)
             if not code or code in seen:
                 continue
-            m = _DATE.search(self._get(f"{JAV321}/video/{cid}").text)
+            m = _DATE.search(self._get(f"{self.jav321}/video/{cid}").text)
             date = m.group(1) if m else ""
             if since and date and date < since:
                 break
             seen.add(code)
             title = html.unescape(text).strip()
             out.append({"code": code, "title": re.sub(r"\s+\S+-\d+$", "", title), "date": date,
-                        "cover": cover.replace("http://", "https://", 1), "url": f"{JAV321}/video/{cid}"})
+                        "cover": cover.replace("http://", "https://", 1), "url": f"{self.jav321}/video/{cid}"})
         return out
 
 
@@ -222,8 +237,9 @@ def get_source(settings_scraper: dict) -> Source:
     test = os.environ.get("EMBYJAV_TEST_RELEASES")
     if test:
         return _ModuleSource(test)
-    proxy = ((settings_scraper or {}).get("network") or {}).get("proxy_server")
-    return R18Source(proxy=proxy)
+    network = (settings_scraper or {}).get("network") or {}
+    return R18Source(proxy=network.get("proxy_server"),
+                     jav321=(network.get("site_urls") or {}).get("jav321"))
 
 
 def check(actors: list[dict], source: Source,

@@ -3,11 +3,32 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:localemby/emby/emby_client.dart';
+import 'package:localemby/backend/import_settings.dart';
 import 'package:localemby/library/wants.dart';
+import 'package:localemby/ui/wants_actions.dart' show workWebLinks;
 
 /// 想要清单的规则（不联网）和存进 Emby 的读写（假 Emby，走真的 HTTP；所以不和 testWidgets 放一个文件）。
 void main() {
   final now = DateTime(2026, 10, 28, 20);
+
+  test('作品网页：有详情页先开详情页，JavDB 跟设置里改过的地址', () {
+    final links = workWebLinks(
+      'SSIS-063',
+      'https://r18.dev/videos/vod/movies/detail/-/id=ssis00063/',
+      ImportSettings(sites: {'javdb': const SiteSetting(url: 'javdb999.com/')}),
+    );
+    expect(links.first, (
+      '打开详情页（r18.dev）',
+      'https://r18.dev/videos/vod/movies/detail/-/id=ssis00063/',
+    ));
+    expect(links[1].$2, 'https://javdb999.com/search?q=SSIS-063&f=all');
+    expect(links[2].$2, 'https://www.javbus.com/search/SSIS-063');
+    // 手动加的没有详情页：第一个就是 JavDB 搜索
+    expect(
+      workWebLinks('TEST-001', '', ImportSettings()).first.$2,
+      'https://javdb.com/search?q=TEST-001&f=all',
+    );
+  });
 
   group('规则', () {
     test('订阅起点是两个月前；早于起点、合集、库里有的、清单里有的都不加', () {

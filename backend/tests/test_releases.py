@@ -48,10 +48,24 @@ class Releases(unittest.TestCase):
             self.assertEqual(releases.cid_to_code(cid), code, cid)
         self.assertIsNone(releases.cid_to_code(""))
 
+    def test_通贩版的数字前缀(self):
+        # r18.dev 上蓝光、アウトレット版的 dvd_id 就是 88SSIS-063（2026-10-28 查过），要和 SSIS-063 合成一部
+        self.assertEqual(releases._r18_code("88SSIS-063", "88ssis063"), "SSIS-063")
+        self.assertEqual(releases._r18_code("9OFJE-588", "9ofje588"), "OFJE-588")
+        self.assertEqual(releases._r18_code("SSIS-063", "ssis00063"), "SSIS-063")
+        self.assertEqual(releases._r18_code(None, "ssis00063"), "SSIS-063")
+        self.assertEqual(releases._r18_code("300MIUM-800", "300mium00800"), "300MIUM-800")
+        # 推不准的（编号里有字母）还是信 dvd_id
+        self.assertEqual(releases._r18_code("MKD-S123", "mkds00123"), "MKD-S123")
+
+    def test_jav321_地址跟设置(self):
+        src = releases.get_source({"network": {"site_urls": {"jav321": "https://jav321.example/"}}})
+        self.assertEqual(src.jav321, "https://jav321.example")
+
     def test_r18_和_jav321(self):
         """不联网：假的 session 按地址回放实测时的页面结构。"""
         star_page = '<a href="/star/1012844/1">紗倉まな</a><a href="/star/1006229/1">葵つかさ</a>'
-        r18 = {"total_results": 5, "results": [
+        r18 = {"total_results": 6, "results": [
             {"content_id": "1start658ec", "dvd_id": None, "release_date": "2026-11-19",
              "title_ja": "【数量限定】女講師まな", "jacket_thumb_url": "https://pics.dmm.co.jp/a.jpg"},
             {"content_id": "1start00658", "dvd_id": None, "release_date": "2026-10-27",
@@ -59,6 +73,7 @@ class Releases(unittest.TestCase):
             {"content_id": "1sodlv004", "dvd_id": None, "release_date": "2026-09-06",
              "title_ja": "【オンラインサイン会参加権付き】"},
             {"content_id": "x", "dvd_id": "ABP-123", "release_date": "2026-09-01", "title_ja": "t"},
+            {"content_id": "88abp123", "dvd_id": "88ABP-123", "release_date": "2026-09-20", "title_ja": "t 蓝光"},
             {"content_id": "1start00500", "dvd_id": None, "release_date": "2026-01-01", "title_ja": "旧片"},
         ]}
 
@@ -89,6 +104,8 @@ class Releases(unittest.TestCase):
         self.assertEqual([r["code"] for r in got], ["START-658", "SODLV-004", "ABP-123"])
         # 限定版和配信版合成一部：日期取早的，标题取不带【数量限定】的
         self.assertEqual((got[0]["date"], got[0]["title"]), ("2026-10-27", "女講師まな"))
+        # 蓝光版 88ABP-123 并进 ABP-123，日期取早的
+        self.assertEqual(got[2]["date"], "2026-09-01")
         out = releases.check([{"name": "紗倉まな", "codes": ["START-658"], "since": "2026-08-29"}], src)
         flags = {r["code"]: r["compilation"] for r in out["actors"][0]["releases"]}
         self.assertTrue(flags["SODLV-004"])

@@ -28,14 +28,18 @@ embyjav-tool.exe（= backend/cli.py，PyInstaller 打包，Python 和依赖都�
 客户端用自己的 Emby 登录调 POST /Library/Refresh（导入、撤回后）
 ```
 
-命令行输出约定：stdout 每行一个 JSON；`import` 执行中打印 `{"progress": "…"}`，最后一行是结果；出错打印 `{"error": "原因"}`、退出码 1。日志打到 stderr，客户端出错时取最后一行显示。
+命令行输出约定：stdout 每行一个 JSON；`import` 执行中打印 `{"progress": "…"}`，最后一行是结果；出错打印 `{"error": "原因"}`、退出码 1。日志打到 stderr（UTF-8），客户端出错时取最后一行显示。
+设置文件、请求文件按 `utf-8-sig` 读：手写的带 BOM（Windows PowerShell 5.1 的 `Out-File -Encoding utf8`）也能用。
+`sites` 子命令列出刮削站点和默认地址（设置页「站点地址」用），设置文件没填文件夹也能跑。
+
+在 PowerShell 里手动跑导入工具时**要接管道**（`& $TOOL … | ForEach-Object { $_ }`）：它是无窗口程序，不接管道时 PowerShell 不等它结束、也收不到输出（2026-10-28 Windows 实测，见 `conventions/pitfalls.md`）。
 
 ## 文件
 
 | 文件 | 职责 |
 |------|------|
 | `backend/cli.py` | 命令行入口，`--settings 设置.json` + 子命令。打包成无窗口程序时自己接上管道（不然每次调用都闪黑窗口） |
-| `backend/importer/service.py` | `ImportService`；`settings_from_json`（客户端的设置 → `Settings`）；`scraper_overrides`（设置页的几个开关 → 刮削设置） |
+| `backend/importer/service.py` | `ImportService`；`settings_from_json`（客户端的设置 → `Settings`）；`scraper_overrides`（设置页的几个开关 → 刮削设置）；`normalize_proxy`；`sites`（站点列表） |
 | `backend/importer/codes.py` | 番号、版本（`4K` / `UC` / `C`）、分段（字母、partN、`_1`、S01E0n）、VR 标记识别。合并用户 `重命名.py` 和 peach 的规则 |
 | `backend/importer/plan.py` | 导入预览 `build_plan` |
 | `backend/importer/execute.py` | 执行 `run_batch`（`javsp_scraper` 调刮削）、清单 `Manifest`、撤回 `undo` |
@@ -63,17 +67,19 @@ embyjav-tool.exe（= backend/cli.py，PyInstaller 打包，Python 和依赖都�
   "library": "Z:\\视频",
   "work": "程序数据目录\\import_work",
   "scraper": {
-    "proxy": "http://127.0.0.1:7897",
+    "proxy": "127.0.0.1:7897",
     "subtitles": true,
     "highres_cover": true,
-    "translate": {"engine": "baidu", "app_id": "…", "api_key": "…"}
+    "translate": {"engine": "baidu", "app_id": "…", "api_key": "…"},
+    "sites": {"javdb": {"url": "https://javdb999.com"}, "mgstage": {"enabled": false}}
   }
 }
 ```
 
 | 设置页 | 对应刮削设置（`javsp.config`） | 没填时 |
 |---|---|---|
-| 代理 | `network.proxy_server` | 直接连网站 |
+| 代理 | `network.proxy_server`（`normalize_proxy`：没写协议补 `http://`，`https://` 改成 `http://`） | 直接连网站 |
+| 站点地址（每个站点的地址、开关；只存改过的） | `network.site_urls`（抓取器用 `config.site_url()` / `custom_site_url()` 取）；关掉的从 `crawler.selection` 里去掉 | 默认地址在 `backend/javsp/config.py` 的 `SITE_URLS` |
 | 下载中文字幕 | `summarizer.subtitle.enabled` | 开；已带中文字幕（-C / -UC）和多段片不下 |
 | 优先下载高清封面 | `summarizer.cover.highres` | 开 |
 | 翻译（百度 / Google / 必应 / Claude / OpenAI 兼容 + 密钥） | `translator.engine` | 不翻译 |
@@ -92,6 +98,8 @@ embyjav-tool.exe（= backend/cli.py，PyInstaller 打包，Python 和依赖都�
 | `backend/javsp/web/javdb.py`：要登录的影片直接跳过 JavDB | 不再从浏览器读登录 Cookies |
 | `backend/javsp/web/base.py`：下载不带进度条；删掉调试用的「用 Chrome 打开」 | 进度由导入页显示 |
 | `lib.py`：数据文件跟着包目录走 | 打包后也能找到 `data/` |
+| `config.py` 加 `network.site_urls`、`SITE_URLS`；12 个抓取器的地址改成 `site_url()` 取 | 站点换域名后在设置页改，不用等发新版（用户 2026-10-28 要的）。fanza、carib、d2pass 一个抓取器对应几个官方站点，没放进来 |
+| `scrape.py`：重试完还连不上的站点单独记下 | 代理写错时每个站点都连不上，原来报「10 个站点都没找到」，用户会以为番号不对。现在过半连不上就报「刮削网站大多连不上…请检查代理」。不要求「全部」：一本道、加勒比这类无码站点看到有码番号直接跳过、不联网 |
 
 FC2 番号在导入工具里写成 `FC2-PPV-1234567`，传给刮削时转成 JavSP 的 `FC2-1234567`（`scrape.to_javsp_code`）。
 
@@ -112,7 +120,7 @@ FC2 番号在导入工具里写成 `FC2-PPV-1234567`，传给刮削时转成 Jav
 
 ```bash
 cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # 第一次
-cd backend && .venv/bin/python -m unittest -q        # 35 条：番号、预览、执行与撤回、命令行、设置转换
+cd backend && .venv/bin/python -m unittest -q        # 55 条：番号、预览、执行与撤回、体检、备份、检查新片、命令行、设置转换
 cd client && ~/flutter-sdks/flutter/bin/flutter test test/import_tool_test.dart   # 客户端 → 真的 cli.py → 假刮削
 ```
 
@@ -123,7 +131,7 @@ cd client && ~/flutter-sdks/flutter/bin/flutter test test/import_tool_test.dart 
 
 - **加一种番号形态**：改 `codes.py`，`backend/tests/test_codes.py` 加用例；在 Windows 上跑 `backend\check_codes.py` 看现有片库没变差。
 - **设置页加一个选项**：`import_settings.dart`（字段、`toJson`）→ `service.scraper_overrides`（转成 `javsp.config` 的结构）→ `test_scrape_settings.py` 和 `import_tool_test.dart` 加用例。
-- **改刮削**：在 `backend/javsp/` 里直接改，它已经是本仓库的代码。加抓取器要同时加进 `config.py` 的 `CrawlerID` 和 `DEFAULTS` 的数据源列表。
+- **改刮削**：在 `backend/javsp/` 里直接改，它已经是本仓库的代码。加抓取器要同时加进 `config.py` 的 `CrawlerID` 和 `DEFAULTS` 的数据源列表；地址要能在设置里改的，再加进 `SITE_URLS` 和 `service.SITE_NAMES`。
 - **发新版**：见下面「发布」。
 
 ## 发布（三个平台）

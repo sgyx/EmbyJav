@@ -40,6 +40,7 @@
 | 不知道发行日期的也加 | 宁可多提醒 |
 | 番号按 `codeKey` 比（`SSIS-1` = `SSIS-001`） | 和片库同番号合并用的是同一个规则 |
 | 「不要了」≠「删除记录」 | 不要了会一直记着，检查新片不再加回；删除记录后以后可能再被加回来 |
+| 点封面、标题打开网页：有详情页（检查新片时来源网站给的 `url`）开详情页，手动加的开 JavDB 搜索；「…」菜单里还有 JavDB、JavBus 搜索 | 用户 2026-10-28 要的。JavDB、JavBus 的地址跟设置里「站点地址」改过的走（`wants_actions.dart` 的 `workWebLinks`）；打开用 `AppPlatform.openWeb`（不引 url_launcher：Windows 用 rundll32，Mac 用 NSWorkspace，安卓用 VIEW） |
 | 红点 = 检查新片加进来、还没在想要页看过的；打开想要页就清掉 | 不接外部推送（方案 5.2）。Windows 版打开时，距上次检查超过 12 小时就自动查一次（`autoCheckNewReleases`），查到的亮红点；在想要页里手动点「检查新片」加进来的当场就算看过，不亮。自动检查出错不弹提示，问题记在订阅上 |
 
 ## 新片来源：r18.dev + jav321
@@ -56,6 +57,8 @@ r18.dev 打不开  退回 jav321 演员页 /star/{编号}/1（新的在前，没
 ```
 
 - 番号：r18.dev 约一半直接给 `dvd_id`，其余从 DMM 内部编号换算（`cid_to_code`：`1start00658` → START-658，`h_1234abcd00123` → ABCD-123，素人厂牌的数字前缀照 `codes.AMATEUR_PREFIX` 保留）。
+- 通贩的蓝光、アウトレット版的 `dvd_id` 本身就带 DMM 的数字前缀（`88SSIS-063`、`9OFJE-588`，站点数据就是这样，2026-10-28 查过）。
+  `_r18_code`：去掉前缀后和内部编号换算的一样时用换算的，这样同一部片的几个版本能合成一部；其他情况（如 `MKD-S123`，换算会错）照样信 `dvd_id`。
 - 同一部片的几个版本（DVD、配信、【数量限定】版）合成一部：日期取最早的（配信版先出），标题取不带「【…】」前缀的。
 - FANZA 混在作品列表里的活动券（「オンラインサイン会参加権付き」）和合集一样标出来，不自动加。
 - 每次请求间隔 0.5 秒；代理和刮削共用（设置里的代理）。2026-10-28 实测：3 位演员约 6 秒。
@@ -83,7 +86,7 @@ r18.dev 停了以后的备选：jav321 演员页（已实现，慢）；或申�
 | `client/lib/library/wants.dart` | 数据结构（`WantsData` / `WantItem` / `Subscription` / `Release`）、规则 `WantsRules`、`WantsStore`（读写 Emby、红点数） |
 | `client/lib/library/web_image.dart` | 库外作品的封面：走设置里的代理，落盘缓存（`web_images/`） |
 | `client/lib/ui/wants_page.dart` | 想要页：检查新片（Windows）、手动添加、订阅管理、想要 / 已入库 / 不要了三个分组 |
-| `client/lib/ui/wants_actions.dart` | `checkNewReleases`、`autoCheckNewReleases`（打开 Windows 版时，12 小时最多一次）、演员页「库外作品」对话框、共用的 `WantRow`（点番号复制） |
+| `client/lib/ui/wants_actions.dart` | `checkNewReleases`、`autoCheckNewReleases`（打开 Windows 版时，12 小时最多一次）、演员页「库外作品」对话框、共用的 `WantRow`（点番号复制，点封面、标题打开网页）、`workWebLinks` |
 | `client/lib/ui/actors_page.dart` 的 `_SubscribeRow` | 演员页「订阅新片 / 已订阅」「库外作品」 |
 | `client/lib/ui/import_page.dart` | 导入成功后按这批的番号标已入库（Emby 还在扫描，等不到片库里有） |
 | `client/lib/backend/import_tool.dart` 的 `releases` | 写请求文件（演员名有日文，不放命令行）、读结果 |

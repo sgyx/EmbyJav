@@ -7,6 +7,7 @@ import 'package:localemby/library/avatar_fill.dart';
 import 'package:localemby/library/library_repository.dart';
 import 'package:localemby/library/wants.dart';
 import 'package:localemby/library/work.dart';
+import 'package:localemby/platform.dart';
 import 'package:localemby/session_store.dart';
 import 'package:localemby/ui/actors_page.dart';
 import 'package:localemby/ui/app_shell.dart';
@@ -29,9 +30,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// 布局冒烟测试：每个页面在手机、小窗口、Mac 默认窗口、Quest 窗口四种尺寸下，
 /// 字号 1.0 / 1.15（Quest）/ 1.4（系统大字）都不能出现溢出。
+/// 另外按 Quest 跑一遍窄窗口：Quest 上不管多宽都用侧栏布局（ui/widgets.dart 的 useWideLayout），窄的时候也不能挤坏。
 /// 网络请求在测试里一律失败（返回 400），页面要能显示出错状态而不是崩掉。
 const sizes = [Size(390, 800), Size(640, 480), Size(800, 600), Size(1280, 720)];
 const scales = [1.0, 1.15, 1.4];
+
+/// Quest 平面窗口可能的窄尺寸（2026-10-29 实测打开时是手机样式，具体宽度没量到）。
+const questSizes = [Size(480, 720), Size(1024, 640)];
 
 Map<String, dynamic> item(
   String id,
@@ -230,11 +235,20 @@ void main() {
 
   for (final entry in pages.entries) {
     testWidgets('${entry.key} 不溢出', (tester) async {
-      for (final size in sizes) {
+      addTearDown(() => AppPlatform.isQuest = false);
+      for (final (size, quest) in [
+        for (final s in sizes) (s, false),
+        for (final s in questSizes) (s, true),
+      ]) {
+        if (quest != AppPlatform.isQuest) {
+          // 从 1280 宽切到 Quest 窄窗口时侧栏有收起动画（208 → 60），只等 200 毫秒会量到动画中途的宽度
+          await tester.pumpWidget(const SizedBox());
+        }
+        AppPlatform.isQuest = quest;
         for (final scale in scales) {
           tester.view.physicalSize = size;
           tester.view.devicePixelRatio = 1;
-          final wide = size.width >= navBreakpoint;
+          final wide = quest || size.width >= navBreakpoint;
           final page = entry.value(services);
           await tester.pumpWidget(
             MaterialApp(
@@ -293,7 +307,7 @@ void main() {
             tester.takeException(),
             isNull,
             reason:
-                '${entry.key} ${size.width.toInt()}×${size.height.toInt()} 字号 $scale',
+                '${entry.key} ${quest ? 'Quest ' : ''}${size.width.toInt()}×${size.height.toInt()} 字号 $scale',
           );
         }
       }

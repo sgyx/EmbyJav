@@ -6,14 +6,16 @@ import lxml.html
 from javsp.web.base import *
 from javsp.web.exceptions import *
 from javsp.func import *
-from javsp.config import Cfg, CrawlerID
+from javsp.config import Cfg, CrawlerID, custom_site_url
 from javsp.datatype import MovieInfo, GenreMap
 
 
 logger = logging.getLogger(__name__)
 genre_map = GenreMap('data/genre_javbus.csv')
 permanent_url = 'https://www.javbus.com'
-if Cfg().network.proxy_server is not None:
+if custom_site_url('javbus'):  # EmbyJav：设置里改过地址就用改的
+    base_url = custom_site_url('javbus')
+elif Cfg().network.proxy_server is not None:
     base_url = permanent_url
 else:
     base_url = str(Cfg().network.proxy_free[CrawlerID.javbus])

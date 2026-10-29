@@ -7,12 +7,12 @@ import requests
 
 from javsp.web.base import headers, read_proxy
 from javsp.web.exceptions import *
-from javsp.config import Cfg, CrawlerID
+from javsp.config import Cfg, CrawlerID, custom_site_url
 from javsp.datatype import MovieInfo
 
 
 logger = logging.getLogger(__name__)
-base_url = str(Cfg().network.proxy_free[CrawlerID.avsox]).rstrip('/')
+base_url = custom_site_url('avsox') or str(Cfg().network.proxy_free[CrawlerID.avsox]).rstrip('/')
 # 抓取中文数据（女优名等在各语言下相同，genre则可以得到中文名称）
 lang = 'cn'
 

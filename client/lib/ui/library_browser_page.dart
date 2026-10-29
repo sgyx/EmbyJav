@@ -80,9 +80,7 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
       subtitle: '${works.length} 部',
       onSearch: () => widget.services.openSearch(context),
       // 手机底部标签放不下厂牌、系列、VR，从这里进
-      titleTrailing:
-          widget.fixed.isEmpty &&
-              MediaQuery.sizeOf(context).width < navBreakpoint
+      titleTrailing: widget.fixed.isEmpty && !useWideLayout(context)
           ? Wrap(
               spacing: 6,
               children: [

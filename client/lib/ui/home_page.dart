@@ -54,7 +54,7 @@ class _HomePageState extends State<HomePage> {
     final recent = repo.recentlyAdded(limit: 18, vr: false);
     final vr = repo.recentlyAdded(limit: 12, vr: true);
     final actors = repo.topActors(limit: 14);
-    final narrow = MediaQuery.sizeOf(context).width < navBreakpoint;
+    final narrow = !useWideLayout(context);
 
     final pad = pagePadding(context) - 6;
     return PageScaffold(

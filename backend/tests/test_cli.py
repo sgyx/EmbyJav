@@ -74,6 +74,21 @@ class Cli(unittest.TestCase):
         code, [res] = self.cli("status")
         self.assertEqual((code, res["error"]), (1, "还没设置下载文件夹"))
 
+    def test_设置文件带_BOM_也能读(self):
+        # Windows PowerShell 5.1 的 Out-File -Encoding utf8 会写 BOM（2026-10-28 Windows 实测）
+        self.settings_file.write_bytes(b"\xef\xbb\xbf" + json.dumps(self.settings).encode("utf-8"))
+        out = subprocess.run([sys.executable, str(BACKEND / "cli.py"), "--settings", str(self.settings_file), "status"],
+                             env=self.env, capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stdout)
+        self.assertEqual(json.loads(out.stdout.splitlines()[-1])["pending"], 0)
+
+    def test_站点列表不要求设置完整(self):
+        self.settings["incoming"] = ""
+        code, [res] = self.cli("sites")
+        self.assertEqual(code, 0)
+        javdb = next(s for s in res["sites"] if s["id"] == "javdb")
+        self.assertEqual((javdb["default_url"], javdb["enabled"]), ("https://javdb.com", True))
+
 
 if __name__ == "__main__":
     unittest.main()

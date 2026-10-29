@@ -259,8 +259,22 @@ class _WantsPageState extends State<WantsPage> {
                     cover: i.cover,
                     proxy: s.imports.settings.value.proxy,
                     dimmed: i.status != WantStatus.want,
+                    // 有详情页开详情页，手动加的（没有地址）开 JavDB 搜索
+                    onOpen: () => openWorkWeb(
+                      context,
+                      workWebLinks(
+                        i.code,
+                        i.url,
+                        s.imports.settings.value,
+                      ).first.$2,
+                    ),
                     trailing: _ItemActions(
                       item: i,
+                      links: workWebLinks(
+                        i.code,
+                        i.url,
+                        s.imports.settings.value,
+                      ),
                       enabled: !busy,
                       onChange: (st) => _change(i.code, st),
                       onRemove: () => _remove(i.code),
@@ -277,12 +291,16 @@ class _WantsPageState extends State<WantsPage> {
 class _ItemActions extends StatelessWidget {
   const _ItemActions({
     required this.item,
+    required this.links,
     required this.enabled,
     required this.onChange,
     required this.onRemove,
   });
 
   final WantItem item;
+
+  /// 能打开的网页：（菜单文字, 地址）。
+  final List<(String, String)> links;
   final bool enabled;
   final ValueChanged<WantStatus> onChange;
   final VoidCallback onRemove;
@@ -295,9 +313,13 @@ class _ItemActions extends StatelessWidget {
     onSelected: (v) => switch (v) {
       'dismiss' => onChange(WantStatus.dismissed),
       'want' => onChange(WantStatus.want),
-      _ => onRemove(),
+      'remove' => onRemove(),
+      _ => openWorkWeb(context, v),
     },
     itemBuilder: (_) => [
+      for (final (label, url) in links)
+        PopupMenuItem(value: url, child: Text(label)),
+      const PopupMenuDivider(),
       if (item.status == WantStatus.want)
         const PopupMenuItem(value: 'dismiss', child: Text('不要了')),
       if (item.status != WantStatus.want)

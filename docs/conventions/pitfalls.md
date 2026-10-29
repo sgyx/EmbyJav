@@ -324,3 +324,74 @@ Gradle（包括下载 Gradle 本体的 wrapper）是 Java 程序，**不读 `HTT
 - 已经卡住时：停掉编译，用 `curl --proxy` 把 zip 下到 `D:\gradle-home\wrapper\dists\gradle-9.3.1-all\<哈希目录>\`，删掉 `.part`，再编。
 - 加了代理后 NDK 28.2、CMake 3.22.1 自动下载安装，整个第一次编译约 11 分钟。Quest 只要 `android-arm64`，少编两种架构。
 
+
+---
+
+## [2026-10-28] PowerShell 里直接运行导入工具：立即返回、没有输出、什么都没做
+
+**现象**
+
+`$x = & $TOOL --settings $S import` 马上返回，`$x` 是空的；过一会儿看，文件一个没动、也没留下批次。
+
+**根因**
+
+`embyjav-tool.exe` 打包成无窗口程序（为了客户端调用时不闪黑窗口）。PowerShell 对无窗口程序不等它结束，也不接它的输出，
+除非接了管道。为什么后台那次什么都没做没查清（猜是写 stdout 出错后退出）。客户端用管道启动，不受影响。
+
+**结论**
+
+命令行手动跑时一律接管道：`& $TOOL --settings $S import | ForEach-Object { $_ }`，或用 `Start-Process -Wait -RedirectStandardOutput`。
+
+---
+
+## [2026-10-28] Windows PowerShell 5.1 写的 JSON 导入工具读不了：`Unexpected UTF-8 BOM`
+
+**现象**
+
+用 `Out-File -Encoding utf8` 写的请求文件、设置文件，导入工具报 `Unexpected UTF-8 BOM`。
+
+**根因**
+
+Windows PowerShell 5.1 的 `utf8` 是带 BOM 的（PowerShell 7 才默认不带）。
+
+**结论**
+
+`backend/cli.py` 的 `_read_json` 改用 `utf-8-sig` 读，带不带 BOM 都行。客户端自己写的文件本来就不带 BOM。
+
+---
+
+## [2026-10-28] 代理写成 `https://127.0.0.1:7897`，刮削报「10 个站点都没找到这部片」
+
+**现象**
+
+界面导入时每部都失败，提示「10 个站点都没找到」，stderr 里一行日志都没有；命令行用 `http://` 就全部成功。
+同一个代理给补演员头像用却是好的。
+
+**根因**
+
+Clash 这类本地代理软件是 HTTP 代理。Python 的 requests 看到 `https://` 会先和代理建 TLS 连接，全部失败；
+JavSP 把网络错误当作 debug 日志、重试完就算「没抓到」。客户端补头像的 `proxyRule` 只取主机和端口，所以不受影响。
+
+**结论**
+
+- 代理不再要求写协议（用户 2026-10-28 定）：客户端存成 `127.0.0.1:7897`（`normalizeProxy`），导入工具读的时候补 `http://`、
+  把 `https://` 改成 `http://`（`backend/importer/service.py` 的 `normalize_proxy`），旧的设置文件也能用。
+- `backend/javsp/scrape.py` 把连不上的站点单独记下，过半连不上就报「刮削网站大多连不上…请检查代理」，日志里也会有一行警告。
+
+---
+
+## [2026-10-28] 程序改名后，Windows 上要重新登录、设置都没了
+
+**现象**
+
+装了改名后的 `EmbyJav.exe`，打开要重新登录，导入设置也是空的。
+
+**根因**
+
+path_provider 在 Windows 上的目录是 `%APPDATA%\<CompanyName>\<ProductName>`。`Runner.rc` 的 ProductName 从 `localemby` 改成 `EmbyJav`，
+目录就从 `com.localemby\localemby` 变成 `com.localemby\EmbyJav`；SharedPreferences（登录信息、导入设置）也存在这里。
+
+**结论**
+
+`client/lib/data_dir_migration.dart` 在第一次读 SharedPreferences 之前，把旧目录里新目录没有的东西搬过去（同盘改名，瞬间完成），缓存目录也一样。
+新目录里已有的不覆盖。以后改 `Runner.rc` 的 CompanyName / ProductName 都要想到这一点。

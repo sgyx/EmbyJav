@@ -167,13 +167,57 @@ void main() {
       'library': r'Z:\视频',
       'work': 'W',
       'scraper': {
-        'proxy': 'http://127.0.0.1:7897',
+        // 存成不带协议的写法，导入工具读的时候补 http://
+        'proxy': '127.0.0.1:7897',
         'subtitles': true,
         'highres_cover': true,
         'translate': {'engine': 'baidu', 'app_id': 'id', 'api_key': 'k'},
+        'sites': <String, dynamic>{},
       },
     });
     expect(ImportSettings.decode(s.encode()).translateKey, 'k');
     expect(ImportSettings().ready, isFalse);
+  });
+
+  test('代理不要求写 http://，https:// 也改对', () {
+    for (final raw in [
+      '127.0.0.1:7897',
+      'http://127.0.0.1:7897/',
+      'https://127.0.0.1:7897',
+      ' HTTPS://127.0.0.1:7897 ',
+    ]) {
+      expect(normalizeProxy(raw), '127.0.0.1:7897', reason: raw);
+    }
+    expect(
+      normalizeProxy('socks5://127.0.0.1:7891'),
+      'socks5://127.0.0.1:7891',
+    );
+    // 旧版存的 https:// 读出来就是改好的
+    final old = ImportSettings.fromJson({
+      'scraper': {'proxy': 'https://127.0.0.1:7897'},
+    });
+    expect(old.proxy, '127.0.0.1:7897');
+  });
+
+  test('站点地址：只存改过的，导入工具能列出默认地址', () async {
+    final s = ImportSettings(
+      sites: {
+        'javdb': const SiteSetting(url: 'https://javdb999.com'),
+        'javbus': const SiteSetting(enabled: false),
+        'jav321': const SiteSetting(),
+      },
+    );
+    expect(s.toJson()['scraper']['sites'], {
+      'javdb': {'url': 'https://javdb999.com'},
+      'javbus': {'enabled': false},
+    });
+    expect(ImportSettings.decode(s.encode()).sites['javbus']!.enabled, isFalse);
+
+    // 设置文件没填文件夹时也能列
+    settingsFile.writeAsStringSync(jsonEncode(ImportSettings().toJson()));
+    final sites = await tool.sites();
+    final javdb = sites.firstWhere((x) => x.id == 'javdb');
+    expect(javdb.defaultUrl, 'https://javdb.com');
+    expect(javdb.groupLabel, contains('普通番号'));
   });
 }

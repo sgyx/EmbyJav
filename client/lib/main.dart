@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'data_dir_migration.dart';
 import 'emby/emby_client.dart';
 import 'platform.dart';
 import 'session_store.dart';
@@ -16,6 +17,8 @@ import 'ui/theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = _DirectHttpOverrides();
+  // 改名前的 Windows 版留下的登录信息、设置：在读 SharedPreferences 之前搬过来
+  await migrateOldWindowsDirs();
   // 先认出是不是 Quest：决定默认页和界面放大，要在第一帧之前知道。只在安卓上真的去问系统
   await AppPlatform.init();
   runApp(const LocalEmbyApp());

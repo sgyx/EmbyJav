@@ -42,6 +42,8 @@ class Network(BaseConfig):
     timeout: Duration
     proxy_free: Dict[CrawlerID, Url]
     max_requests_per_host: PositiveInt = 4
+    #: EmbyJav：设置页「站点地址」里改过的地址（站点换域名后不用等发新版）。没改的用 SITE_URLS
+    site_urls: Dict[CrawlerID, str] = {}
 
 
 class CrawlerSelect(BaseConfig):
@@ -263,6 +265,36 @@ DEFAULTS: dict = {
         'fields': {'title': True, 'plot': True},
     },
 }
+
+#: 设置页「站点地址」能改的站点和默认地址（抓取器原来写死在各自文件里的那个）。
+#: javdb、javbus 没填代理时 JavSP 原本会换成 network.proxy_free 里的免代理地址，用户改过地址就用改的。
+#: fanza、carib、d2pass 一个抓取器对应好几个官方站点，不放进来。
+SITE_URLS: dict[str, str] = {
+    'javdb': 'https://javdb.com',
+    'javbus': 'https://www.javbus.com',
+    'jav321': 'https://www.jav321.com',
+    'avsox': 'https://avsox.click',
+    'airav': 'https://airav.io',
+    'javmenu': 'https://mrzyx.xyz',
+    'mgstage': 'https://www.mgstage.com',
+    'prestige': 'https://www.prestige-av.com',
+    'heyzo': 'https://www.heyzo.com',
+    'fc2': 'https://adult.contents.fc2.com',
+    'gyutto': 'http://gyutto.com',
+    'dl_getchu': 'https://dl.getchu.com',
+}
+
+
+def custom_site_url(site: str) -> str | None:
+    """用户在设置页改过的地址；没改返回 None。"""
+    url = Cfg().network.site_urls.get(CrawlerID(site))
+    return url.strip().rstrip('/') if url and url.strip() else None
+
+
+def site_url(site: str) -> str:
+    """抓取器用的站点地址：改过的优先，否则默认。"""
+    return custom_site_url(site) or SITE_URLS[site]
+
 
 #: 当前生效的设置。DataSource 拿的是这个 dict 的引用，configure() 原地改它。
 _DATA: dict = copy.deepcopy(DEFAULTS)

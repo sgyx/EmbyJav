@@ -5,17 +5,34 @@ import '../emby/emby_client.dart';
 import '../emby/models.dart';
 import '../platform.dart';
 
-/// VR 投影。DeoVR 的写法：screenType dome = 180°，sphere = 360°；stereoMode sbs = 左右，tb = 上下。
+/// 投影。DeoVR 的写法：screenType dome = 180°，sphere = 360°，flat = 平面；stereoMode sbs = 左右，tb = 上下，off = 不是 3D。
+/// [flat] 给普通片用：在 Quest 上交给 DeoVR 当大屏幕看（用户 2026-10-29 要的）。
 enum VrProjection {
   dome180Sbs('dome', 'sbs', '180° 左右'),
   dome180Tb('dome', 'tb', '180° 上下'),
   sphere360Sbs('sphere', 'sbs', '360° 左右'),
-  sphere360Tb('sphere', 'tb', '360° 上下');
+  sphere360Tb('sphere', 'tb', '360° 上下'),
+  flat('flat', 'off', '平面');
 
   const VrProjection(this.screenType, this.stereoMode, this.label);
   final String screenType;
   final String stereoMode;
   final String label;
+
+  bool get is3d => this != flat;
+}
+
+/// Quest 上能交出去的播放器。[package] 用来查装没装、指定由谁打开。
+/// 4XVR 是 2026-10-29 用户要先验证的（`docs/client/quest_players.md`）：它能被「打开方式」选到、自动识别投影，
+/// 但多段和进度回报都没有资料，所以和 Skybox 一样只交一段直传地址。
+enum QuestPlayer {
+  deoVr('DeoVR', 'com.deovr.gearvr'),
+  skybox('Skybox', 'xyz.skybox.player.ovr'),
+  fourXvr('4XVR', 'cn.vr4p.oculus4xvrplayerov');
+
+  const QuestPlayer(this.label, this.package);
+  final String label;
+  final String package;
 }
 
 class VrHandoffException implements Exception {
@@ -32,13 +49,13 @@ class VrHandoffException implements Exception {
 /// 所以客户端自己在 127.0.0.1 上开一个小 HTTP 服务放 JSON（同一台设备上的应用都能访问本机回环地址）。
 /// JSON 里的视频地址直接指向 Emby 直传，DeoVR 自己去 Emby 拉流。
 ///
-/// DeoVR 不回报进度，所以不做续播：跳转成功就在 Emby 里标记已播放（方案 v2.8）。
+/// DeoVR 不回报进度，所以不做续播：VR 片跳转成功就在 Emby 里标记已播放（方案 v2.8）。
+/// 普通片不标（用户 2026-10-29 定）：普通片的续播靠 App 里直接播放，标了已看会把 Infuse 那边的续播位置清零。
 class VrHandoff {
   VrHandoff._();
   static final instance = VrHandoff._();
 
-  static const deoVrPackage = 'com.deovr.gearvr';
-  static const skyboxPackage = 'xyz.skybox.player.ovr';
+  static final deoVrPackage = QuestPlayer.deoVr.package;
 
   HttpServer? _server;
   Map<String, String> _files = const {};
@@ -74,7 +91,7 @@ class VrHandoff {
       'id': index,
       'title': segments.length == 1 ? title : '$title 第 $index 段',
       'videoLength': t.runTime.inSeconds,
-      'is3d': true,
+      'is3d': projection.is3d,
       'screenType': projection.screenType,
       'stereoMode': projection.stereoMode,
       'thumbnailUrl': thumbnailUrl,
@@ -119,13 +136,13 @@ class VrHandoff {
     return files;
   }
 
-  /// 交给 DeoVR。[segments] 按播放顺序；[markPlayedId] 是作品本身（多段片传剧集）。
+  /// 交给 DeoVR。[segments] 按播放顺序；[markPlayedId] 是作品本身（多段片传剧集），null 表示不标已看（普通片）。
   Future<void> playInDeoVr({
     required EmbyClient client,
     required String title,
     required List<EmbyItem> segments,
     required String thumbnailUrl,
-    required String markPlayedId,
+    required String? markPlayedId,
     VrProjection projection = VrProjection.dome180Sbs,
   }) async {
     if (!await AppPlatform.isInstalled(deoVrPackage)) {
@@ -152,25 +169,28 @@ class VrHandoff {
       clearTask: true,
     );
     if (!ok) throw VrHandoffException('DeoVR 没有响应跳转');
-    await client.markPlayed(markPlayedId);
+    if (markPlayedId != null) await client.markPlayed(markPlayedId);
   }
 
-  /// 备选：交给 Skybox，只能一次一段，投影要在 Skybox 里手动选「3D 左右 + 180°」。
-  Future<void> playInSkybox({
+  /// 备选：用 VIEW + video/mp4 把一段的直传地址交给 Skybox / 4XVR，只能一次一段。
+  /// 投影它们自己认（Skybox 认不出时要在里面手动选「3D 左右 + 180°」）。
+  /// [markPlayedId] 为 null 时不标已看（普通片）。
+  Future<void> playByView({
+    required QuestPlayer player,
     required EmbyClient client,
     required EmbyItem segment,
-    required String markPlayedId,
+    required String? markPlayedId,
   }) async {
-    if (!await AppPlatform.isInstalled(skyboxPackage)) {
-      throw VrHandoffException('没有装 Skybox');
+    if (!await AppPlatform.isInstalled(player.package)) {
+      throw VrHandoffException('没有装 ${player.label}');
     }
     final ticket = await client.playbackInfo(segment.id);
     final ok = await AppPlatform.launch(
       ticket.urlWithExtension,
-      package: skyboxPackage,
+      package: player.package,
       type: 'video/mp4',
     );
-    if (!ok) throw VrHandoffException('Skybox 没有响应');
-    await client.markPlayed(markPlayedId);
+    if (!ok) throw VrHandoffException('${player.label} 没有响应');
+    if (markPlayedId != null) await client.markPlayed(markPlayedId);
   }
 }

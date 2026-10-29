@@ -242,7 +242,7 @@ class _AvatarPageState extends State<AvatarPage> {
                         enabled: !busy,
                         decoration: const InputDecoration(
                           labelText: '代理',
-                          hintText: '比如 http://127.0.0.1:7897；和导入刮削共用',
+                          hintText: '比如 127.0.0.1:7897，不用写 http://；和导入刮削共用',
                         ),
                       ),
                       const SizedBox(height: 4),

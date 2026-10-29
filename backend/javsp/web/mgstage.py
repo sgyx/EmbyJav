@@ -8,10 +8,11 @@ from javsp.web.base import Request, resp2html, xpath_first
 from javsp.web.exceptions import *
 from javsp.config import Cfg
 from javsp.datatype import MovieInfo
+from javsp.config import site_url
 
 
 logger = logging.getLogger(__name__)
-base_url = 'https://www.mgstage.com'
+base_url = site_url('mgstage')  # EmbyJav：地址能在设置里改（javsp/config.py 的 SITE_URLS）
 # 初始化Request实例（要求携带已通过R18认证的cookies，否则会被重定向到认证页面）
 request = Request()
 request.cookies = {'adc': '1'}

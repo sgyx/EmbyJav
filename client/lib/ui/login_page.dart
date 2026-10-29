@@ -40,6 +40,11 @@ class _LoginPageState extends State<LoginPage> {
     _restore();
   }
 
+  /// 输入框里不显示 `http://`：用户 2026-10-28 定不要求输入它（连接时 [EmbyClient.normalizeServer] 补上）。
+  /// `https://` 留着，那是用户特意写的。
+  static String _display(String server) =>
+      server.startsWith('http://') ? server.substring(7) : server;
+
   Future<void> _restore() async {
     final store = widget.store;
     final server = await store.lastServer();
@@ -48,7 +53,7 @@ class _LoginPageState extends State<LoginPage> {
     final token = await store.savedToken();
     if (!mounted) return;
     setState(() {
-      if (server != null) _server.text = server;
+      if (server != null) _server.text = _display(server);
       if (user != null) _user.text = user;
       _recent = recent;
       _hasToken = token != null;
@@ -229,8 +234,8 @@ class _LoginPageState extends State<LoginPage> {
                         textInputAction: TextInputAction.next,
                         onChanged: (_) => setState(() {}),
                         decoration: const InputDecoration(
-                          hintText: 'http://100.x.x.x:8096',
-                          helperText: '在家用内网地址，在外面用 Tailscale 地址',
+                          hintText: '100.x.x.x:8096',
+                          helperText: '不用写 http://。在家用内网地址，在外面用 Tailscale 地址',
                         ),
                       ),
                     ),
@@ -251,7 +256,8 @@ class _LoginPageState extends State<LoginPage> {
                                 selected:
                                     EmbyClient.normalizeServer(_server.text) ==
                                     r,
-                                onTap: () => setState(() => _server.text = r),
+                                onTap: () =>
+                                    setState(() => _server.text = _display(r)),
                               ),
                           ],
                         ),

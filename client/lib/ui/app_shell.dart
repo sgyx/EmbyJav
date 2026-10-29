@@ -346,7 +346,7 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _layout(BuildContext context, AppServices s) {
-    final wide = MediaQuery.sizeOf(context).width >= navBreakpoint;
+    final wide = useWideLayout(context);
     if (wide) {
       final imports = s.imports.status.value;
       SideNavItem item(_Dest d) => SideNavItem(

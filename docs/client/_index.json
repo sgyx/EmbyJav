@@ -242,6 +242,54 @@
           "about": "不另存本机、接口层不放业务、不擅自绕验证、兼容旧数据"
         }
       ]
+    },
+    {
+      "file": "quest_players.md",
+      "summary": "Quest 播放方案调研（2026-10-29，未实测）：各第三方播放器能否被拉起、投影、多段、能否拿回播放位置；DeoVR Remote Control API；自做沉浸式播放的六条路线、8K 上限、工作量估计和推荐（Meta Spatial SDK）。",
+      "keywords": [
+        "Quest",
+        "DeoVR",
+        "Remote Control API",
+        "23554",
+        "SKYBOX",
+        "4XVR",
+        "HereSphere",
+        "Moon VR",
+        "Pigasus",
+        "NEX",
+        "VLC",
+        "mpv",
+        "Spatial SDK",
+        "OpenXR",
+        "WebXR",
+        "Unity",
+        "Godot",
+        "8K",
+        "合成层",
+        "沉浸式"
+      ],
+      "sections": [
+        {
+          "title": "一图流：我们要什么",
+          "about": "需求和为什么没有现成方案全满足"
+        },
+        {
+          "title": "第三方播放器",
+          "about": "对比表、DeoVR Remote Control API"
+        },
+        {
+          "title": "自己做沉浸式播放",
+          "about": "硬件上限、六条路线对比、推荐路线怎么接、分阶段"
+        },
+        {
+          "title": "结论和建议",
+          "about": "建议顺序、要在 Quest 上实测的命令"
+        },
+        {
+          "title": "约定与禁止事项",
+          "about": "令牌只绑本机、上报格式照抄、网上资料要实测"
+        }
+      ]
     }
   ]
 }

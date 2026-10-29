@@ -49,6 +49,22 @@ void main() {
     });
   });
 
+  test('普通片交给 DeoVR：平面、不是 3D', () {
+    final files = VrHandoff.buildFiles(
+      base: 'http://127.0.0.1:5000',
+      prefix: '/h3',
+      title: 'ABF-017',
+      segments: [ticket('1')],
+      thumbnailUrl: 'thumb',
+      projection: VrProjection.flat,
+    );
+    final v = jsonDecode(files['/h3/part1.json']!) as Map;
+    expect(
+      (v['is3d'], v['screenType'], v['stereoMode']),
+      (false, 'flat', 'off'),
+    );
+  });
+
   test('多段片：片单指回本机 JSON 服务上的各段', () {
     final files = VrHandoff.buildFiles(
       base: 'http://127.0.0.1:5000',
@@ -89,5 +105,14 @@ void main() {
     expect(projectionOf(vr(['VR360'])), VrProjection.sphere360Sbs);
     expect(projectionOf(vr(['VR180-TB'])), VrProjection.dome180Tb);
     expect(projectionOf(vr(['VR360_TB'])), VrProjection.sphere360Tb);
+    final flat = groupWorks([
+      EmbyItem.fromJson({
+        'Id': '2',
+        'Name': 'ABF-017',
+        'Type': 'Movie',
+        'ProviderIds': {'num': 'ABF-017'},
+      }),
+    ]).single;
+    expect(projectionOf(flat), VrProjection.flat);
   });
 }

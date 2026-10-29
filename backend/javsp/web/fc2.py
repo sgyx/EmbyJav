@@ -7,10 +7,11 @@ from javsp.web.exceptions import *
 from javsp.config import Cfg
 from javsp.lib import strftime_to_minutes
 from javsp.datatype import MovieInfo
+from javsp.config import site_url
 
 
 logger = logging.getLogger(__name__)
-base_url = 'https://adult.contents.fc2.com'
+base_url = site_url('fc2')  # EmbyJav：地址能在设置里改（javsp/config.py 的 SITE_URLS）
 
 
 def get_first(lst):

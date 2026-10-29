@@ -30,7 +30,7 @@ class Backups(unittest.TestCase):
     def test_列出(self):
         self.batch("import", "20261027-100000-aaaa", files=[("replaced/ABP-123/ABP-123.mp4", 100)])
         self.batch("import", "20261028-100000-bbbb", undone=True)
-        self.batch("cleanup", "20261028-110000-cccc", files=[("files/X/Thumbs.db", 10)])
+        self.batch("cleanup", "20261028-110000-cccc", files=[("files/X/Thumbs.db", 10), ("files/X/._X.mp4", 0)])
         (self.root / "series_nfo" / "OFJE-252").mkdir(parents=True)
         (self.root / "series_nfo" / "OFJE-252" / "tvshow.nfo").write_text("x")
         (self.root / "import" / "随便什么").mkdir()  # 名字对不上的不列、不删
@@ -44,6 +44,8 @@ class Backups(unittest.TestCase):
         self.assertGreater(old.size, 100)
         self.assertFalse(got[("import", "20261028-100000-bbbb")].undoable)
         self.assertTrue(got[("cleanup", "20261028-110000-cccc")].undoable)
+        # ._X.mp4 是 macOS 的附属文件，不算视频（2026-10-28 Windows 实测时被算成了 1 个视频）
+        self.assertEqual(got[("cleanup", "20261028-110000-cccc")].videos, 0)
         self.assertEqual(got[("series_nfo", "all")].items, 1)
 
     def test_删除(self):

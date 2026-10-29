@@ -82,8 +82,12 @@ def _resolve_alias(name: str) -> str:
     return name
 
 
-def _parallel_crawler(movie: Movie) -> Dict[str, MovieInfo]:
-    """多线程同时问各个站点（JavSP 原样，去掉进度条）。"""
+def _parallel_crawler(movie: Movie, unreachable: Dict[str, str] | None = None) -> Dict[str, MovieInfo]:
+    """多线程同时问各个站点（JavSP 原样，去掉进度条）。
+
+    unreachable：EmbyJav 加的，记下重试完还连不上的站点和最后的错误。代理写错时每个站点都连不上，
+    要和「站点上没有这部片」分开报，否则用户会以为番号不对（2026-10-28 Windows 实测）。
+    """
     def wrapper(parser, info: MovieInfo, retry):
         name = threading.current_thread().name
         for cnt in range(retry):
@@ -103,6 +107,10 @@ def _parallel_crawler(movie: Movie) -> Dict[str, MovieInfo]:
                 break
             except requests.exceptions.RequestException as e:
                 logger.debug(f'{name}: 网络错误，正在重试 ({cnt+1}/{retry}): {e!r}')
+                if cnt + 1 == retry:
+                    logger.warning(f'{name}: 连不上: {e!r}')
+                    if unreachable is not None:
+                        unreachable[name] = _short_error(e)
             except Exception as e:
                 # 解析错误通常是网页改版，重试也不会成功
                 logger.warning(f'{name}: 抓取出错: {e!r}')
@@ -244,6 +252,41 @@ def _download_cover(covers, fanart_base: Path, big_covers) -> tuple[str, Path] |
     return None
 
 
+def _short_error(e: Exception) -> str:
+    """requests 的报错很长（带整个 urllib3 的异常链），给用户看的只留类型。"""
+    if isinstance(e, requests.exceptions.ProxyError):
+        return '代理连不上'
+    if isinstance(e, requests.exceptions.SSLError):
+        return 'SSL 出错'
+    if isinstance(e, requests.exceptions.Timeout):
+        return '超时'
+    if isinstance(e, requests.exceptions.ConnectionError):
+        return '连接失败'
+    return type(e).__name__
+
+
+def _asked_sites(movie: Movie) -> List[CrawlerID]:
+    sites = list(Cfg().crawler.selection[movie.data_src])
+    # 和 _parallel_crawler 一样：按 cid 刮的片也会问普通站点
+    if movie.data_src == 'cid' and movie.dvdid:
+        sites += Cfg().crawler.selection.normal
+    return sites
+
+
+def _not_found_message(asked: int, unreachable: Dict[str, str]) -> str:
+    """一个站点都没抓到时的提示：大半连不上多半是代理的问题，不是番号的问题。
+    不要求「全部」连不上：一本道、加勒比这类无码站点看到有码番号直接跳过、不联网，永远算「没找到」。"""
+    if not unreachable:
+        return f'{asked} 个站点都没找到这部片'
+    names = '、'.join(sorted(unreachable))
+    if len(unreachable) * 2 >= asked:
+        proxy = Cfg().network.proxy_server
+        hint = f'请检查代理（现在是 {str(proxy).rstrip("/")}）' if proxy else '可能需要在设置里填代理'
+        reasons = '、'.join(sorted(set(unreachable.values())))
+        return f'刮削网站大多连不上（{len(unreachable)}/{asked} 个，{reasons}：{names}），{hint}'
+    return f'{asked} 个站点都没找到这部片（其中 {len(unreachable)} 个连不上：{names}）'
+
+
 # ---------------------------------------------------------------- 入口
 
 def to_javsp_code(code: str) -> str:
@@ -276,11 +319,12 @@ def scrape(code: str, dest: Path, *, versions: tuple[str, ...] = (),
     movie.__dict__['attr_str'] = f'-{attr}' if attr else ''
 
     say('抓取资料')
-    all_info = _parallel_crawler(movie)
+    unreachable: Dict[str, str] = {}
+    all_info = _parallel_crawler(movie, unreachable)
     sources = sorted(all_info)
     if not all_info:
-        n = len(Cfg().crawler.selection[movie.data_src])
-        return ScrapeResult(False, code, f'{n} 个站点都没找到这部片', sources=sources)
+        return ScrapeResult(False, code, _not_found_message(len(_asked_sites(movie)), unreachable),
+                            sources=sources)
     if not _info_summary(movie, all_info):
         return ScrapeResult(False, code, '资料不全（没有标题或封面）', sources=sources)
     info = movie.info

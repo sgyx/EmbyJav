@@ -5,15 +5,21 @@ import '../emby/image_cache.dart';
 import '../emby/models.dart';
 import '../library/library_repository.dart';
 import '../library/work.dart';
+import '../platform.dart';
 import 'theme.dart';
 
 /// 导航切换点：窄于它（手机竖屏）用底部标签，否则用左侧导航栏。
 /// 用 Material 的「紧凑」宽度 600，而不是 840：macOS 窗口默认只有 800 宽，用 840 会让电脑也显示成手机布局。
 const navBreakpoint = 600.0;
 
+/// 用宽屏布局（左侧导航栏）还是手机布局（底部标签）。
+/// Quest 上固定用宽屏：平面窗口的逻辑宽度可能不到 [navBreakpoint]，按宽度判断会显示成手机样式（2026-10-29 Quest 3 实测），
+/// 而头显里用手柄点选，底部标签既不好点也不像电视/电脑。不能为此改 [navBreakpoint]：那样手机横屏也会变。
+bool useWideLayout(BuildContext context) =>
+    AppPlatform.isQuest || MediaQuery.sizeOf(context).width >= navBreakpoint;
+
 /// 页面左右留白：桌面宽一些，手机窄一些。
-double pagePadding(BuildContext context) =>
-    MediaQuery.sizeOf(context).width < navBreakpoint ? 14 : 24;
+double pagePadding(BuildContext context) => useWideLayout(context) ? 24 : 14;
 
 /// 读数类文字（数量、时长、日期）用等宽数字，数字变化时不跳动。
 const tabular = [FontFeature.tabularFigures()];

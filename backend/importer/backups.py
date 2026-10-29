@@ -54,7 +54,8 @@ def _usage(path: Path) -> tuple[int, int, int]:
             except OSError:
                 continue
             files += 1
-            if Path(name).suffix.lower() in VIDEO_EXTENSIONS:
+            # `._ABC-123.mp4` 是 macOS 留的附属文件，不是视频；算进去的话删这批时会多要求确认「里面有视频」
+            if Path(name).suffix.lower() in VIDEO_EXTENSIONS and not name.startswith("._"):
                 videos += 1
     return files, size, videos
 

@@ -89,8 +89,17 @@ class ImportLink {
     await refresh();
   }
 
+  /// 刮削站点和默认地址。只要导入工具在就能列，不要求先选好文件夹。
+  Future<List<ScraperSite>> sites() async {
+    final t = tool.value;
+    if (t == null) throw ImportToolException(problem.value ?? '导入工具不可用');
+    await _writeSettings();
+    return t.sites();
+  }
+
   /// 只改代理（补演员头像页里改的；和刮削共用一个）。
-  Future<void> saveProxy(String proxy) async {
+  Future<void> saveProxy(String raw) async {
+    final proxy = normalizeProxy(raw);
     if (proxy == settings.value.proxy) return;
     settings.value = settings.value.copyWith(proxy: proxy);
     await store.saveImportSettings(settings.value.encode());

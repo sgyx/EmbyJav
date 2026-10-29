@@ -6,7 +6,9 @@ import '../player/vr_handoff.dart';
 import 'app_shell.dart';
 
 /// 投影按标签判断（docs/emby/library_conventions.md：默认 180° 左右分屏，例外的片打标签）。
+/// 普通片是平面。
 VrProjection projectionOf(Work work) {
+  if (!work.isVr) return VrProjection.flat;
   final tags = {
     for (final t in work.tags) t.toUpperCase().replaceAll('_', '-'),
   };
@@ -20,30 +22,37 @@ VrProjection projectionOf(Work work) {
   };
 }
 
-/// 在 Quest 上把作品交给 DeoVR（或 Skybox）。[segments] 是要播的分段，单文件片就是它本身。
-/// 跳转期间显示提示，失败时弹出原因。
+/// 在 Quest 上把作品交给 DeoVR（或 Skybox、4XVR）。[segments] 是要播的分段，单文件片就是它本身；
+/// Skybox、4XVR 一次只能放一段，只取第一段。
+/// 跳转期间显示提示，失败时弹出原因。普通片也能交（平面投影），但不标已看（见 VrHandoff）。
 Future<void> handOffVr(
   BuildContext context, {
   required AppServices services,
   required Work work,
   required WorkVersion version,
   required List<EmbyItem> segments,
-  bool skybox = false,
+  QuestPlayer player = QuestPlayer.deoVr,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   messenger.showSnackBar(
     SnackBar(
-      content: Text(skybox ? '正在打开 Skybox…' : '正在打开 DeoVR，十几秒后开始播放…'),
+      content: Text(
+        player == QuestPlayer.deoVr
+            ? '正在打开 DeoVR，十几秒后开始播放…'
+            : '正在打开 ${player.label}…',
+      ),
       duration: const Duration(seconds: 6),
     ),
   );
   final client = services.client;
+  final markPlayedId = work.isVr ? version.item.id : null;
   try {
-    if (skybox) {
-      await VrHandoff.instance.playInSkybox(
+    if (player != QuestPlayer.deoVr) {
+      await VrHandoff.instance.playByView(
+        player: player,
         client: client,
         segment: segments.first,
-        markPlayedId: version.item.id,
+        markPlayedId: markPlayedId,
       );
     } else {
       await VrHandoff.instance.playInDeoVr(
@@ -51,7 +60,7 @@ Future<void> handOffVr(
         title: work.code,
         segments: segments,
         thumbnailUrl: client.imageUrl(version.item, maxWidth: 600),
-        markPlayedId: version.item.id,
+        markPlayedId: markPlayedId,
         projection: projectionOf(work),
       );
     }

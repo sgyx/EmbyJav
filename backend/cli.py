@@ -13,6 +13,7 @@
   cli.py --settings 设置.json backups                列出备份
   cli.py --settings 设置.json releases --request 文件  检查订阅演员的新片（请求文件：{"actors": [{name, source_id, since}]}）
   cli.py --settings 设置.json backup-delete 类型 批次  删掉一批备份（真的删）
+  cli.py --settings 设置.json sites                  刮削站点和默认地址（设置页「站点地址」用，设置文件可以不完整）
 
 设置文件由客户端写（字段见 docs/backend/import.md「设置」），不读 .env。
 输出约定（客户端按这个读）：stdout 每行一个 JSON。
@@ -34,7 +35,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from importer.service import ImportService, settings_from_json  # noqa: E402
+from importer.service import ImportService, settings_from_json, sites  # noqa: E402
 
 
 def emit(obj) -> None:
@@ -52,6 +53,12 @@ def _test_scraper():
     return mod.scrape
 
 
+def _read_json(path: str):
+    # utf-8-sig：Windows PowerShell 5.1 的 `Out-File -Encoding utf8` 会写 BOM，
+    # 手写的设置 / 请求文件照样能读（客户端自己写的不带 BOM）
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+
+
 def main(argv: list[str] | None = None) -> int:
     # 打包成无窗口程序（避免每次调用都闪一个黑色命令行窗口）时，Python 可能没给 sys.stdout；
     # 客户端是用管道启动的，句柄其实在，直接按文件描述符打开
@@ -61,8 +68,9 @@ def main(argv: list[str] | None = None) -> int:
                 setattr(sys, name, open(fd, "w", encoding="utf-8", closefd=False))
             except OSError:
                 setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
-    # Windows 控制台默认 GBK；客户端按 UTF-8 读
+    # Windows 控制台默认 GBK；客户端按 UTF-8 读（stderr 也是：出错时客户端显示它的最后一行）
     sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     # 刮削的日志写到 stderr，客户端出错时取最后一行显示
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(name)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description="EmbyJav 导入")
@@ -87,10 +95,15 @@ def main(argv: list[str] | None = None) -> int:
     bd = sub.add_parser("backup-delete")
     bd.add_argument("kind")
     bd.add_argument("name")
+    sub.add_parser("sites")
     args = parser.parse_args(argv)
 
     try:
-        data = json.loads(Path(args.settings).read_text(encoding="utf-8"))
+        if args.cmd == "sites":
+            # 设置页还没填文件夹时也要能列出来，所以不建 ImportService
+            emit({"sites": sites()})
+            return 0
+        data = _read_json(args.settings)
         default_work = Path(args.settings).resolve().parent / "work"
         service = ImportService(settings_from_json(data, default_work), scraper=_test_scraper())
         if args.cmd == "status":
@@ -118,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "backups":
             emit(service.backups())
         elif args.cmd == "releases":
-            request = json.loads(Path(args.request).read_text(encoding="utf-8"))
+            request = _read_json(args.request)
             emit(service.releases(request.get("actors") or [], progress=lambda s: emit({"progress": s})))
         elif args.cmd == "backup-delete":
             emit(service.delete_backup(args.kind, args.name))

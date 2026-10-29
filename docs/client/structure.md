@@ -5,7 +5,7 @@
 ## 一图流
 
 ```
-main.dart  AppPlatform.init()（认出 Quest，第一帧之前）→ StartupPage：先画界面，再初始化（失败时把错误显示在窗口里）
+main.dart  migrateOldWindowsDirs()（改名前的 Windows 数据目录搬过来）→ AppPlatform.init()（认出 Quest，第一帧之前）→ StartupPage：先画界面，再初始化（失败时把错误显示在窗口里）
   ├── MediaKit.ensureInitialized()
   └── SessionStore.restore()  ── 有令牌 → AppShell
                               └─ 没有   → LoginPage ──登录成功──▶ AppShell
@@ -40,7 +40,8 @@ AppShell（ui/app_shell.dart）
 | 文件 | 职责 |
 |------|------|
 | `client/lib/main.dart` | `StartupPage`：先显示启动页再初始化 media_kit、读登录状态；初始化失败时显示错误和调用栈（远程桌面下 Windows 会白屏，本机正常；这个改动留着排查启动问题）。启动时读回深浅色偏好；`MaterialApp` 用 `theme.dart` 的深浅两套主题，监听 `themeModeSetting` |
-| `client/lib/platform.dart` | `AppPlatform`：`isQuest`（Mac 上可用 `--dart-define=QUEST=true` 假装）、`isInstalled`、`launch`。安卓实现在 `MainActivity.kt` |
+| `client/lib/platform.dart` | `AppPlatform`：`isQuest`（Mac 上可用 `--dart-define=QUEST=true` 假装）、`isInstalled`、`launch`、`openWeb`（浏览器打开网页）。安卓实现在 `MainActivity.kt`，Mac 的 `openWeb` 在 `MainFlutterWindow.swift`，Windows 用 rundll32 |
+| `client/lib/data_dir_migration.dart` | Windows 上程序改名（ProductName localemby → EmbyJav）后数据目录变了：启动时把旧目录里新目录没有的东西搬过去，见 `conventions/pitfalls.md` |
 | `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID、深浅色偏好和播放器偏好（退出登录时保留）、用户名、最近用过的服务器地址。**不存密码** |
 | `client/lib/emby/emby_client.dart` | 全部 Emby 请求，见 `docs/emby/api_usage.md` |
 | `client/lib/emby/image_cache.dart` | 封面、头像的磁盘缓存（`EmbyImageCache` + `EmbyImageProvider`），见下文「图片缓存」 |
@@ -67,11 +68,11 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/work_collection_page.dart` | 一组作品的页面（演员、厂牌、系列共用）：可自定义页头 + 筛选（未看、看到一半、中文字幕、VR）+ 排序（默认发行日期）+ 网格，页头跟着网格滚 |
 | `client/lib/ui/vr_page.dart` | VR 专区 |
 | `client/lib/ui/vr_actions.dart` | `projectionOf`（按标签判断投影，JAV 约定所以放在 ui 层而不是 player 层）、`handOffVr`（跳转提示和报错） |
-| `client/lib/backend/import_settings.dart` | 导入与刮削设置（文件夹、代理、字幕、高清封面、翻译），写成 JSON 给导入工具 |
+| `client/lib/backend/import_settings.dart` | 导入与刮削设置（文件夹、代理、字幕、高清封面、翻译、站点地址），写成 JSON 给导入工具；`normalizeProxy`（代理存成 `127.0.0.1:7897`，不要求写 `http://`） |
 | `client/lib/backend/import_tool.dart` | 找导入工具（安装版的 `tools\embyjav-tool\embyjav-tool.exe`；开发时 `backend/cli.py`），按需运行、按行读 JSON（进度和结果） |
 | `client/lib/ui/import_link.dart` | 设置读写、每次运行前写设置文件、待导入数（侧栏红点）；不轮询 |
 | `client/lib/ui/import_page.dart` | 导入页：预览分组（需要填番号 / 可导入 / 下载中 / 已跳过）、改番号、冲突处理、导入进度、撤回上一批；导入和撤回后用本机的 Emby 登录通知扫描；没设置时引导去设置 |
-| `client/lib/ui/import_settings_page.dart` | 设置 → 导入与刮削（只在 Windows 上有）：两个文件夹（可点「选择…」）、代理、字幕、高清封面、翻译引擎和密钥 |
+| `client/lib/ui/import_settings_page.dart` | 设置 → 导入与刮削（只在 Windows 上有）：两个文件夹（可点「选择…」）、代理、字幕、高清封面、翻译引擎和密钥、站点地址（每个刮削站点的地址和开关，默认地址从导入工具的 `sites` 命令取） |
 | `client/lib/ui/exit_guard.dart` | 安卓二次返回退出，见「返回与退出」 |
 | `client/lib/ui/tag_review_page.dart` | 标签整理：把映射表套在当前片库上，列出合并、丢弃、不变的标签，开关「使用整理后的标签」 |
 | `client/lib/ui/theme.dart` | 视觉风格：`AppTokens`（深浅两套颜色、圆角、控件高度）和 `buildTheme`；`Glass`（毛玻璃，安卓 / Quest 上不模糊，见 `cheapGlass`）、`eyebrowStyle`（英文小标）；`themeModeSetting`（当前深浅色模式，全局 `ValueNotifier`） |
@@ -85,8 +86,12 @@ AppShell（ui/app_shell.dart）
 ## Quest 布局
 
 - Quest 跑的是安卓版，`AppPlatform.isQuest` 为真时：默认页是 VR 专区；整个 App 的字放大到 1.15 倍（`main.dart` 的 `builder`）；VR 专区卡片最宽 440（其他设备 380）。
-- 平面窗口一般宽于 600，走侧栏布局。
-- 详情页 VR 片：Quest 上是「在 DeoVR 播放」+「用 Skybox」，没有续播；其他设备只有「在本机播放（平面）」。
+- **Quest 上固定用侧栏布局**（`widgets.dart` 的 `useWideLayout`；手机布局、留白、首页和片库的窄屏入口都按它判断）：2026-10-29 实测 Quest 上显示成了手机样式，
+  平面窗口的逻辑宽度可能不到 `navBreakpoint`（具体多宽没量到）。不能改 `navBreakpoint`，那样手机横屏也会变。
+  另外 `AndroidManifest.xml` 里给 `MainActivity` 声明了默认窗口 `<layout android:defaultWidth="1024dp" android:defaultHeight="640dp">`，让 Quest 打开就是横屏宽窗口（**待实测**是否生效）。
+  `layout_test.dart` 按 Quest 跑了 480×720、1024×640 两种窗口（带侧栏）。
+- 详情页 VR 片：Quest 上是「在 DeoVR 播放」+「用 4XVR」+「用 Skybox」，没有续播；其他设备只有「在本机播放（平面）」。
+- 详情页普通片：Quest 上在直接播放（继续 / 从头）后面多「在 DeoVR 播放」「用 4XVR」「用 Skybox」，不标已看（`docs/client/playback.md`「普通片交给 DeoVR / Skybox」）。
 
 ## 视觉风格「暗房画廊」
 

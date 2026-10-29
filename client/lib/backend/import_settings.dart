@@ -15,6 +15,7 @@ class ImportSettings {
     this.translateKey = '',
     this.translateModel = '',
     this.translateUrl = '',
+    this.sites = const {},
   });
 
   factory ImportSettings.fromJson(Map<String, dynamic> j) {
@@ -23,7 +24,7 @@ class ImportSettings {
     return ImportSettings(
       incoming: j['incoming'] as String? ?? '',
       library: j['library'] as String? ?? '',
-      proxy: s['proxy'] as String? ?? '',
+      proxy: normalizeProxy(s['proxy'] as String? ?? ''),
       subtitles: s['subtitles'] as bool? ?? true,
       highresCover: s['highres_cover'] as bool? ?? true,
       translateEngine: t['engine'] as String? ?? '',
@@ -31,6 +32,12 @@ class ImportSettings {
       translateKey: t['api_key'] as String? ?? '',
       translateModel: t['model'] as String? ?? '',
       translateUrl: t['url'] as String? ?? '',
+      sites: {
+        for (final e in ((s['sites'] as Map?) ?? const {}).entries)
+          '${e.key}': SiteSetting.fromJson(
+            (e.value as Map).cast<String, dynamic>(),
+          ),
+      },
     );
   }
 
@@ -44,7 +51,7 @@ class ImportSettings {
   /// 「视频」媒体库的文件夹，如 `Z:\视频`。必须和 [incoming] 在同一个共享里，移动才是瞬间的。
   final String library;
 
-  /// 刮削用的代理，如 `http://127.0.0.1:7897`；空表示不用代理。
+  /// 刮削用的代理，如 `127.0.0.1:7897`（存的是 [normalizeProxy] 之后的写法）；空表示不用代理。
   final String proxy;
   final bool subtitles;
   final bool highresCover;
@@ -56,6 +63,9 @@ class ImportSettings {
   final String translateModel;
   final String translateUrl;
 
+  /// 刮削站点：只存改过的（地址、关掉）。站点 id 和默认地址由导入工具给（`sites` 命令）。
+  final Map<String, SiteSetting> sites;
+
   /// 两个文件夹都设了才能导入。
   bool get ready => incoming.trim().isNotEmpty && library.trim().isNotEmpty;
 
@@ -64,7 +74,7 @@ class ImportSettings {
     'library': library.trim(),
     'work': ?work,
     'scraper': {
-      'proxy': proxy.trim(),
+      'proxy': normalizeProxy(proxy),
       'subtitles': subtitles,
       'highres_cover': highresCover,
       'translate': {
@@ -73,6 +83,10 @@ class ImportSettings {
         if (translateKey.isNotEmpty) 'api_key': translateKey.trim(),
         if (translateModel.isNotEmpty) 'model': translateModel.trim(),
         if (translateUrl.isNotEmpty) 'url': translateUrl.trim(),
+      },
+      'sites': {
+        for (final e in sites.entries)
+          if (!e.value.isDefault) e.key: e.value.toJson(),
       },
     },
   };
@@ -94,6 +108,7 @@ class ImportSettings {
     String? translateKey,
     String? translateModel,
     String? translateUrl,
+    Map<String, SiteSetting>? sites,
   }) => ImportSettings(
     incoming: incoming ?? this.incoming,
     library: library ?? this.library,
@@ -105,5 +120,39 @@ class ImportSettings {
     translateKey: translateKey ?? this.translateKey,
     translateModel: translateModel ?? this.translateModel,
     translateUrl: translateUrl ?? this.translateUrl,
+    sites: sites ?? this.sites,
   );
+}
+
+/// 代理的存法：不要求用户写 `http://`（用户 2026-10-28 定），存成 `127.0.0.1:7897`。
+/// `http://`、`https://` 都去掉：Clash 这类本地代理软件都是 HTTP 代理，写成 https 时刮削全部连不上
+/// （2026-10-28 Windows 实测）。用的时候各自补上 `http://`（导入工具的 normalize_proxy、[proxyRule]）。
+/// `socks5://` 之类的原样留着。
+String normalizeProxy(String raw) {
+  var p = raw.trim();
+  while (p.endsWith('/')) {
+    p = p.substring(0, p.length - 1);
+  }
+  final m = RegExp(r'^https?://', caseSensitive: false).firstMatch(p);
+  return m == null ? p : p.substring(m.end);
+}
+
+/// 一个刮削站点改过的设置。地址空表示用默认地址。
+class SiteSetting {
+  const SiteSetting({this.url = '', this.enabled = true});
+
+  factory SiteSetting.fromJson(Map<String, dynamic> j) => SiteSetting(
+    url: j['url'] as String? ?? '',
+    enabled: j['enabled'] as bool? ?? true,
+  );
+
+  final String url;
+  final bool enabled;
+
+  bool get isDefault => url.trim().isEmpty && enabled;
+
+  Map<String, dynamic> toJson() => {
+    if (url.trim().isNotEmpty) 'url': url.trim(),
+    if (!enabled) 'enabled': false,
+  };
 }

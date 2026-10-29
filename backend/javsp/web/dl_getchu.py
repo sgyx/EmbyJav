@@ -5,11 +5,12 @@ import logging
 from javsp.web.base import resp2html, request_get, xpath_first
 from javsp.web.exceptions import *
 from javsp.datatype import MovieInfo
+from javsp.config import site_url
 
 logger = logging.getLogger(__name__)
 
 # https://dl.getchu.com/i/item4045373
-base_url = 'https://dl.getchu.com'
+base_url = site_url('dl_getchu')  # EmbyJav：地址能在设置里改（javsp/config.py 的 SITE_URLS）
 # dl.getchu用utf-8会乱码
 base_encode = 'euc-jp'
 

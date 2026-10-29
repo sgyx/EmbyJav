@@ -141,6 +141,9 @@ py -3 tools\make_test_sandbox.py Z:\_embyjav_test --proxy $PROXY
 预期：打印「测试目录建好了」。`Z:\_embyjav_test\` 下有 `临时\`、`视频\`、`settings_cli.json`。
 视频是假的空文件（每个 120 MB 左右，内容全是 0），番号是真的。
 
+导入工具每条命令都接 `| ForEach-Object { $_ }`（或其他管道）：它是无窗口程序，不接管道时 PowerShell 不等它结束、也拿不到输出。
+手写 JSON 文件时 Windows PowerShell 5.1 的 `Out-File -Encoding utf8` 会带 BOM，2026-10-29 起导入工具能读；更早的版本会报 `Unexpected UTF-8 BOM`。
+
 后面用 `$S` 代表测试设置：
 
 ```powershell
@@ -178,8 +181,10 @@ $S = "Z:\_embyjav_test\settings_cli.json"
 **③ 执行导入**（会真的联网刮削，4 部大约 1～2 分钟）
 
 ```powershell
-& $TOOL --settings $S import
+& $TOOL --settings $S import | ForEach-Object { $_ }
 ```
+
+（导入工具是无窗口程序，**一定要接管道**，不然 PowerShell 不等它结束，见 `docs/conventions/pitfalls.md`。）
 
 预期：
 - 过程中打印 `{"progress": "…"}`，最后一行 `results` 里 ABF-017、SSIS-001、OFJE-252、ABP-123 都是 `done`；MIDV-001 和另一项是 `skipped`。
@@ -199,7 +204,7 @@ $S = "Z:\_embyjav_test\settings_cli.json"
 **④ 状态**
 
 ```powershell
-& $TOOL --settings $S status
+& $TOOL --settings $S status | ForEach-Object { $_ }
 ```
 
 预期：`undoable` 是刚才的批次号；`pending` 为 0（MIDV-001 还在下载，不算）。
@@ -207,7 +212,7 @@ $S = "Z:\_embyjav_test\settings_cli.json"
 **⑤ 撤回**
 
 ```powershell
-& $TOOL --settings $S undo
+& $TOOL --settings $S undo | ForEach-Object { $_ }
 ```
 
 预期：`problems` 是空数组。片库里 `ABF-017-C`、`OFJE-252`、`ABP-123` 消失，`SSIS-001` 恢复成原来那份（里面只有 `SSIS-001.mp4`、`movie.nfo`、`poster.jpg`）；`临时\` 里的文件回到原来的名字和位置。
@@ -216,7 +221,7 @@ $S = "Z:\_embyjav_test\settings_cli.json"
 **⑥ 再导入一次留着**（第 5 节界面测试和 4.5 备份要用）
 
 ```powershell
-& $TOOL --settings $S import
+& $TOOL --settings $S import | ForEach-Object { $_ }
 ```
 
 ### 4.4 片库体检（F3，测试目录）
@@ -570,6 +575,25 @@ Release 版（`flutter build apk --release --target-platform android-arm64`，�
      - 只在 Quest 上出现，还是安卓手机上装了 DeoVR / Skybox 时也出现？
    - 改完要同步 `docs/client/playback.md`「Quest3 / VR」一节。
 
+**2026-10-29 在 Mac 上的处理结果**（都过了单测，没在 Windows / Quest 上重测）：
+
+| 条目 | 处理 |
+|---|---|
+| 其他发现 1（PowerShell 不等导入工具） | 文档的命令都接了管道；原因记进 `conventions/pitfalls.md`。没改程序（客户端用管道启动不受影响） |
+| 其他发现 2（BOM） | 已改：`cli.py` 用 `utf-8-sig` 读设置和请求文件 |
+| 其他发现 3（`._xxx.mp4` 算成视频） | 已改：`backups.py` 统计视频时跳过 `._` 开头的 |
+| 其他发现 4（stderr 是 GBK） | 已改：`cli.py` 把 stderr 也设成 UTF-8；客户端解码改成容错的（客户端启动时本来就设了 `PYTHONIOENCODING=utf-8`，所以界面上没出过乱码） |
+| 其他发现 5（改名后数据目录变了） | 已改：启动时把 `com.localemby\localemby` 里新目录没有的东西搬到 `…\EmbyJav`（`client/lib/data_dir_migration.dart`）。新目录里已有的不覆盖：这台电脑昨晚已经在新版里重新登录、重新设置过，以新的为准，旧目录里的登录信息和设置不会搬过来 |
+| 其他发现 6 | 不用改 |
+| 其他发现 7（代理连不上报成「都没找到」） | 已改：过半站点连不上时报「刮削网站大多连不上（7/10 个，代理连不上：…），请检查代理（现在是 …）」，stderr 里每个连不上的站点一行警告。用连不上的代理在 Mac 上实测过 |
+| 用户反馈 1（不要求输入 `http://`） | 已改：登录页、导入与刮削、演员头像的输入框都不显示 / 不要求 `http://`；代理写成 `https://` 的自动改成 `http://`（客户端和 Python 两边都改，旧设置文件也能用） |
+| 用户反馈 2（站点地址可改） | 已改：设置 → 导入与刮削 → 站点地址，12 个站点能改地址、能关掉、能恢复默认；jav321 的地址检查新片也用。JavDB、javbus、airav 403 和 mgstage、prestige 要日本 IP 的问题没改默认值（换个代理也许就好了），想关掉的在这里关 |
+| 用户反馈 3a（打开网页） | 已改：想要清单、库外作品里点封面或标题打开详情页（r18.dev），「…」菜单里还有 JavDB、JavBus 搜索 |
+| 用户反馈 3b（`88SSIS-063` 重复） | 已改：`dvd_id` 去掉数字前缀后和内部编号换算的一样，就用换算的（`88SSIS-063` → `SSIS-063`），`MKD-S123` 这类换算会错的照样信 `dvd_id` |
+| 用户反馈 4（Emby 网页端搜索） | **没处理**：要连 Emby 试「刷新元数据」或改设置，等用户同意后在能连 Emby 的电脑上做。仍在 `QA_PENDING.md` |
+| 用户反馈 5（Quest 手机样式） | 已改：Quest 上固定用侧栏布局，并在安卓清单里声明默认窗口 1024×640dp；窗口实际宽度没量到（Quest 没连着），待实测 |
+| 用户反馈 6（普通片交给 DeoVR / Skybox） | 已改，用户定：只在 Quest 上、不标已看、多段片交给 DeoVR 传整个片单。待 Quest 实测。另外调研了 4XVR、Moon VR、Pigasus、NEX 3D、HereSphere，见 `docs/client/playback.md` |
+
 ---
 
 ## 9. 常见问题
@@ -577,7 +601,8 @@ Release 版（`flutter build apk --release --target-platform android-arm64`，�
 | 现象 | 可能的原因 / 去哪查 |
 |---|---|
 | 导入工具报「还没设置下载文件夹」 | 设置文件里缺 `incoming` / `library`。命令行用的 `settings_cli.json` 是 4.2 生成的 |
-| 刮削全都 `failed` | 代理没填或端口不对；`settings_cli.json` 里 `scraper.proxy` 改对后重试。规则见 `docs/backend/import.md` |
+| 刮削全都 `failed` | 代理没填或端口不对（报「刮削网站大多连不上…请检查代理」）；`settings_cli.json` 里 `scraper.proxy` 改对后重试。规则见 `docs/backend/import.md` |
+| 命令行跑导入工具马上返回、没有输出 | 没接管道，见第 4.2 节末尾 |
 | 报 `目标已存在` / 跨共享移动出错 | 下载文件夹和片库不在同一个共享。测试目录都在 `Z:\_embyjav_test` 下，不应出现 |
 | 程序里「导入」页说找不到导入工具 | 安装目录里缺 `tools\embyjav-tool\`，安装包有问题，记下来 |
 | 补头像时报 401 / 403 | 登录的不是管理员；4.1 自检会先发现 |

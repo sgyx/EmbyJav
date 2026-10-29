@@ -1,6 +1,6 @@
 # 播放与进度上报
 
-> 类别：client · 更新：2026-10-29 · 状态：已实现并验证（2026-10-27：Mac、Android 播放、上报、Infuse 续播都通过）；2026-10-29 播放控制层改版，Windows 连真实 Emby 验证通过，安卓 / Quest 待实测
+> 类别：client · 更新：2026-10-29 · 状态：已实现并验证（2026-10-27：Mac、Android 播放、上报、Infuse 续播都通过）；2026-10-29 播放控制层改版，Windows 连真实 Emby 验证通过，安卓 / Quest 待实测；普通片交给 DeoVR / Skybox 待 Quest 实测
 
 核心目标：**在自研客户端看到一半，换到 Infuse 或 Emby 网页能接着看。** 观看记录只存在 Emby 里。
 
@@ -113,6 +113,25 @@ PlayerPage.initState
   `deviceInfo`（认 Quest）、`isInstalled`、`launch`。没引第三方插件。`AndroidManifest.xml` 的 `<queries>` 声明了两个播放器的包名（Android 11 起不声明就查不到）。
 - **还没在 Quest 上验证**的三点（`docs/QA_PENDING.md`）：客户端退到后台后 DeoVR 还能不能读到本机 JSON；`CLEAR_TASK` 能不能让运行中的 DeoVR 重新读新 JSON；Quest 识别是否准确。
 - 手机、电脑上播 VR 片会持续掉帧（8K HEVC），不作为主要场景：详情页只给「在本机播放（平面）」，并提示去 Quest 看。
+
+### 普通片交给 DeoVR / Skybox（2026-10-29，待在 Quest 上实测）
+
+用户 2026-10-29 定：Quest 上普通片的详情页同时有「直接播放（继续 / 从头）」「在 DeoVR 播放」「用 Skybox」，只在 Quest 上出现。
+同一天又加了「用 4XVR」（VR 片、普通片都有），做法和 Skybox 一样，待验证（`docs/client/quest_players.md`「先验证 4XVR」）。
+
+| 规则 | 为什么 |
+|---|---|
+| 投影 `VrProjection.flat`：DeoVR JSON `is3d: false`、`screenType: flat`、`stereoMode: off` | `projectionOf` 对不是 VR 的作品返回平面。写法按 DeoVR JSON 格式推的，**要在 Quest 上看一眼是不是平面大屏** |
+| **不标已看**（`markPlayedId: null`） | 那边不回报进度；标了已看会把 Infuse 那边的续播位置清零。普通片的续播靠 App 里直接播放 |
+| 多段片交给 DeoVR 传整个片单；交给 Skybox 传续播目标那一段 | 和 VR 片一样；Skybox 一次只能放一段 |
+| Skybox 照旧用 `VIEW` + `video/mp4` | 普通片应该能直接放，**要实测它会不会按 VR 片显示** |
+
+代码：`work_detail_page.dart` 的 `_withQuestPlayers`、`vr_actions.dart` 的 `handOffVr`。
+
+### 其他 Quest 播放器、自己做 VR 播放
+
+调研结果（2026-10-29，没实测）在 `docs/client/quest_players.md`。概括：没有现成播放器能同时被我们拉起、多段连播、把位置报回 Emby；
+DeoVR 的 Remote Control API（TCP 23554）能拿回位置；自己做推荐 Meta Spatial SDK。
 
 ## 怎么改 / 怎么新增
 

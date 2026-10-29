@@ -5,11 +5,12 @@ import time
 from javsp.web.base import resp2html, request_get, xpath_first
 from javsp.web.exceptions import *
 from javsp.datatype import MovieInfo
+from javsp.config import site_url
 
 logger = logging.getLogger(__name__)
 
 # https://dl.gyutto.com/i/item266923
-base_url = 'http://gyutto.com'
+base_url = site_url('gyutto')  # EmbyJav：地址能在设置里改（javsp/config.py 的 SITE_URLS）
 base_encode = 'euc-jp'
 
 def get_movie_title(html):

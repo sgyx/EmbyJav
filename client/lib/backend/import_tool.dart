@@ -107,12 +107,12 @@ class ImportTool {
         ...environment,
       },
     );
-    final stderr = process.stderr.transform(utf8.decoder).join();
+    // 容错解码：第三方库偶尔打出非 UTF-8 的字节，严格解码会抛异常，把真正的报错盖掉
+    const decoder = Utf8Decoder(allowMalformed: true);
+    final stderr = process.stderr.transform(decoder).join();
     Map<String, dynamic>? last;
     await for (final line
-        in process.stdout
-            .transform(utf8.decoder)
-            .transform(const LineSplitter())) {
+        in process.stdout.transform(decoder).transform(const LineSplitter())) {
       if (line.trim().isEmpty) continue;
       final Map<String, dynamic> json;
       try {
@@ -222,10 +222,54 @@ class ImportTool {
     );
   }
 
+  /// 刮削站点和默认地址（设置页「站点地址」用）。设置文件里没填文件夹也能用。
+  Future<List<ScraperSite>> sites() async => [
+    for (final s in ((await _run(['sites']))['sites'] as List))
+      ScraperSite.fromJson(s as Map<String, dynamic>),
+  ];
+
   List<ImportItem> _items(Map<String, dynamic> body) => [
     for (final i in (body['items'] as List))
       ImportItem.fromJson(i as Map<String, dynamic>),
   ];
+}
+
+/// 一个刮削站点（backend/importer/service.py 的 sites()）。
+class ScraperSite {
+  ScraperSite({
+    required this.id,
+    required this.name,
+    required this.defaultUrl,
+    required this.groups,
+  });
+
+  factory ScraperSite.fromJson(Map<String, dynamic> j) => ScraperSite(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? j['id'] as String,
+    defaultUrl: j['default_url'] as String? ?? '',
+    groups: [for (final g in (j['groups'] as List? ?? const [])) '$g'],
+  );
+
+  final String id;
+  final String name;
+  final String defaultUrl;
+
+  /// 刮哪类片：normal（普通番号）/ fc2 / cid / getchu / gyutto。
+  final List<String> groups;
+
+  /// 给人看的「刮哪类片」。
+  String get groupLabel => groups
+      .map(
+        (g) => switch (g) {
+          'normal' => '普通番号',
+          'fc2' => 'FC2',
+          'cid' => 'DMM 编号',
+          'getchu' => 'Getchu',
+          'gyutto' => 'Gyutto',
+          _ => g,
+        },
+      )
+      .join('、');
 }
 
 class ImportToolException implements Exception {

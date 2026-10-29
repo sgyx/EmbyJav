@@ -135,11 +135,60 @@ def settings_from_json(data: dict, default_work: Path) -> Settings:
     )
 
 
+def normalize_proxy(raw: str | None) -> str | None:
+    """设置页里的代理 → 刮削用的写法。用户 2026-10-28 定：不要求输入 `http://`。
+    - 没写协议的补 `http://`（`127.0.0.1:7897`）；
+    - `https://` 改成 `http://`：Clash 这类本地代理软件都是 HTTP 代理，requests 按 https 去连会全部失败，
+      而且报出来像是「站点都没找到」（2026-10-28 Windows 实测）。旧的设置文件也照这个规则读；
+    - `socks5://` 之类的原样留着。
+    """
+    p = (raw or "").strip().rstrip("/")
+    if not p:
+        return None
+    if "://" not in p:
+        return "http://" + p
+    scheme, rest = p.split("://", 1)
+    if scheme.lower() == "https":
+        return "http://" + rest
+    return p
+
+
+#: 设置页「站点地址」里每个站点的显示名。顺序就是列表的顺序。
+SITE_NAMES = {
+    "javdb": "JavDB", "javbus": "JavBus", "jav321": "jav321", "avsox": "AVSOX", "airav": "AIRAV",
+    "javmenu": "JAVMENU", "mgstage": "MGStage", "prestige": "Prestige", "heyzo": "HEYZO",
+    "fc2": "FC2", "gyutto": "Gyutto", "dl_getchu": "DLgetchu",
+}
+
+
+def sites() -> list[dict]:
+    """设置页「站点地址」要列出的站点：默认地址、默认开不开、刮哪类片。"""
+    from javsp.config import DEFAULTS, SITE_URLS
+    selection = DEFAULTS["crawler"]["selection"]
+    out = []
+    for sid, name in SITE_NAMES.items():
+        groups = [g for g, mods in selection.items() if sid in mods]
+        out.append({"id": sid, "name": name, "default_url": SITE_URLS[sid],
+                    "enabled": bool(groups), "groups": groups})
+    return out
+
+
 def scraper_overrides(s: dict) -> dict:
     """设置页里给普通人看的几个开关 → 刮削设置（javsp.config 的结构）。没给的用刮削的默认值。"""
-    out: dict = {"network": {}, "summarizer": {}, "translator": {}}
+    out: dict = {"network": {}, "summarizer": {}, "translator": {}, "crawler": {}}
     if "proxy" in s:
-        out["network"]["proxy_server"] = s["proxy"] or None
+        out["network"]["proxy_server"] = normalize_proxy(s["proxy"])
+    # 站点：{"javdb": {"url": "https://…", "enabled": false}}；url 空表示用默认地址
+    custom = s.get("sites") or {}
+    urls = {k: (v.get("url") or "").strip() for k, v in custom.items() if k in SITE_NAMES}
+    urls = {k: v if "://" in v else "https://" + v for k, v in urls.items() if v}
+    if urls:
+        out["network"]["site_urls"] = urls
+    off = {k for k, v in custom.items() if v.get("enabled") is False}
+    if off:
+        from javsp.config import DEFAULTS
+        out["crawler"]["selection"] = {
+            g: [m for m in mods if m not in off] for g, mods in DEFAULTS["crawler"]["selection"].items()}
     if "subtitles" in s:
         out["summarizer"]["subtitle"] = {"enabled": bool(s["subtitles"])}
     if "highres_cover" in s:

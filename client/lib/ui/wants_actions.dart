@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../backend/import_settings.dart';
 import '../library/wants.dart';
 import '../library/web_image.dart';
+import '../platform.dart';
 import '../library/work.dart';
 import 'app_shell.dart';
 import 'import_link.dart';
@@ -200,6 +202,14 @@ class _ActorReleasesDialogState extends State<_ActorReleasesDialog> {
                       ].join(' · '),
                       cover: r.cover,
                       proxy: widget.services.imports.settings.value.proxy,
+                      onOpen: () => openWorkWeb(
+                        context,
+                        workWebLinks(
+                          r.code,
+                          r.url,
+                          widget.services.imports.settings.value,
+                        ).first.$2,
+                      ),
                       trailing: _added.contains(r.code)
                           ? Text(
                               '已在想要',
@@ -234,6 +244,7 @@ class WantRow extends StatelessWidget {
     required this.proxy,
     this.trailing,
     this.dimmed = false,
+    this.onOpen,
   });
 
   final String code;
@@ -243,6 +254,9 @@ class WantRow extends StatelessWidget {
   final String proxy;
   final Widget? trailing;
   final bool dimmed;
+
+  /// 点封面、标题时打开网页（用户 2026-10-28 要的）；点番号还是复制。
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -264,18 +278,21 @@ class WantRow extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppTokens.radiusBadge),
-              child: SizedBox(
-                width: 60,
-                height: 80,
-                child: cover.isEmpty
-                    ? placeholder
-                    : Image(
-                        image: WebImageProvider(cover, proxy),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => placeholder,
-                      ),
+            GestureDetector(
+              onTap: onOpen,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(AppTokens.radiusBadge),
+                child: SizedBox(
+                  width: 60,
+                  height: 80,
+                  child: cover.isEmpty
+                      ? placeholder
+                      : Image(
+                          image: WebImageProvider(cover, proxy),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => placeholder,
+                        ),
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -310,11 +327,30 @@ class WantRow extends StatelessWidget {
                   ),
                   if (title.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: t.ink2),
+                    InkWell(
+                      onTap: onOpen,
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(text: title),
+                            if (onOpen != null)
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: Icon(
+                                    Icons.open_in_new,
+                                    size: 12,
+                                    color: t.muted,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12.5, color: t.ink2),
+                      ),
                     ),
                   ],
                   if (meta.isNotEmpty) ...[
@@ -338,6 +374,37 @@ class WantRow extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// 一部片能打开的网页：来源网站的详情页（检查新片时给的 r18.dev / jav321 地址），再加 JavDB、JavBus 的搜索。
+/// 手动加的番号没有详情页，只有搜索。JavDB、JavBus 的地址用设置里改过的（和刮削共用「站点地址」）。
+List<(String, String)> workWebLinks(
+  String code,
+  String detailUrl,
+  ImportSettings settings,
+) {
+  String base(String id, String fallback) {
+    final custom = settings.sites[id]?.url.trim() ?? '';
+    if (custom.isEmpty) return fallback;
+    final u = custom.contains('://') ? custom : 'https://$custom';
+    return u.endsWith('/') ? u.substring(0, u.length - 1) : u;
+  }
+
+  final q = Uri.encodeComponent(code);
+  return [
+    if (detailUrl.isNotEmpty)
+      ('打开详情页（${Uri.tryParse(detailUrl)?.host ?? '来源网站'}）', detailUrl),
+    ('在 JavDB 搜索', '${base('javdb', 'https://javdb.com')}/search?q=$q&f=all'),
+    ('在 JavBus 搜索', '${base('javbus', 'https://www.javbus.com')}/search/$q'),
+  ];
+}
+
+/// 用浏览器打开；打不开时提示，省得用户以为没点上。
+Future<void> openWorkWeb(BuildContext context, String url) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (!await AppPlatform.openWeb(url)) {
+    messenger?.showSnackBar(SnackBar(content: Text('打不开浏览器：$url')));
   }
 }
 

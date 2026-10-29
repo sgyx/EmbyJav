@@ -9,6 +9,23 @@
 
 ## 待确认
 
+### [2026-10-29] Quest：宽屏布局、普通片交给 DeoVR / Skybox 待实测
+
+2026-10-29 Quest 3 实测反馈后改的，都没在 Quest 上跑过（Mac 上只连着一台安卓手机）：
+1. 打开 App 是不是侧栏布局；用 `adb shell dumpsys activity top` 看窗口的 `w…dp`，记下 Quest 平面窗口的实际宽度，
+   确认 `AndroidManifest.xml` 里 `<layout android:defaultWidth="1024dp" …>` 有没有生效（`docs/client/structure.md`「Quest 布局」）。
+2. 普通片「在 DeoVR 播放」是不是平面大屏（JSON `screenType: flat`、`stereoMode: off` 是按 DeoVR 格式推的）；多段片片单能切段。
+3. 普通片「用 Skybox」会不会被当成 VR 片显示。
+4. 交给 DeoVR / Skybox 后 Emby 里**不应**标成已看，Infuse 的续播位置不变。
+
+### [2026-10-29] Quest 播放方向：继续用 DeoVR，还是自己做 VR 播放
+
+用户觉得 DeoVR 除了多段片单都不好用。调研（`docs/client/quest_players.md`）结论：没有现成播放器能同时被拉起、多段连播、把位置报回 Emby。
+**用户 2026-10-29 定：先验证 4XVR，体验还不好再自己做。** App 里已加「用 4XVR」，验证步骤见 `quest_players.md`「先验证 4XVR」。下面几条等 4XVR 的结果出来再看：
+1. 先做「阶段 0」（1 天）：在 Quest 上装 Meta Spatial SDK 官方示例，换成一部 8K 片的 Emby 直传地址，看流不流畅；顺利就自己做（最小可用版估计 5–8 天）。
+2. 要不要先给 DeoVR 接 Remote Control API 做过渡（估计 1–2 天，能报进度、能续播，但还是 DeoVR）。
+3. 在 Quest 上跑 `quest_players.md` 末尾的命令，确认 SKYBOX、4XVR 的实际拉起方式。
+
 ### [2026-10-29] 新播放页还没在安卓手机、Quest 上试
 
 播放控制层改版（`docs/client/playback.md`「播放页」）在 Windows 上连真实 Emby 验证过：鼠标、键盘、倍速、字幕面板与样式、

@@ -19,6 +19,7 @@
 | 调 Emby 接口、改登录或请求头 | `docs/emby/api_usage.md` |
 | 改客户端页面、加新页面 | `docs/client/structure.md` |
 | 改播放、进度上报、续播 | `docs/client/playback.md` |
+| Quest 上用哪个播放器、自己做 VR 播放 | `docs/client/quest_players.md` |
 | 改摸底脚本 / 在 Windows 上跑脚本 | `docs/tools/survey_scripts.md` |
 | 改 `series_nfo.py` / 动 NAS 上的 NFO | `docs/tools/series_nfo.md` |
 | 改导入工具、导入规则、客户端导入页 | `docs/backend/import.md`、`docs/P2导入设计.md` |

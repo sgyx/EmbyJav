@@ -6,10 +6,11 @@ import logging
 from javsp.web.base import post_html, xpath_first
 from javsp.web.exceptions import *
 from javsp.datatype import MovieInfo
+from javsp.config import site_url
 
 
 logger = logging.getLogger(__name__)
-base_url = 'https://www.jav321.com'
+base_url = site_url('jav321')  # EmbyJav：地址能在设置里改（javsp/config.py 的 SITE_URLS）
 
 
 def parse_data(movie: MovieInfo):

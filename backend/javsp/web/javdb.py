@@ -8,7 +8,7 @@ from javsp.web.base import Request, resp2html, xpath_first
 from javsp.web.exceptions import *
 from javsp.func import *
 from javsp.avid import guess_av_type
-from javsp.config import Cfg, CrawlerID
+from javsp.config import Cfg, CrawlerID, custom_site_url
 from javsp.datatype import MovieInfo, GenreMap
 
 
@@ -21,7 +21,9 @@ request.headers['Accept-Language'] = accept_language
 logger = logging.getLogger(__name__)
 genre_map = GenreMap('data/genre_javdb.csv')
 permanent_url = 'https://javdb.com'
-if Cfg().network.proxy_server is not None:
+if custom_site_url('javdb'):  # EmbyJav：设置里改过地址就用改的
+    base_url = custom_site_url('javdb')
+elif Cfg().network.proxy_server is not None:
     base_url = permanent_url
 else:
     base_url = str(Cfg().network.proxy_free[CrawlerID.javdb])

@@ -8,6 +8,7 @@ import '../emby/models.dart';
 import '../library/library_repository.dart';
 import '../library/work.dart';
 import '../platform.dart';
+import '../player/vr_handoff.dart' show QuestPlayer;
 import 'app_shell.dart';
 import 'player_page.dart';
 import 'theme.dart';
@@ -111,7 +112,7 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
   String _segmentName(EmbyItem s) =>
       '第 ${s.indexNumber ?? (_segments!.indexOf(s) + 1)} 段';
 
-  /// VR 片：Quest 上交给 DeoVR（Skybox 备选），不做续播；其他设备只能平面播放，不作为主要场景。
+  /// VR 片：Quest 上交给 DeoVR（4XVR、Skybox 备选），不做续播；其他设备只能平面播放，不作为主要场景。
   Widget _vrPlayButtons() {
     final multi = _version.item.isMultiPart;
     final segments = multi ? _segments : [_item ?? _version.item];
@@ -130,14 +131,58 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
               ),
       );
     }
-    Future<void> handOff(List<EmbyItem> segs, {bool skybox = false}) async {
+    Future<void> handOff(
+      List<EmbyItem> segs, [
+      QuestPlayer player = QuestPlayer.deoVr,
+    ]) async {
       await handOffVr(
         context,
         services: widget.services,
         work: widget.work,
         version: _version,
         segments: segs,
-        skybox: skybox,
+        player: player,
+      );
+      _refresh();
+    }
+
+    final ready = segments != null && segments.isNotEmpty;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        FilledButton.icon(
+          icon: const Icon(Icons.view_in_ar, size: 20),
+          label: const Text('在 DeoVR 播放'),
+          onPressed: ready ? () => handOff(segments) : null,
+        ),
+        for (final p in [QuestPlayer.fourXvr, QuestPlayer.skybox])
+          OutlinedButton(
+            onPressed: ready ? () => handOff(segments, p) : null,
+            child: Text('用 ${p.label}'),
+          ),
+      ],
+    );
+  }
+
+  /// Quest 上的普通片：除了在 App 里直接播（有续播和进度上报），也能交给 DeoVR / Skybox 当大屏幕看
+  /// （用户 2026-10-29 定：只在 Quest 上出现；不标已看；多段片交给 DeoVR 时传整个片单）。
+  Widget _withQuestPlayers(Widget direct) {
+    if (!AppPlatform.isQuest) return direct;
+    final multi = _version.item.isMultiPart;
+    final segments = multi ? _segments : [_item ?? _version.item];
+    final ready = segments != null && segments.isNotEmpty;
+    Future<void> handOff([QuestPlayer player = QuestPlayer.deoVr]) async {
+      await handOffVr(
+        context,
+        services: widget.services,
+        work: widget.work,
+        version: _version,
+        // Skybox、4XVR 一次只能放一段：多段片给它续播目标那段
+        segments: player != QuestPlayer.deoVr && multi
+            ? [_resumeSegment!]
+            : segments!,
+        player: player,
       );
       _refresh();
     }
@@ -146,19 +191,17 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
       spacing: 8,
       runSpacing: 8,
       children: [
-        FilledButton.icon(
-          icon: const Icon(Icons.view_in_ar, size: 20),
+        direct,
+        OutlinedButton.icon(
+          icon: const Icon(Icons.view_in_ar, size: 18),
           label: const Text('在 DeoVR 播放'),
-          onPressed: segments == null || segments.isEmpty
-              ? null
-              : () => handOff(segments),
+          onPressed: ready ? () => handOff() : null,
         ),
-        OutlinedButton(
-          onPressed: segments == null || segments.isEmpty
-              ? null
-              : () => handOff(segments, skybox: true),
-          child: const Text('用 Skybox'),
-        ),
+        for (final p in [QuestPlayer.fourXvr, QuestPlayer.skybox])
+          OutlinedButton(
+            onPressed: ready ? () => handOff(p) : null,
+            child: Text('用 ${p.label}'),
+          ),
       ],
     );
   }
@@ -166,6 +209,11 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
   Widget _playButtons() {
     final work = widget.work;
     if (work.isVr) return _vrPlayButtons();
+    return _withQuestPlayers(_directPlayButtons());
+  }
+
+  Widget _directPlayButtons() {
+    final work = widget.work;
     if (_version.item.isMultiPart) {
       final target = _resumeSegment;
       if (target == null) {

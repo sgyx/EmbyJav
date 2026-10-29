@@ -8,10 +8,11 @@ from urllib.parse import urljoin
 from javsp.web.base import *
 from javsp.web.exceptions import *
 from javsp.datatype import MovieInfo
+from javsp.config import site_url
 
 
 logger = logging.getLogger(__name__)
-base_url = 'https://www.heyzo.com'
+base_url = site_url('heyzo')  # EmbyJav：地址能在设置里改（javsp/config.py 的 SITE_URLS）
 # 番号形如'HEYZO-1234'，但大小写和分隔符会保留文件名中的写法（如'Heyzo-1009', 'heyzo_1380'）
 avid_pattern = re.compile(r'^HEYZO[-_]?(\d{1,4})$', re.I)
 

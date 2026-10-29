@@ -7,10 +7,11 @@ from javsp.web.base import *
 from javsp.web.base import xpath_first
 from javsp.web.exceptions import *
 from javsp.datatype import MovieInfo
+from javsp.config import site_url
 
 
 logger = logging.getLogger(__name__)
-base_url = 'https://www.prestige-av.com'
+base_url = site_url('prestige')  # EmbyJav：地址能在设置里改（javsp/config.py 的 SITE_URLS）
 # prestige要求访问者携带已通过R18认证的cookies才能够获得完整数据，否则会被重定向到认证页面
 # （其他多数网站的R18认证只是在网页上遮了一层，完整数据已经传回，不影响爬虫爬取）
 cookies = {'__age_auth__': 'true'}

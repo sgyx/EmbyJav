@@ -46,9 +46,11 @@ void main() {
     expect(find.text('只换地址时可以不填'), findsOneWidget);
     expect(find.widgetWithText(Pill, '100.64.0.1:8096'), findsOneWidget);
 
+    // 输入框里不显示 http://（用户 2026-10-28 定）
+    expect(find.widgetWithText(TextField, '192.168.1.10:8096'), findsOneWidget);
     // 点 Tailscale 地址，服务器栏换成它
     await tester.tap(find.widgetWithText(Pill, '100.64.0.1:8096'));
     await tester.pump();
-    expect(find.text('http://100.64.0.1:8096'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '100.64.0.1:8096'), findsOneWidget);
   });
 }

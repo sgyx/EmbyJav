@@ -8,6 +8,7 @@ from javsp.web.base import Request, resp2html
 from javsp.web.exceptions import *
 from javsp.config import Cfg
 from javsp.datatype import MovieInfo
+from javsp.config import site_url
 
 # 初始化Request实例
 request = Request(use_scraper=True)
@@ -18,7 +19,7 @@ request.timeout = 20
 
 logger = logging.getLogger(__name__)
 # airav已从www.airav.wiki迁移到airav.io，旧的JSON API也随之下线，现在只能解析网页
-base_url = 'https://airav.io'
+base_url = site_url('airav')  # EmbyJav：地址能在设置里改（javsp/config.py 的 SITE_URLS）
 # airav上部分影片会被标记为'馬賽克破壞版'等，这些影片的title、plot和genre都不再准确
 bad_keywords = ('馬賽克破壞版', '馬賽克破解版', '無碼流出版')
 
