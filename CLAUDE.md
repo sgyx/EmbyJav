@@ -26,6 +26,7 @@
 | 片库体检、清理杂项、删除备份 | `docs/backend/health.md` |
 | 想要清单、演员订阅、检查新片 | `docs/client/wants.md` |
 | 在 Windows 上让 AI 自己测新功能 | `docs/Windows夜间测试.md`（`tools/check_emby_features.py`、`tools/make_test_sandbox.py`） |
+| 在 Windows + Quest 上让 AI 测 4XVR | `docs/Quest4XVR测试.md`（`tools/quest_test.py`、`tools/emby_progress.py`） |
 | 补演员头像（客户端「设置 → 演员头像」）/ 改 `gfriends_avatars.py` | `docs/tools/gfriends_avatars.md` |
 
 ## 项目概览

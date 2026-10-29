@@ -123,7 +123,7 @@ adb shell "nc -z 127.0.0.1 23554 && echo ok"    # DeoVR 打开 Remote control、
 App 里已经加了「用 4XVR」（Quest 上的详情页，VR 片和普通片都有）：和 Skybox 一样，用 VIEW + `video/mp4` 把一段的直传地址交给它（`lib/player/vr_handoff.dart` 的 `QuestPlayer`）。
 多段片只交一段（VR 片第一段，普通片续播目标那段）；VR 片照旧标已看，普通片不标。
 
-要验证的两条路：
+今晚的测试步骤（给 AI 看）在 `docs/Quest4XVR测试.md`。要验证的两条路：
 
 **A. 从 EmbyJav 交给 4XVR**（先接上 Quest 跑一下，我能看到它注册了哪些打开方式）
 

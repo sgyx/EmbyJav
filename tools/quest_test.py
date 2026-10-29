@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Quest 播放测试准备：为一部 VR 片生成测试用的播放地址、DeoVR 片单和 adb 命令，并开一个临时文件服务。
+"""Quest 播放测试准备：为一部 VR 片生成测试用的播放地址、DeoVR 片单和 adb 命令（DeoVR、Skybox、4XVR），并开一个临时文件服务。
 
 只读 Emby（登录一次，不改任何东西）。生成的东西都放在仓库根目录的 `_quest_test/`：
 
@@ -28,6 +28,8 @@ from common import ROOT, load_env
 from survey_emby import Emby
 
 OUT = ROOT / "_quest_test"
+#: 4XVR 的包名（client/lib/player/vr_handoff.dart 的 QuestPlayer.fourXvr）
+FOURXVR = "cn.vr4p.oculus4xvrplayerov"
 PORT = 8765
 # DeoVR 的投影写法：screenType dome = 180°，sphere = 360°；stereoMode sbs = 左右，tb = 上下
 PROJECTIONS = {
@@ -156,6 +158,10 @@ def main() -> int:
         "",
         "# 1. Skybox：把第 1 段的播放地址交给 Skybox（先把 <SKYBOX包名> 换成实际包名）",
         f'{adb} shell am start -a android.intent.action.VIEW -t video/mp4 -d "{first_url}" <SKYBOX包名>',
+        "",
+        "# 1b. 4XVR：把每一段的播放地址交给 4XVR（docs/Quest4XVR测试.md；和 App 里「用 4XVR」一样的打开方式）",
+        *[f'{adb} shell am start -a android.intent.action.VIEW -t video/mp4 -p {FOURXVR} -d "{v["encodings"][0]["videoSources"][0]["url"]}"'
+          for _, v in singles],
         "",
         "# 2. DeoVR：单段跳转，直接播放第 1 段",
         f'{adb} shell am start -a android.intent.action.VIEW -d "deovr://{base}/{singles[0][0]}"',
