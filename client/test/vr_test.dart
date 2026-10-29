@@ -8,6 +8,15 @@ import 'package:localemby/player/vr_handoff.dart';
 import 'package:localemby/ui/vr_actions.dart';
 
 PlaybackTicket ticket(String id) => PlaybackTicket(
+  externalSubtitles: [
+    ExternalSubtitle(
+      index: 3,
+      url:
+          'http://nas:8096/emby/Videos/$id/ms$id/Subtitles/3/Stream.srt?api_key=tk',
+      label: '中文',
+      language: 'chi',
+    ),
+  ],
   itemId: id,
   mediaSourceId: 'ms$id',
   playSessionId: 'ps',
@@ -24,6 +33,23 @@ void main() {
     expect(
       ticket('1').urlWithExtension,
       'http://nas:8096/emby/Videos/1/stream.mp4?Static=true&api_key=tk',
+    );
+  });
+
+  test('交给 4XVR 的地址：文件名换成番号 + 投影标记，查询参数不动', () {
+    final t = ticket('1');
+    expect(
+      VrHandoff.hintedUrl(t, VrProjection.dome180Sbs, 'SIVR-003'),
+      'http://nas:8096/emby/Videos/1/SIVR-003_180_LR.mp4?Static=true&api_key=tk',
+    );
+    expect(
+      VrHandoff.hintedUrl(t, VrProjection.sphere360Tb, 'X'),
+      'http://nas:8096/emby/Videos/1/X_360_TB.mp4?Static=true&api_key=tk',
+    );
+    // 平面片不加标记；番号以外的字符换成横杠
+    expect(
+      VrHandoff.hintedUrl(t, VrProjection.flat, 'FC2 PPV/123'),
+      'http://nas:8096/emby/Videos/1/FC2-PPV-123.mp4?Static=true&api_key=tk',
     );
   });
 
@@ -106,6 +132,13 @@ void main() {
       ]),
     );
     expect(seg['url'], contains('/stream.mp4?'));
+    // 外挂字幕：字段名和 PlayRequest.kt 的 Subtitle 对应
+    final sub = (seg['subtitles'] as List).single as Map;
+    expect(sub['url'], endsWith('/Stream.srt?api_key=tk'));
+    expect(
+      (sub['label'], sub['language'], sub['chinese']),
+      ('中文', 'chi', true),
+    );
   });
 
   test('多段片：片单指回本机 JSON 服务上的各段', () {

@@ -118,16 +118,19 @@ adb shell "nc -z 127.0.0.1 23554 && echo ok"    # DeoVR 打开 Remote control、
 
 ---
 
-## 试验播放器 `quest_player/`（2026-10-29，最小可用版，只编译过）
+## 试验播放器 `quest_player/`（2026-10-29，已在 Quest 上跑通）
 
-用户要求和 4XVR 同一晚一起测，按路线 ① 做的最小可用版。**只在 Mac 上编译通过，没在 Quest 上跑过**，测试步骤在 `docs/Quest4XVR测试.md` 第 5.6 节。
+用户要求和 4XVR 同一晚一起测，按路线 ① 做的最小可用版。当晚在 Quest 3 上实测能播、进度报回 Emby（`docs/Quest4XVR测试.md` 第 7 节）；
+同一晚按用户要求补了控制体验（下面「控制」一节），用户试过「基本没问题，还有很多细节问题」，细节待逐条对。
 
 | 文件 | 职责 |
 |---|---|
 | `quest_player/app/src/main/java/com/localemby/vrplayer/PlayerActivity.kt` | 沉浸 Activity（`AppSystemActivity`）：ExoPlayer、按投影建视频面板（`VideoSurfacePanelRegistration`，画面直接交给合成层）、摆到正前方、多段接着播、退出回 EmbyJav |
 | `…/EmbyReporter.kt` | 把进度报回 Emby，规则照抄 `EmbyClient._progressBody` / `PlaybackSession`；用自己的 Client 名「EmbyJav VR」和设备 ID（EmbyJav 的 + `-vr`） |
 | `…/PlayRequest.kt` | 读 EmbyJav 交过来的 `embyjavvr://play?d=<base64url(JSON)>`；`Projection` 和 Dart 的 `VrProjection` 按名字对应 |
-| `…/ControlsPanel.kt` | Compose 控制面板：进度条、播放 / 暂停、±10 秒、下一段、换投影、摆正、退出 |
+| `…/ControlsPanel.kt` | Compose 控制面板（两排按钮）和字幕层 `SubtitleOverlay`（字幕 + 面板隐藏时的提示） |
+| `…/ControllerInput.kt` | 每帧读手柄按键（`SystemBase`），翻译成 `PadAction` |
+| `…/PlayerPrefs.kt` | 本机偏好：平面屏幕距离和宽度、每部片换过的投影（按番号） |
 | `client/lib/player/vr_handoff.dart` 的 `vrPlayerUri` / `playInVrPlayer` | EmbyJav 这边：每段取 PlaybackInfo，连同服务器、令牌、投影、续播位置交过去（`vr_test.dart` 测了字段和 Kotlin 对得上） |
 | `client/lib/ui/work_detail_page.dart` 的 `_vrPlayerButton` | Quest 上详情页的「EmbyJav VR（试验）」，VR 片和普通片都有，从续播位置开始 |
 
@@ -139,7 +142,25 @@ adb shell "nc -z 127.0.0.1 23554 && echo ok"    # DeoVR 打开 Remote control、
 | 换投影建新面板 | 合成层面板的形状、立体模式在注册时定，不能改 |
 | 摆放参考 PremiumMediaSample 的 `placeInFrontOfHead` | 球面以头为中心、朝头的方向；头的位置第一帧后才有，开播 0.8 秒后再摆一次 |
 
-还没做：字幕、音量、屏幕距离 / 大小、手势、鱼眼；发布签名（现在是调试签名）；放进安装包和 GitHub Actions。
+### 控制（2026-10-29 晚补，对齐 4XVR / Skybox 的习惯）
+
+| 功能 | 做法 |
+|---|---|
+| 手柄 | 左右手一样：A / X 暂停继续，B / Y 显示 / 隐藏面板，扳机在面板隐藏时叫出面板（显示时扳机是点按钮，不抢），摇杆左右 ±10 秒、上下音量，按住半秒后每 0.25 秒连发 |
+| 面板自动隐藏 | 播放中 5 秒没碰（射线在面板上动也算碰）就藏，暂停时不藏；叫出来时摆到当前视线前下方 |
+| 字幕 | EmbyJav 把每段的外挂字幕（地址、名字、语言、是不是中文）一起交过来，ExoPlayer 当字幕轨加载；内嵌字幕 ExoPlayer 自己认。换段后有中文就自动开；用户关了就一直关。字幕画在单独的透明面板上（不接射线）：球面片在 2 米处，平面片贴在屏幕下部并跟着距离缩放 |
+| 倍速 | 1.0 → 1.25 → 1.5 → 2 → 0.5 → 0.75，每次从 1.0 开始（不存） |
+| 音量 | 调系统媒体音量（`AudioManager`），不是播放器音量：播放器音量最多 100%，系统音量小了推不上去 |
+| 平面屏幕距离、大小 | 1–8 米、宽 1–12 米，存本机。形状注册后改不了，大小用 `Scale` 调 |
+| 躺着看 | 「摆正」时抬头 / 低头超过 25° 就把画面转到视线方向，否则只取水平朝向；「上移 / 下移」每次 5°。不存（跟姿势有关） |
+| 记住投影 | 「换投影」后按番号存，下次直接用 |
+
+| 设计点 | 为什么 |
+|---|---|
+| 手柄回调 `post` 回主线程再碰 ExoPlayer | `SystemBase.execute` 在帧循环里调，ExoPlayer 只能在创建它的线程上用 |
+| 摆放有一个基准（摆正那一刻头的位置和水平朝向），上下转、拉近推远都相对它 | 每次读头的话，一转头画面就跟着跑 |
+
+还没做：鱼眼；细节问题（用户 2026-10-29 晚提出，待逐条记）；发布签名（现在是调试签名）；放进安装包和 GitHub Actions。
 
 ---
 
@@ -179,6 +200,23 @@ adb shell dumpsys package cn.vr4p.oculus4xvrplayerov | grep -iE -A8 "intent-filt
 - B 能回报进度、多段能连播：Quest 上看片就用 4XVR，EmbyJav 负责找片。最好能从 EmbyJav 直接跳到 4XVR 里的那部，做不到就只用 A。
 - 只有 A 好用：多段片和续播还是缺，但 4XVR 体验比 DeoVR 好的话，单段片默认交给它。
 - 都不好：做自己的播放器，从上面的「阶段 0」开始。
+
+---
+
+## 实测结果和方向（2026-10-29 晚，Quest 3）
+
+详细记录在 `docs/Quest4XVR测试.md` 第 7 节。
+
+| 播放器 | 结果 |
+|---|---|
+| 4XVR（从 EmbyJav 交过去） | 冷启动能直接播；用户觉得比 DeoVR 好得多。两个问题：**投影不对**（180° 左右的片显示成平面 3D 屏幕，不是半球）；**没有历史记录**，也不回报 Emby（交过去的片 Emby 里位置是 0） |
+| 试验播放器 `quest_player/` | 能播，用户觉得效果很不错；进度报回 Emby 了（活动日志有开始 / 停止，续播位置存进去了）；多段片在同一次拉起里接上了第 2 段 |
+
+**用户定的方向**：自己做的播放器为主，**把控制体验做到 Skybox / 4XVR 那个水平**就完全替代；4XVR 最多当兜底。分两步：
+1. 先做**观看体验**：屏幕距离和大小、手柄快进 / 音量、字幕、面板自动隐藏、倍速、躺着看、记住投影都要（同一晚做了第一版，见上面「控制」）。
+2. 观看体验能完全对齐后，把**片库也搬进沉浸式**，一个应用里找片、看片，不用在 EmbyJav 和播放器之间来回切。还没开始设计。
+
+4XVR 的投影问题当晚修了：`VrHandoff.hintedUrl` 把直传地址的文件名换成「番号 + 投影标记」（`/Videos/{id}/SIVR-003_180_LR.mp4?…`，Emby 不管文件名写什么都照样直传），4XVR 就认成 180° 半球（实测）。上下、360° 用 `_180_TB` / `_360_LR` / `_360_TB`，没实测；Skybox 也走这个地址，没实测。「没有历史记录」修不了：交过去的片 4XVR 不报进度。
 
 ---
 

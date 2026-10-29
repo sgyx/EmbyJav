@@ -64,6 +64,8 @@ Future<void> handOffVr(
         client: client,
         segment: segments.first,
         markPlayedId: markPlayedId,
+        title: work.code,
+        projection: projectionOf(work),
       );
     } else {
       await VrHandoff.instance.playInDeoVr(

@@ -457,23 +457,25 @@ py -3 tools\make_test_sandbox.py Z:\_embyjav_test --reset
 
 测试日期：2026-10-29（Quest 暂时连不上，先做不用头显的部分：3.2、3.2b、5.5、5.8）
 测试者：用户 + AI（Windows）
-EmbyJav 版本：dev 的提交号（`git log -1 --format=%h`）：df2f65a
-4XVR 版本（`adb shell dumpsys package cn.vr4p.oculus4xvrplayerov | Select-String versionName`）：
-测试片：V1 =　　V2 = DSVR-047　　V3 =　　F1 =　　F2 =
+EmbyJav 版本：dev 的提交号（`git log -1 --format=%h`）：df2f65a（不用头显的部分）；头显部分 b34acfa（含播放页滑动手势、片库页顶部收起）
+4XVR 版本（`adb shell dumpsys package cn.vr4p.oculus4xvrplayerov | Select-String versionName`）：2.0.30
+测试片：V1 = SIVR-003　　V2 = DSVR-047　　V3 = SIVR-004　　F1 = ABF-009　　F2 = OFJE-176
+
+（AI 按 Emby 里的分辨率挑的，用户同意。「视频」库的 215 部 VR 全是剧集（Series），连只有一段的也是，没有单段影片（Movie）；8K（8192×4096）的都是两段，所以 V1 用一段里最清楚的 SIVR-003（4320×2160），8K 看 V2。V3 的 SIVR-004 是 2160×2160 正方形，猜是上下格式，标签只有「VR」，App 按标签会当成左右 180°。F1 1920×1080、148 分钟、没看过；F2 两段、没看过。）
 
 | 步骤 | 结果 | 说明 |
 |---|---|---|
-| 3.3 安装（覆盖安装 / 卸载重装） | | |
-| 3.4 4XVR 包名和 App 里写的一致 | | |
-| 4 4XVR 的打开方式（VIEW / video / http / 自定义协议） | | |
-| 5.1-1 冷启动：V1 能直接播 | | |
+| 3.3 安装（覆盖安装 / 卸载重装） | 通过 | Quest 3（厂商 Oculus），序列号略。EmbyJav 发布包 b34acfa 本机重编（58.4 MB）`-r` 覆盖安装成功；试验播放器 `com.localemby.vrplayer` 安装成功。adb 不在 PATH，用 `D:\Android\Sdk\platform-tools\adb.exe` |
+| 3.4 4XVR 包名和 App 里写的一致 | 通过 | `cn.vr4p.oculus4xvrplayerov` 一致；DeoVR `com.deovr.gearvr`、Skybox `xyz.skybox.player.ovr` 都装了。另外装着 Moon Player（`com.rockvr.moonplayer`）、Virtual Desktop |
+| 4 4XVR 的打开方式（VIEW / video / http / 自定义协议） | 支持 | `V4FileLoadActivity` 接 VIEW（DEFAULT + BROWSABLE），Scheme 有 http / https / file / content / smb / ftp 等，Type 有 `video` 和一长串 application/*；也接 SEND。`query-activities` VIEW + `http://…mp4` + `video/mp4` 能匹配到 4XVR（还有 Moon Player、Skybox）。App 现在的做法（VIEW + video/mp4 + 包名）对得上。自定义协议只有 `oauth-4xvr` / `oauth-swift`（登录回调，不是播放用的），另有 vlc / rtsp / rtmp 等流协议 |
+| 5.1-1 冷启动：V1 能直接播 | 通过 | 用户：「4XVR 可以直接打开」。冷启动前 AI 用 `am force-stop` 关掉了 4XVR |
 | 5.1-2 热启动：V1 能直接播 | | |
-| 5.1 V1 投影认得对、清晰、流畅、拖动 | | |
+| 5.1 V1 投影认得对、清晰、流畅、拖动 | **投影不对** | 用户：「进入的画面状态不对，是平面 3D 而不是环绕 180 3D」。即左右格式认出来了，但当成平面 3D 屏幕，不是 180° 半球。Emby 直传地址里没有 `_180_LR` 这类文件名标记，猜是 4XVR 靠文件名判断（没验证） |
 | 5.1-4 V2 第 1 段；会不会接下一段 | | |
 | 5.1-5 V3 投影；手动改了记不记得 | | |
 | 5.1-6 F1 平面大屏 | | |
 | 5.1 退出 4XVR 后怎么回到 EmbyJav | | |
-| **5.1-7 4XVR 和 DeoVR 比（用户的原话）** | | |
+| **5.1-7 4XVR 和 DeoVR 比（用户的原话）** | 4XVR 好得多 | 「体验比 DeoVR 好太多了，但是两个问题是，没有历史记录和进入的画面状态不对」。SIVR-003 在 Emby 里位置仍是 0:00:00、播放次数 0：交过去的片不回报进度（和预期一样） |
 | 5.2-1 4XVR 里能添加 Emby（要不要付费） | | |
 | 5.2-2 多段片在 4XVR 里怎么显示 | | |
 | **5.2-3 播放时 Emby 会话里有没有 4XVR** | | |
@@ -481,17 +483,17 @@ EmbyJav 版本：dev 的提交号（`git log -1 --format=%h`）：df2f65a
 | 5.2-5 Infuse / 网页能接着看 | | |
 | 5.2-6 播完自动接第 2 段 | | |
 | 5.2-7 Tailscale 地址能连 | | |
-| 5.3-1 侧栏布局；窗口 `w…dp h…dp` | | |
+| 5.3-1 侧栏布局；窗口 `w…dp h…dp` | 通过 | 用户确认是左侧侧栏。窗口 `w1024dp h640dp`（`mBounds` 1280×800，密度 200），就是 `AndroidManifest.xml` 里写的默认窗口大小，说明 `<layout android:defaultWidth/defaultHeight>` 生效了 |
 | 5.3-2 普通片交给 DeoVR 是平面 | | |
 | 5.3-3 普通片交给 Skybox 是平面 | | |
 | 5.3-4 普通片交出去后没被标已看 | | |
 | 5.4 DeoVR 23554 本机能连（可选） | | |
 | 3.2b 试验播放器编译（用时、报错） | 通过 | Windows 上第一次编 10 分 24 秒，没报错（只有 Gradle 10 弃用提示）；包 80 MB（文档写的 30 多 MB 是 Mac 上的，不一样，原因没查）。JDK 在 `D:\Program Files\Android\Android Studio\jbr`（`flutter doctor -v` 没列出来），SDK `D:\Android\Sdk`。EmbyJav 安卓包同时编好（186 秒，58.3 MB）。都还没装到 Quest |
 | 5.6-3 试验播放器 V1：进沉浸、画面、投影、正前方、控制面板 | | |
-| **5.6-3 试验播放器和 4XVR、DeoVR 比（用户的原话）** | | |
-| **5.6-4 退出后 Emby 里的位置；会话里有没有「EmbyJav VR」** | | 测试前：　　测试后： |
+| **5.6-3 试验播放器和 4XVR、DeoVR 比（用户的原话）** | 效果不错 | 「感觉效果很不错啊，如果整体控制体验能对齐 Skybox 或者 4XVR 这之类，我觉得完全可以替代，最多用 4XVR 兜底」 |
+| **5.6-4 退出后 Emby 里的位置；会话里有没有「EmbyJav VR」** | 通过 | 用户测的不是 V1，是 MDVR-439、KAVR-531。Emby 活动日志（时间是 UTC，+8 就是本地）：13:37:50 在「Quest」上开始播 MDVR-439 第 1 段，13:38:15 停第 1 段、开始第 2 段，13:38:37 停；13:38:50 开始 KAVR-531 第 1 段，13:39:04 停。和 logcat 里 21:37:51、21:38:51 两次 `embyjavvr://play` 拉起对得上。之后 Emby 里的续播位置：MDVR-439 第 1 段 5.4 分、第 2 段 7.7 分，KAVR-531 第 1 段 3.1 分。Playing → Stopped 都报到了，位置也存进去了 |
 | 5.6-5 再次打开能续播 | | |
-| 5.6-6 V2 自动接下一段 | | |
+| 5.6-6 V2 自动接下一段 | 接上了（方式没确认） | MDVR-439 同一次拉起里从第 1 段切到第 2 段（Emby 里先停第 1 段再开第 2 段，顺序对）。是播完自动接、还是点了「下一段」，没问用户 |
 | 5.6-7 V3、F1 投影 | | |
 | 5.6-8 Infuse 接着看 | | |
 | 5.6 日志里的报错（有的话） | | |
@@ -614,6 +616,15 @@ Emby 4.9.5.0
 6. **试验播放器 Windows 上编出来 80 MB**，文档写 Mac 上 30 多 MB，没查原因。
 
 **用户的结论**（4XVR 要不要用、用在哪）：
+
+> 4XVR 可以直接打开，而且体验比 DeoVR 好太多了，但是两个问题是，没有历史记录和进入的画面状态不对，是平面 3D 而不是环绕 180 3D。也测试了自己开发的，感觉效果很不错啊，如果整体控制体验能对齐 Skybox 或者 4XVR 这之类，我觉得完全可以替代，最多用 4XVR 兜底。（2026-10-29 晚，原话）
+
+**同一晚的后续**（测完以后改的）：
+
+1. 4XVR 投影：AI 在电脑上试了几种直传地址写法，Emby 对 `/Videos/{id}/<任意名字>.mp4` 都返回 206，路径多一级（`/x_180_LR/stream.mp4`）是 404。用 adb 把 `SIVR-003_180_LR.mp4` 这种地址交给 4XVR，用户确认**变成 180° 了**。App 已改成这样交（`VrHandoff.hintedUrl`）。
+2. 试验播放器补了控制体验（手柄、面板自动隐藏、字幕、倍速、平面屏幕距离大小、躺着看、记住投影，见 `docs/client/quest_players.md`「控制」），装到 Quest 上用户试过：「测试基本没问题，但是还是有很多细节问题」。日志里 69 次上报都是 204，没有闪退。细节问题下一轮专门改。
+
+没测的：5.1-2 热启动、V2 / V3 / F1 交给 4XVR、5.2 4XVR 自己连 Emby、5.3-2～4、5.4、5.6-5 续播、5.6-7、5.6-8、5.7 EmbyJav 播放页。
 
 ---
 

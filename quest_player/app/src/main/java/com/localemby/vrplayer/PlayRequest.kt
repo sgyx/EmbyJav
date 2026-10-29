@@ -30,7 +30,11 @@ data class PlayRequest(
       val runTimeTicks: Long,
       val width: Int,
       val height: Int,
+      val subtitles: List<Subtitle> = emptyList(),
   )
+
+  /** 外挂字幕（同名 .srt 这类）。地址是 Emby 的字幕流，扩展名就是格式。 */
+  data class Subtitle(val url: String, val label: String, val language: String, val chinese: Boolean)
 
   companion object {
     fun parse(uri: Uri?): PlayRequest? {
@@ -55,11 +59,26 @@ data class PlayRequest(
                     runTimeTicks = s.optLong("runTimeTicks"),
                     width = s.optInt("width"),
                     height = s.optInt("height"),
+                    subtitles = parseSubtitles(s),
                 )
               },
           startIndex = j.optInt("startIndex"),
           startTicks = j.optLong("startTicks"),
       )
+    }
+
+    /** 旧版 EmbyJav 交过来的没有 subtitles 字段，当作没有外挂字幕。 */
+    private fun parseSubtitles(seg: JSONObject): List<Subtitle> {
+      val arr = seg.optJSONArray("subtitles") ?: return emptyList()
+      return List(arr.length()) { i ->
+        val s = arr.getJSONObject(i)
+        Subtitle(
+            url = s.getString("url"),
+            label = s.optString("label"),
+            language = s.optString("language"),
+            chinese = s.optBoolean("chinese"),
+        )
+      }
     }
   }
 }

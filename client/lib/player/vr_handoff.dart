@@ -20,6 +20,15 @@ enum VrProjection {
   final String label;
 
   bool get is3d => this != flat;
+
+  /// 写进文件名的投影标记（`_180_LR` 这类，DeoVR / 4XVR 等播放器通行的命名）。平面片不加。
+  String get fileTag => switch (this) {
+    dome180Sbs => '_180_LR',
+    dome180Tb => '_180_TB',
+    sphere360Sbs => '_360_LR',
+    sphere360Tb => '_360_TB',
+    flat => '',
+  };
 }
 
 /// Quest 上能交出去的播放器。[package] 用来查装没装、指定由谁打开。
@@ -205,6 +214,16 @@ class VrHandoff {
             'runTimeTicks': t.runTimeTicks,
             'width': t.videoWidth,
             'height': t.videoHeight,
+            // 外挂字幕（同名 .srt 这类）：直传时播放器看不到，要单独加载。内嵌字幕播放器自己认
+            'subtitles': [
+              for (final s in t.externalSubtitles)
+                {
+                  'url': s.url,
+                  'label': s.label,
+                  'language': s.language ?? '',
+                  'chinese': s.isChinese,
+                },
+            ],
           },
       ],
     };
@@ -245,21 +264,45 @@ class VrHandoff {
     if (!ok) throw VrHandoffException('EmbyJav VR 没有响应');
   }
 
+  /// 直传地址的文件名换成「名字 + 投影标记」：`/Videos/{id}/SIVR-003_180_LR.mp4?…`。
+  /// 4XVR 按文件名认投影，原来的 `stream.mp4` 认不出，180° 左右的片显示成平面 3D 屏幕（2026-10-29 Quest 实测）；
+  /// 带上 `_180_LR` 后就是 180° 半球（同一晚实测）。Emby 不管文件名这一段写什么，照样直传。
+  static String hintedUrl(
+    PlaybackTicket t,
+    VrProjection projection,
+    String name,
+  ) {
+    final u = Uri.parse(t.urlWithExtension);
+    final dot = u.path.lastIndexOf('.');
+    final ext = dot > u.path.lastIndexOf('/') ? u.path.substring(dot) : '';
+    final dir = u.path.substring(0, u.path.lastIndexOf('/') + 1);
+    // 只留字母数字和横杠：番号以外的字符放进路径要转义，有的播放器解析文件名时会出错
+    final safe = name.replaceAll(RegExp(r'[^A-Za-z0-9-]+'), '-');
+    return u
+        .replace(
+          path:
+              '$dir${safe.isEmpty ? 'stream' : safe}${projection.fileTag}$ext',
+        )
+        .toString();
+  }
+
   /// 备选：用 VIEW + video/mp4 把一段的直传地址交给 Skybox / 4XVR，只能一次一段。
-  /// 投影它们自己认（Skybox 认不出时要在里面手动选「3D 左右 + 180°」）。
+  /// 投影写在文件名里让它们自己认（[hintedUrl]；4XVR 实测有效，Skybox 没测过，认不出时要在里面手动选「3D 左右 + 180°」）。
   /// [markPlayedId] 为 null 时不标已看（普通片）。
   Future<void> playByView({
     required QuestPlayer player,
     required EmbyClient client,
     required EmbyItem segment,
     required String? markPlayedId,
+    required String title,
+    VrProjection projection = VrProjection.dome180Sbs,
   }) async {
     if (!await AppPlatform.isInstalled(player.package)) {
       throw VrHandoffException('没有装 ${player.label}');
     }
     final ticket = await client.playbackInfo(segment.id);
     final ok = await AppPlatform.launch(
-      ticket.urlWithExtension,
+      hintedUrl(ticket, projection, title),
       package: player.package,
       type: 'video/mp4',
     );

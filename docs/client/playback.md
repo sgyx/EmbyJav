@@ -120,7 +120,7 @@ PlayerPage.initState
 ### 普通片交给 DeoVR / Skybox（2026-10-29，待在 Quest 上实测）
 
 用户 2026-10-29 定：Quest 上普通片的详情页同时有「直接播放（继续 / 从头）」「在 DeoVR 播放」「用 Skybox」，只在 Quest 上出现。
-同一天又加了「用 4XVR」（VR 片、普通片都有），做法和 Skybox 一样，待验证（`docs/client/quest_players.md`「先验证 4XVR」）。
+同一天又加了「用 4XVR」（VR 片、普通片都有），做法和 Skybox 一样，只是地址的文件名带投影标记（`SIVR-003_180_LR.mp4`），4XVR 按文件名认投影；当晚实测 180° 左右认对了（`docs/client/quest_players.md`「实测结果和方向」）。
 
 | 规则 | 为什么 |
 |---|---|
