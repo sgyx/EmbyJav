@@ -91,10 +91,22 @@ enum class Projection(val label: String) {
   Sphere360Tb("360° 上下"),
   Flat("平面");
 
-  /** 认错投影时在播放器里换下一种（投影按标签判断，有的片标签不准）。 */
-  fun next(): Projection = entries[(ordinal + 1) % entries.size]
+  val is360: Boolean
+    get() = this == Sphere360Sbs || this == Sphere360Tb
+
+  val topBottom: Boolean
+    get() = this == Dome180Tb || this == Sphere360Tb
 
   companion object {
+    /** 格式卡片上「VR 180° / 360°」×「3D 左右 / 上下」拼出投影。 */
+    fun of(degrees: Int, topBottom: Boolean): Projection =
+        when {
+          degrees == 360 && topBottom -> Sphere360Tb
+          degrees == 360 -> Sphere360Sbs
+          topBottom -> Dome180Tb
+          else -> Dome180Sbs
+        }
+
     fun from(name: String): Projection =
         when (name) {
           "dome180Tb" -> Dome180Tb

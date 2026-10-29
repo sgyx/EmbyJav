@@ -1,19 +1,27 @@
 package com.localemby.vrplayer
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.Button
-import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Slider
+import androidx.compose.material.SliderDefaults
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
@@ -21,29 +29,62 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+/** 弹出卡片（Skybox 是点哪个图标，就在那个图标上方弹一张卡片）。 */
+enum class SubPanel { None, Volume, Subtitle, Settings, Format, Segments }
 
 /** 面板要显示的东西。PlayerActivity 在主线程里改，Compose 自动刷新。 */
 class PlayerUiState {
   val title: MutableState<String> = mutableStateOf("")
   val segment: MutableState<String> = mutableStateOf("")
-  val projection: MutableState<String> = mutableStateOf("")
   val positionMs: MutableState<Long> = mutableStateOf(0L)
   val durationMs: MutableState<Long> = mutableStateOf(0L)
   val playing: MutableState<Boolean> = mutableStateOf(false)
-  val buffering: MutableState<Boolean> = mutableStateOf(false)
-  val hasNext: MutableState<Boolean> = mutableStateOf(false)
   val message: MutableState<String> = mutableStateOf("")
-  val speed: MutableState<String> = mutableStateOf("1.0x")
-  val subtitle: MutableState<String> = mutableStateOf("字幕：关")
-  val flat: MutableState<Boolean> = mutableStateOf(false)
+  val clock: MutableState<String> = mutableStateOf("")
+  val battery: MutableState<Int> = mutableStateOf(-1)
+
+  val sub: MutableState<SubPanel> = mutableStateOf(SubPanel.None)
+  val segments: MutableState<List<String>> = mutableStateOf(emptyList())
+  val segmentIndex: MutableState<Int> = mutableStateOf(0)
+  val projection: MutableState<Projection> = mutableStateOf(Projection.Dome180Sbs)
+  val speed: MutableState<Float> = mutableStateOf(1f)
+
+  /** 字幕 / 音轨的名字和当前选中的（字幕 -1 = 关）。 */
+  val subtitleTracks: MutableState<List<String>> = mutableStateOf(emptyList())
+  val subtitleSelected: MutableState<Int> = mutableStateOf(-1)
+  val subtitleSize: MutableState<Float> = mutableStateOf(PlayerPrefs.DEFAULT_SUBTITLE_SIZE)
+  val audioTracks: MutableState<List<String>> = mutableStateOf(emptyList())
+  val audioSelected: MutableState<Int> = mutableStateOf(0)
+
+  /** 字幕卡片上的分页：字幕 / 音轨（Skybox 是同一张卡片两个页签）。 */
+  val subtitleTab: MutableState<Int> = mutableStateOf(0)
+
+  /** 系统媒体音量 0–1。 */
+  val volume: MutableState<Float> = mutableStateOf(0.5f)
+  val screenDistance: MutableState<Float> = mutableStateOf(PlayerPrefs.DEFAULT_DISTANCE)
+  val screenWidth: MutableState<Float> = mutableStateOf(PlayerPrefs.DEFAULT_WIDTH)
+  val vrZoom: MutableState<Float> = mutableStateOf(0f)
+  val tilt: MutableState<Float> = mutableStateOf(0f)
 
   /** 当前这句字幕（多行用换行连起来）；空就是没有。 */
   val cue: MutableState<String> = mutableStateOf("")
@@ -55,117 +96,589 @@ class PlayerUiState {
 interface PlayerControls {
   fun togglePlay()
 
-  fun seekBy(ms: Long)
-
   fun seekTo(ms: Long)
 
-  fun nextSegment()
+  fun playSegment(index: Int)
 
-  fun cycleSpeed()
+  fun setSpeed(speed: Float)
 
-  fun cycleSubtitle()
+  /** -1 = 关。 */
+  fun selectSubtitle(index: Int)
 
-  fun cycleProjection()
+  fun setSubtitleSize(sp: Float)
 
-  fun recenter()
+  fun selectAudio(index: Int)
 
-  /** 画面整体上下转（躺着看）：正数往上。 */
-  fun tilt(degrees: Float)
+  fun setProjection(p: Projection)
 
-  /** 平面屏幕拉近（负数）/ 推远（正数），单位米。 */
-  fun moveScreen(meters: Float)
+  fun setVolume(fraction: Float)
 
-  /** 平面屏幕放大（大于 1）/ 缩小。 */
-  fun scaleScreen(factor: Float)
+  fun setScreenDistance(meters: Float)
+
+  fun setScreenWidth(meters: Float)
+
+  /** VR 片放大缩小，见 [PlayerPrefs.vrZoom]。 */
+  fun setVrZoom(zoom: Float)
+
+  /** 画面整体上下转（倾角）：正数往上。 */
+  fun setTilt(degrees: Float)
+
+  /**
+   * 重置视角：画面摆回现在看的正前方、倾角归零，大小不动。握持键拖歪了、长按 Meta 键又不管用时用
+   * （网上 HereSphere 用户也反映拖动 / 缩放后要「reset view」，有的应用长按 Meta 不生效，另放了按钮）。
+   */
+  fun resetView()
+
+  /** 屏幕距离、大小、倾角回到默认，并摆到正前方。 */
+  fun resetScreen()
+
+  /** 打开 / 收起弹出卡片（要重新摆卡片的位置，所以交给 PlayerActivity）。 */
+  fun openSub(p: SubPanel)
 
   fun exit()
 
-  /** 面板上有任何指针动作（悬停、点按）：推迟自动隐藏。 */
-  fun onActivity()
+  /** 射线在面板上按下：扳机这一下是点按钮，不是收起面板。 */
+  fun onPress()
 }
 
-private val Gold = Color(0xFFD8B87A)
-private val Muted = Color(0xFFB8B0A4)
+// 颜色照 Skybox：深灰半透明底，选中和进度是黄色，未选中的图标浅灰
+private val Accent = Color(0xFFF2C14E)
+private val Ink = Color(0xFFF1F1F1)
+private val Muted = Color(0xFFA5A5A8)
+private val Dim = Color(0xFF6E6E72)
+private val BarBg = Color(0xF0262628)
+private val CardBg = Color(0xF22A2A2C)
+private val CellBg = Color(0xFF333336)
+private val Line = Color(0x1FFFFFFF)
 
-/** 控制面板：大按钮，手柄射线好点。样子以后再按 EmbyJav 的「暗房画廊」风格做。 */
+// 各块面板的 dp 大小。PlayerActivity 按同一个每米 dp 数换成米、摆位置，改了这里那边自动跟着变。
+const val BAR_WIDTH_DP = 720
+const val BAR_HEIGHT_DP = 200 // 控制条 150 + 下面的时间电量小条
+const val BUTTONS_WIDTH_DP = 300
+const val BUTTONS_HEIGHT_DP = 72
+const val CARD_WIDTH_DP = 340
+const val CARD_HEIGHT_DP = 440
+
+/** 每块面板的根：射线按下时告诉 PlayerActivity（扳机点在面板上不收面板）。只看不拦。 */
+private fun Modifier.reportPress(c: PlayerControls): Modifier =
+    pointerInput(Unit) {
+      awaitPointerEventScope {
+        while (true) {
+          val e = awaitPointerEvent(PointerEventPass.Initial)
+          if (e.type == PointerEventType.Press) c.onPress()
+        }
+      }
+    }
+
+/**
+ * 控制条，照 Skybox（2026-10-29 Quest 上截图对着做的）：上面居中片名；中间一行左边音量、字幕，
+ * 中间上一段、暂停（大）、下一段，右边设置、格式；下面左当前时间、黄色进度条、右总时长；
+ * 控制条下方居中一个小条显示电量和时间。
+ */
 @Composable
-fun ControlsPanel(ui: PlayerUiState, c: PlayerControls) {
+fun ControlBar(ui: PlayerUiState, c: PlayerControls) {
   // 拖动进度条时先只动滑块，松手再跳，免得边拖边发几十次跳转
   val dragging = remember { mutableStateOf<Float?>(null) }
   val duration = ui.durationMs.value.coerceAtLeast(1L)
-  Column(
-      modifier =
-          Modifier.fillMaxSize()
-              // 只看不拦：射线在面板上动一下就算在用，面板不自动隐藏
-              .pointerInput(Unit) {
-                awaitPointerEventScope {
-                  while (true) {
-                    awaitPointerEvent(PointerEventPass.Initial)
-                    c.onActivity()
-                  }
-                }
-              }
-              .background(Color(0xE6151311), RoundedCornerShape(24.dp))
-              .padding(horizontal = 28.dp, vertical = 16.dp),
-      verticalArrangement = Arrangement.SpaceBetween,
-  ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Text(ui.title.value, color = Color.White, fontSize = 26.sp)
-      Spacer(Modifier.width(16.dp))
-      Text(
-          listOf(ui.segment.value, ui.projection.value, if (ui.buffering.value) "缓冲中…" else "")
+  Column(Modifier.fillMaxSize().reportPress(c), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.fillMaxWidth()
+            .height(150.dp)
+            .background(BarBg, RoundedCornerShape(22.dp))
+            .border(1.dp, Line, RoundedCornerShape(22.dp))
+            .padding(horizontal = 22.dp, vertical = 10.dp),
+    ) {
+      val info =
+          listOf(ui.segment.value, ui.message.value)
               .filter { it.isNotEmpty() }
-              .joinToString("  ·  "),
-          color = Muted,
-          fontSize = 18.sp,
+      Text(
+          (listOf(ui.title.value) + info).joinToString("  ·  "),
+          color = if (ui.message.value.isNotEmpty()) Accent else Muted,
+          fontSize = 14.sp,
+          fontWeight = FontWeight.SemiBold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.fillMaxWidth(),
       )
-    }
-    if (ui.message.value.isNotEmpty()) {
-      Text(ui.message.value, color = Gold, fontSize = 18.sp)
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Text(clock(dragging.value?.toLong() ?: ui.positionMs.value), color = Color.White, fontSize = 18.sp)
-      Slider(
-          value = dragging.value ?: ui.positionMs.value.toFloat(),
-          onValueChange = { dragging.value = it },
-          onValueChangeFinished = {
-            dragging.value?.let { c.seekTo(it.toLong()) }
-            dragging.value = null
-          },
-          valueRange = 0f..duration.toFloat(),
-          modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-      )
-      Text(clock(ui.durationMs.value), color = Color.White, fontSize = 18.sp)
-    }
-    // 第一排：看片时最常用的
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Btn("-10 秒") { c.seekBy(-10_000) }
-      Btn(if (ui.playing.value) "暂停" else "播放", primary = true) { c.togglePlay() }
-      Btn("+10 秒") { c.seekBy(10_000) }
-      if (ui.hasNext.value) Btn("下一段") { c.nextSegment() }
-      Btn(ui.speed.value) { c.cycleSpeed() }
-      Btn(ui.subtitle.value) { c.cycleSubtitle() }
-      Spacer(Modifier.weight(1f))
-      Btn("退出") { c.exit() }
-    }
-    // 第二排：调画面。平面片多出距离和大小
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-      Btn("换投影") { c.cycleProjection() }
-      Btn("摆正") { c.recenter() }
-      Btn("上移") { c.tilt(5f) }
-      Btn("下移") { c.tilt(-5f) }
-      if (ui.flat.value) {
-        Btn("拉近") { c.moveScreen(-0.25f) }
-        Btn("推远") { c.moveScreen(0.25f) }
-        Btn("放大") { c.scaleScreen(1.1f) }
-        Btn("缩小") { c.scaleScreen(1 / 1.1f) }
+      Box(Modifier.fillMaxWidth().height(60.dp)) {
+        Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
+          IconTap(Glyph.Volume, active = ui.sub.value == SubPanel.Volume) { c.openSub(SubPanel.Volume) }
+          Spacer(Modifier.width(14.dp))
+          IconTap(Glyph.Subtitle, active = ui.sub.value == SubPanel.Subtitle) { c.openSub(SubPanel.Subtitle) }
+        }
+        Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+          val i = ui.segmentIndex.value
+          IconTap(Glyph.Previous, enabled = i > 0) { c.playSegment(i - 1) }
+          Spacer(Modifier.width(26.dp))
+          IconTap(if (ui.playing.value) Glyph.Pause else Glyph.Play, size = 44.dp) { c.togglePlay() }
+          Spacer(Modifier.width(26.dp))
+          IconTap(Glyph.Next, enabled = i < ui.segments.value.lastIndex) { c.playSegment(i + 1) }
+        }
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+          IconTap(Glyph.Settings, active = ui.sub.value == SubPanel.Settings) { c.openSub(SubPanel.Settings) }
+          Spacer(Modifier.width(14.dp))
+          IconTap(Glyph.Format, active = ui.sub.value == SubPanel.Format) { c.openSub(SubPanel.Format) }
+        }
+      }
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(clock(dragging.value?.toLong() ?: ui.positionMs.value), color = Muted, fontSize = 13.sp)
+        Slider(
+            value = dragging.value ?: ui.positionMs.value.toFloat(),
+            onValueChange = { dragging.value = it },
+            onValueChangeFinished = {
+              dragging.value?.let { c.seekTo(it.toLong()) }
+              dragging.value = null
+            },
+            valueRange = 0f..duration.toFloat(),
+            colors =
+                SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Accent,
+                    inactiveTrackColor = Color(0x40FFFFFF),
+                ),
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+        )
+        Text(clock(ui.durationMs.value), color = Muted, fontSize = 13.sp)
       }
     }
+    Spacer(Modifier.height(10.dp))
+    // 电量和时间的小条
+    Row(
+        Modifier.background(BarBg, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (ui.battery.value >= 0) {
+        Text("${ui.battery.value}%", color = Ink, fontSize = 12.sp)
+        Spacer(Modifier.width(10.dp))
+      }
+      Text(ui.clock.value, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+  }
+}
+
+/** 控制条上方的一排圆钮（Skybox：关闭、播放列表、场景）。我们没有场景，多段片才有「分段」。 */
+@Composable
+fun RoundButtons(ui: PlayerUiState, c: PlayerControls) {
+  Row(
+      Modifier.fillMaxSize().reportPress(c),
+      horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    RoundIcon(Glyph.Close) { c.exit() }
+    if (ui.segments.value.size > 1) {
+      RoundIcon(Glyph.List, active = ui.sub.value == SubPanel.Segments) { c.openSub(SubPanel.Segments) }
+    }
+  }
+}
+
+/** 弹出卡片：内容贴卡片面板的底边，PlayerActivity 把卡片面板摆在对应图标正上方。 */
+@Composable
+fun PopupCard(ui: PlayerUiState, c: PlayerControls) {
+  val sub = ui.sub.value
+  Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+    if (sub == SubPanel.None) return@Box
+    Column(
+        Modifier.then(if (sub == SubPanel.Volume) Modifier.width(96.dp) else Modifier.fillMaxWidth())
+            .reportPress(c)
+            .background(CardBg, RoundedCornerShape(20.dp))
+            .border(1.dp, Line, RoundedCornerShape(20.dp))
+            .padding(16.dp),
+    ) {
+      when (sub) {
+        SubPanel.Volume -> VolumeCard(ui, c)
+        SubPanel.Subtitle -> SubtitleCard(ui, c)
+        SubPanel.Settings -> SettingsCard(ui, c)
+        SubPanel.Format -> FormatCard(ui, c)
+        SubPanel.Segments -> {
+          Title("分段")
+          ui.segments.value.forEachIndexed { i, name ->
+            ListRow(name, i == ui.segmentIndex.value) { c.playSegment(i) }
+          }
+        }
+        SubPanel.None -> {}
+      }
+    }
+  }
+}
+
+/** 竖着的音量条：点或拖都行。 */
+@Composable
+private fun VolumeCard(ui: PlayerUiState, c: PlayerControls) {
+  Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Text("${(ui.volume.value * 100).toInt()}", color = Ink, fontSize = 15.sp)
+    Spacer(Modifier.height(10.dp))
+    Box(
+        Modifier.width(36.dp)
+            .height(200.dp)
+            .pointerInput(Unit) { detectTapGestures { p -> c.setVolume(1f - p.y / size.height) } }
+            .pointerInput(Unit) {
+              detectDragGestures { change, _ -> c.setVolume(1f - change.position.y / size.height) }
+            },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+      Box(Modifier.width(6.dp).fillMaxHeight().background(Color(0x40FFFFFF), RoundedCornerShape(3.dp)))
+      Box(
+          Modifier.width(6.dp)
+              .fillMaxHeight(ui.volume.value.coerceIn(0f, 1f))
+              .background(Accent, RoundedCornerShape(3.dp)))
+    }
+  }
+}
+
+/** 字幕卡片：上面两个页签「字幕 / 音轨」，下面是列表；字幕页底下是字号。 */
+@Composable
+private fun SubtitleCard(ui: PlayerUiState, c: PlayerControls) {
+  Row(Modifier.fillMaxWidth()) {
+    Tab("字幕", ui.subtitleTab.value == 0, Modifier.weight(1f)) { ui.subtitleTab.value = 0 }
+    Tab("音轨", ui.subtitleTab.value == 1, Modifier.weight(1f)) { ui.subtitleTab.value = 1 }
+  }
+  Divider()
+  if (ui.subtitleTab.value == 0) {
+    if (ui.subtitleTracks.value.isEmpty()) {
+      Note("无字幕")
+      Note("Emby 里这一段没有外挂字幕，视频里也没有内嵌字幕。")
+    } else {
+      ListRow("关闭", ui.subtitleSelected.value < 0) { c.selectSubtitle(-1) }
+      ui.subtitleTracks.value.forEachIndexed { i, name ->
+        ListRow(name, i == ui.subtitleSelected.value) { c.selectSubtitle(i) }
+      }
+    }
+    Spacer(Modifier.height(8.dp))
+    Divider()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text("字号", color = Muted, fontSize = 14.sp)
+      Spacer(Modifier.weight(1f))
+      listOf(26f to "小", 34f to "中", 44f to "大").forEach { (size, label) ->
+        Segment(label, ui.subtitleSize.value == size) { c.setSubtitleSize(size) }
+      }
+    }
+  } else {
+    if (ui.audioTracks.value.isEmpty()) Note("只有一条音轨")
+    else ui.audioTracks.value.forEachIndexed { i, name -> ListRow(name, i == ui.audioSelected.value) { c.selectAudio(i) } }
+  }
+}
+
+/** 设置卡片（Skybox 齿轮）：画面一组滑块（倾角、平面片的大小和距离），播放速度。 */
+@Composable
+private fun SettingsCard(ui: PlayerUiState, c: PlayerControls) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Title("画面")
+    Spacer(Modifier.weight(1f))
     Text(
-        "A / X 暂停  ·  B / Y 隐藏面板  ·  摇杆 ←→ 快退快进、↑↓ 音量  ·  面板隐藏时按扳机叫出",
+        "重置",
         color = Muted,
         fontSize = 14.sp,
+        modifier = Modifier.clickable { c.resetScreen() }.padding(6.dp),
     )
+  }
+  Box(
+      Modifier.fillMaxWidth()
+          .padding(vertical = 4.dp)
+          .clickable { c.resetView() }
+          .background(CellBg, RoundedCornerShape(10.dp))
+          .padding(vertical = 10.dp),
+      contentAlignment = Alignment.Center,
+  ) {
+    Text("重置视角", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+  }
+  Stepper("倾角", "%.0f".format(ui.tilt.value), ui.tilt.value, -45f..90f, 5f) { c.setTilt(it) }
+  if (ui.projection.value != Projection.Flat) {
+    Stepper("大小", "%+.0f".format(ui.vrZoom.value * 100), ui.vrZoom.value, VR_ZOOM_MIN..VR_ZOOM_MAX, 0.05f) {
+      c.setVrZoom(it)
+    }
+  } else {
+    Stepper("大小", "%.1f".format(ui.screenWidth.value), ui.screenWidth.value, 1f..12f, 0.2f) { c.setScreenWidth(it) }
+    Stepper("距离", "%.1f".format(ui.screenDistance.value), ui.screenDistance.value, 1f..8f, 0.2f) {
+      c.setScreenDistance(it)
+    }
+  }
+  Divider()
+  Title("播放速度")
+  Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    SPEEDS.forEach { s -> Segment(if (s == 1f) "1" else s.toString(), ui.speed.value == s) { c.setSpeed(s) } }
+  }
+}
+
+/** 格式卡片（Skybox 立方体图标）：2D / 3D 左右 / 3D 上下 × 平面 / VR 180 / VR 360，换了这部片会记住。 */
+@Composable
+private fun FormatCard(ui: PlayerUiState, c: PlayerControls) {
+  Title("格式")
+  val p = ui.projection.value
+  val shape = if (p == Projection.Flat) 0 else if (p.is360) 2 else 1
+  val stereo = if (p == Projection.Flat) 0 else if (p.topBottom) 2 else 1
+  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FormatCell("平面", shape == 0, Modifier.weight(1f)) { c.setProjection(Projection.Flat) }
+    FormatCell("VR 180°", shape == 1, Modifier.weight(1f)) { c.setProjection(Projection.of(180, stereo == 2)) }
+    FormatCell("VR 360°", shape == 2, Modifier.weight(1f)) { c.setProjection(Projection.of(360, stereo == 2)) }
+  }
+  Spacer(Modifier.height(10.dp))
+  if (p != Projection.Flat) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      val deg = if (p.is360) 360 else 180
+      FormatCell("3D 左右", stereo == 1, Modifier.weight(1f)) { c.setProjection(Projection.of(deg, false)) }
+      FormatCell("3D 上下", stereo == 2, Modifier.weight(1f)) { c.setProjection(Projection.of(deg, true)) }
+    }
+  } else {
+    Note("平面片只有 2D")
+  }
+  Spacer(Modifier.height(8.dp))
+  Note("按标签判断的格式不对时在这里换，这部片下次直接用换过的。")
+}
+
+@Composable
+private fun Title(text: String) {
+  Text(text, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 6.dp))
+}
+
+@Composable
+private fun Note(text: String) {
+  Text(text, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp))
+}
+
+@Composable
+private fun Divider() {
+  Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(1.dp).background(Line))
+}
+
+@Composable
+private fun Tab(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+  Text(
+      label,
+      color = if (selected) Accent else Muted,
+      fontSize = 15.sp,
+      fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+      textAlign = TextAlign.Center,
+      modifier = modifier.clickable(onClick = onClick).padding(vertical = 8.dp),
+  )
+}
+
+@Composable
+private fun ListRow(label: String, selected: Boolean, onClick: () -> Unit) {
+  Row(
+      Modifier.fillMaxWidth()
+          .clickable(onClick = onClick)
+          .background(if (selected) CellBg else Color.Transparent, RoundedCornerShape(10.dp))
+          .padding(horizontal = 12.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(label, color = if (selected) Accent else Ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+  }
+}
+
+@Composable
+private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
+  Box(
+      Modifier.clickable(onClick = onClick)
+          .background(if (selected) Accent else CellBg, RoundedCornerShape(8.dp))
+          .padding(horizontal = 9.dp, vertical = 6.dp),
+      contentAlignment = Alignment.Center,
+  ) {
+    Text(label, color = if (selected) Color(0xFF1A1A1A) else Ink, fontSize = 13.sp)
+  }
+}
+
+@Composable
+private fun FormatCell(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+  Box(
+      modifier
+          .height(56.dp)
+          .clickable(onClick = onClick)
+          .background(CellBg, RoundedCornerShape(12.dp))
+          .border(1.dp, if (selected) Accent else Color.Transparent, RoundedCornerShape(12.dp)),
+      contentAlignment = Alignment.Center,
+  ) {
+    Text(label, color = if (selected) Accent else Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+  }
+}
+
+/** Skybox 的滑块行：名字和数值在上，「－ 滑块 ＋」在下。 */
+@Composable
+private fun Stepper(
+    label: String,
+    value: String,
+    current: Float,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    onChange: (Float) -> Unit,
+) {
+  Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+    Text(label, color = Ink, fontSize = 14.sp)
+    Spacer(Modifier.weight(1f))
+    Text(value, color = Ink, fontSize = 14.sp)
+  }
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    SmallSquare("－") { onChange((current - step).coerceIn(range.start, range.endInclusive)) }
+    Slider(
+        value = current.coerceIn(range.start, range.endInclusive),
+        onValueChange = onChange,
+        valueRange = range,
+        colors =
+            SliderDefaults.colors(
+                thumbColor = Accent, activeTrackColor = Color(0x55FFFFFF), inactiveTrackColor = Color(0x30FFFFFF)),
+        modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+    )
+    SmallSquare("＋") { onChange((current + step).coerceIn(range.start, range.endInclusive)) }
+  }
+}
+
+@Composable
+private fun SmallSquare(label: String, onClick: () -> Unit) {
+  Box(
+      Modifier.size(26.dp).border(1.dp, Dim, RoundedCornerShape(6.dp)).clickable(onClick = onClick),
+      contentAlignment = Alignment.Center,
+  ) {
+    Text(label, color = Muted, fontSize = 13.sp)
+  }
+}
+
+@Composable
+private fun RoundIcon(glyph: Glyph, active: Boolean = false, onClick: () -> Unit) {
+  Box(
+      Modifier.size(60.dp)
+          .background(if (active) Accent else Color(0xF0202022), CircleShape)
+          .border(2.dp, Color(0xFF3A3A3C), CircleShape)
+          .clickable(onClick = onClick),
+      contentAlignment = Alignment.Center,
+  ) {
+    GlyphIcon(glyph, 26.dp, if (active) Color(0xFF1A1A1A) else Color.White)
+  }
+}
+
+/** 控制条上的图标按钮：只有图标，选中（卡片开着）是白色，平时浅灰，不可用时更暗。 */
+@Composable
+private fun IconTap(
+    glyph: Glyph,
+    size: Dp = 30.dp,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+  val color = if (!enabled) Dim else if (active) Accent else Ink
+  Box(
+      Modifier.size(size + 16.dp).then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+      contentAlignment = Alignment.Center,
+  ) {
+    GlyphIcon(glyph, size, color)
+  }
+}
+
+enum class Glyph { Play, Pause, Previous, Next, Volume, Subtitle, Settings, Format, Close, List }
+
+/** 图标自己画：material-icons-core 里没有暂停、上一个 / 下一个、字幕这些。 */
+@Composable
+private fun GlyphIcon(glyph: Glyph, size: Dp, color: Color) {
+  Canvas(Modifier.size(size)) { drawGlyph(glyph, color) }
+}
+
+private fun DrawScope.drawGlyph(glyph: Glyph, color: Color) {
+  val w = size.width
+  val h = size.height
+  val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
+  fun tri(x0: Float, x1: Float, y0: Float = h * 0.12f, y1: Float = h * 0.88f) =
+      Path().apply {
+        moveTo(x0, y0)
+        lineTo(x1, (y0 + y1) / 2)
+        lineTo(x0, y1)
+        close()
+      }
+  when (glyph) {
+    Glyph.Play -> drawPath(tri(w * 0.22f, w * 0.88f), color)
+    Glyph.Pause -> {
+      drawRoundRect(color, Offset(w * 0.2f, h * 0.1f), Size(w * 0.2f, h * 0.8f), CornerRadius(w * 0.04f))
+      drawRoundRect(color, Offset(w * 0.6f, h * 0.1f), Size(w * 0.2f, h * 0.8f), CornerRadius(w * 0.04f))
+    }
+    Glyph.Next -> {
+      drawPath(tri(w * 0.18f, w * 0.72f, h * 0.18f, h * 0.82f), color)
+      drawRect(color, Offset(w * 0.72f, h * 0.18f), Size(w * 0.11f, h * 0.64f))
+    }
+    Glyph.Previous -> {
+      drawRect(color, Offset(w * 0.17f, h * 0.18f), Size(w * 0.11f, h * 0.64f))
+      drawPath(
+          Path().apply {
+            moveTo(w * 0.82f, h * 0.18f)
+            lineTo(w * 0.28f, h * 0.5f)
+            lineTo(w * 0.82f, h * 0.82f)
+            close()
+          },
+          color)
+    }
+    Glyph.Volume -> {
+      drawPath(
+          Path().apply {
+            moveTo(w * 0.1f, h * 0.38f)
+            lineTo(w * 0.3f, h * 0.38f)
+            lineTo(w * 0.52f, h * 0.18f)
+            lineTo(w * 0.52f, h * 0.82f)
+            lineTo(w * 0.3f, h * 0.62f)
+            lineTo(w * 0.1f, h * 0.62f)
+            close()
+          },
+          color)
+      drawArc(color, -45f, 90f, false, Offset(w * 0.42f, h * 0.32f), Size(w * 0.3f, h * 0.36f), style = stroke)
+      drawArc(color, -45f, 90f, false, Offset(w * 0.38f, h * 0.18f), Size(w * 0.5f, h * 0.64f), style = stroke)
+    }
+    Glyph.Subtitle -> {
+      drawRoundRect(color, Offset(w * 0.08f, h * 0.18f), Size(w * 0.84f, h * 0.64f), CornerRadius(w * 0.1f))
+      val bg = Color(0xFF262628)
+      drawRect(bg, Offset(w * 0.2f, h * 0.42f), Size(w * 0.18f, h * 0.08f))
+      drawRect(bg, Offset(w * 0.44f, h * 0.42f), Size(w * 0.36f, h * 0.08f))
+      drawRect(bg, Offset(w * 0.2f, h * 0.6f), Size(w * 0.42f, h * 0.08f))
+      drawRect(bg, Offset(w * 0.68f, h * 0.6f), Size(w * 0.12f, h * 0.08f))
+    }
+    Glyph.Settings -> {
+      val c = Offset(w / 2, h / 2)
+      for (i in 0 until 8) {
+        val a = Math.toRadians(i * 45.0)
+        val r0 = w * 0.3f
+        val r1 = w * 0.46f
+        drawLine(
+            color,
+            Offset(c.x + r0 * Math.cos(a).toFloat(), c.y + r0 * Math.sin(a).toFloat()),
+            Offset(c.x + r1 * Math.cos(a).toFloat(), c.y + r1 * Math.sin(a).toFloat()),
+            strokeWidth = w * 0.16f,
+            cap = StrokeCap.Round)
+      }
+      drawCircle(color, w * 0.32f, c)
+      drawCircle(Color(0xFF262628), w * 0.13f, c)
+    }
+    Glyph.Format -> {
+      // 立方体：六边形外框 + 中间三条线
+      val cx = w / 2
+      val top = h * 0.08f
+      val bottom = h * 0.92f
+      val l = w * 0.12f
+      val r = w * 0.88f
+      val upper = h * 0.3f
+      val lower = h * 0.7f
+      val mid = h * 0.5f
+      drawPath(
+          Path().apply {
+            moveTo(cx, top)
+            lineTo(r, upper)
+            lineTo(r, lower)
+            lineTo(cx, bottom)
+            lineTo(l, lower)
+            lineTo(l, upper)
+            close()
+          },
+          color,
+          style = stroke)
+      drawLine(color, Offset(l, upper), Offset(cx, mid), strokeWidth = stroke.width, cap = StrokeCap.Round)
+      drawLine(color, Offset(r, upper), Offset(cx, mid), strokeWidth = stroke.width, cap = StrokeCap.Round)
+      drawLine(color, Offset(cx, mid), Offset(cx, bottom), strokeWidth = stroke.width, cap = StrokeCap.Round)
+    }
+    Glyph.Close -> {
+      val s = Stroke(width = w * 0.13f, cap = StrokeCap.Round)
+      drawLine(color, Offset(w * 0.22f, h * 0.22f), Offset(w * 0.78f, h * 0.78f), strokeWidth = s.width, cap = StrokeCap.Round)
+      drawLine(color, Offset(w * 0.78f, h * 0.22f), Offset(w * 0.22f, h * 0.78f), strokeWidth = s.width, cap = StrokeCap.Round)
+    }
+    Glyph.List -> {
+      for (i in 0..2) {
+        val y = h * (0.25f + i * 0.25f)
+        drawLine(color, Offset(w * 0.15f, y), Offset(w * 0.85f, y), strokeWidth = w * 0.1f, cap = StrokeCap.Round)
+      }
+    }
   }
 }
 
@@ -194,8 +707,8 @@ fun SubtitleOverlay(ui: PlayerUiState) {
           style =
               TextStyle(
                   color = Color.White,
-                  fontSize = 34.sp,
-                  lineHeight = 42.sp,
+                  fontSize = ui.subtitleSize.value.sp,
+                  lineHeight = (ui.subtitleSize.value * 1.25f).sp,
                   shadow = Shadow(Color.Black, blurRadius = 8f),
               ),
           modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 8.dp),
@@ -204,22 +717,14 @@ fun SubtitleOverlay(ui: PlayerUiState) {
   }
 }
 
-@Composable
-private fun Btn(label: String, primary: Boolean = false, onClick: () -> Unit) {
-  Button(
-      onClick = onClick,
-      colors =
-          ButtonDefaults.buttonColors(
-              backgroundColor = if (primary) Gold else Color(0xFF2A2622),
-              contentColor = if (primary) Color(0xFF151311) else Color.White,
-          ),
-      shape = RoundedCornerShape(14.dp),
-  ) {
-    Text(label, fontSize = 18.sp)
-  }
-}
+/** VR 片放大缩小的范围（球半径的比例）：太大画面会贴脸变形，太小缩成一团。 */
+const val VR_ZOOM_MIN = -0.4f
+const val VR_ZOOM_MAX = 0.5f
+
+/** 倍速档位（Skybox 是滑块，这里用一排档位更好点中）：0.5–2。 */
+val SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 
 fun clock(ms: Long): String {
   val s = (ms / 1000).coerceAtLeast(0)
-  return "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60)
+  return "%02d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60)
 }

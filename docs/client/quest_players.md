@@ -128,9 +128,9 @@ adb shell "nc -z 127.0.0.1 23554 && echo ok"    # DeoVR 打开 Remote control、
 | `quest_player/app/src/main/java/com/localemby/vrplayer/PlayerActivity.kt` | 沉浸 Activity（`AppSystemActivity`）：ExoPlayer、按投影建视频面板（`VideoSurfacePanelRegistration`，画面直接交给合成层）、摆到正前方、多段接着播、退出回 EmbyJav |
 | `…/EmbyReporter.kt` | 把进度报回 Emby，规则照抄 `EmbyClient._progressBody` / `PlaybackSession`；用自己的 Client 名「EmbyJav VR」和设备 ID（EmbyJav 的 + `-vr`） |
 | `…/PlayRequest.kt` | 读 EmbyJav 交过来的 `embyjavvr://play?d=<base64url(JSON)>`；`Projection` 和 Dart 的 `VrProjection` 按名字对应 |
-| `…/ControlsPanel.kt` | Compose 控制面板（两排按钮）和字幕层 `SubtitleOverlay`（字幕 + 面板隐藏时的提示） |
+| `…/ControlsPanel.kt` | Compose 控制面板（照 4XVR 排：上排圆钮、主面板、竖音量条、弹出子面板）和字幕层 `SubtitleOverlay`（字幕 + 面板隐藏时的提示） |
 | `…/ControllerInput.kt` | 每帧读手柄按键（`SystemBase`），翻译成 `PadAction` |
-| `…/PlayerPrefs.kt` | 本机偏好：平面屏幕距离和宽度、每部片换过的投影（按番号） |
+| `…/PlayerPrefs.kt` | 本机偏好：平面屏幕距离和宽度、字幕字号、每部片换过的投影（按番号） |
 | `client/lib/player/vr_handoff.dart` 的 `vrPlayerUri` / `playInVrPlayer` | EmbyJav 这边：每段取 PlaybackInfo，连同服务器、令牌、投影、续播位置交过去（`vr_test.dart` 测了字段和 Kotlin 对得上） |
 | `client/lib/ui/work_detail_page.dart` 的 `_vrPlayerButton` | Quest 上详情页的「EmbyJav VR（试验）」，VR 片和普通片都有，从续播位置开始 |
 
@@ -142,7 +142,75 @@ adb shell "nc -z 127.0.0.1 23554 && echo ok"    # DeoVR 打开 Remote control、
 | 换投影建新面板 | 合成层面板的形状、立体模式在注册时定，不能改 |
 | 摆放参考 PremiumMediaSample 的 `placeInFrontOfHead` | 球面以头为中心、朝头的方向；头的位置第一帧后才有，开播 0.8 秒后再摆一次 |
 
-### 控制（2026-10-29 晚补，对齐 4XVR / Skybox 的习惯）
+### 4XVR 的面板和操作（2026-10-29 从它的安装包里看的）
+
+官网 FAQ（4xvr.net/faq）只零星写了几条，网上没有完整的键位说明。Quest 上装着 4XVR 2.0.30，用 `adb pull` 拉下安装包，`aapt2 dump resources` 看文字资源（操作引导、设置项），`aapt2 dump xmltree` 看播放面板的布局文件（`playpanel_ui_layout` 等）。下面是看到的，不是猜的；没写到的（比如摇杆左右）就是资料里没有。
+
+**操作**（它的新手引导 `bottom_guideui_*` 和设置项）：
+
+| 键 | 做什么 |
+|---|---|
+| 扳机 | 叫出控制面板；面板上点按钮（FAQ：「press the trigger button to bring up the control panel」） |
+| A / X | 暂停 / 播放（设置里可改成当扳机用） |
+| B / Y | 返回、退出 |
+| 握持键按住移动 | 拖拽屏幕（透视、虚空场景）；180 / 360 视频要在设置里开「允许拖动」，另有「允许在 pitch 方向拖拽」 |
+| 摇杆前后 | 设置里二选一：调节音量 / 缩放屏幕；影院场景、360 视频只能调音量 |
+| 按下摇杆 | 重置缩放（设置项） |
+| 长按 Meta 键 | 系统重置朝向；躺着看交给系统（它自己的「平躺 / 后靠 / 端坐」模式已废弃，说明里写「Meta Horizon OS 自带躺平模式」） |
+
+**播放面板**（`playpanel_ui_layout`）：最上面一排 80px 圆钮，左边「退出」，右边「透视、换场景、颜色、播放列表、设置」；下面主面板（圆角底，约 230px 高）从上到下：标题栏（左片名，右时间、电量）→ 按钮行（左「音轨、字幕」，中「上一个、播放 / 暂停（大）、下一个」，右「AB 循环、视频类型、3D 显示方式」）→ 进度条（左当前时间、右总时长）；音量是面板旁边一根竖条。点按钮在主面板上方弹出子面板：视频类型（平面 / 180 / 360 / 鱼眼 × 2D / 左右 / 上下）、屏幕（曲面四档、3D 当 2D 看、左右眼互换）、播放设置（180 视频瞳距、距离、画面比例）、字幕（开关、颜色、字号、3D 视频字幕距离、延时）、音轨（选择、延时）、倍速 0.5–2.5、颜色校正、播放列表。
+
+### 控制第二版（2026-10-29 晚，照上面重做）
+
+第一版（下一节）用户试了觉得「只是可用」：面板排布不合理；摇杆右推时画面和进度一起动（Spatial SDK 的 `VRFeature` 自带摇杆转视角）；面板显隐应该都用扳机；要能按握持键拖画面。用户要先和 4XVR 完全对齐，再按自己的需求改。第二版：
+
+| 项 | 做法 | 和 4XVR 的差别 |
+|---|---|---|
+| 摇杆转视角 | `LocomotionSystem.enableLocomotion(false)` 关掉 | — |
+| 扳机 | 面板藏着时叫出（摆到当前视线前方）；面板开着、射线不在面板上时收起；在面板上是点按钮。画面不接射线（`Hittable(NoCollision)`） | 一样 |
+| A / X、B / Y | 暂停继续；B 先收子面板、再收面板，面板藏着时按两次退出 | 退出要按两次（防误按） |
+| 握持键 | 按住移动手柄，画面（连同字幕、面板）跟着手柄指向转：水平和上下都能拖，平面片和球面片都能拖 | 4XVR 球面片要在设置里开 |
+| 摇杆前后 | 平面片缩放屏幕，球面片调系统音量；按下摇杆恢复默认大小 | 4XVR 能在设置里选；我们按片型固定 |
+| 摇杆左右 | 快退 / 快进 10 秒，按住连发 | 4XVR 资料里没写 |
+| 面板 | 照 4XVR 排：上排圆钮「退出」「分段」「倍速」「屏幕」；主面板标题栏（番号、分段、时间、电量）、按钮行（字幕、音轨｜上一段、播放、下一段｜画面类型）、进度条；右边竖音量条 | 没有透视、换场景、颜色、AB 循环 |
+| 子面板 | 字幕（关 / 各条、字号小中大）、音轨、画面类型（五种投影，记住）、倍速（0.5–2.5）、分段、屏幕（平面片距离和大小、上下角度、恢复默认并摆正） | 没有曲面、瞳距、颜色校正、延时 |
+| 自动隐藏 | 播放中 5 秒没动就藏；暂停、开着子面板时不藏 | 4XVR 资料里没写 |
+
+面板尺寸：Compose 里 820 × 700 dp，每米 640 dp（约 1.28 × 1.09 米），放在视线前 1 米，主面板在面板下部。
+
+**面板第三版：照 Skybox**（同一晚）。照 4XVR 布局文件排的面板，用户试了说扳机收不起面板、大小和排布也不合适，「找一个市面主流的 VR 播放器完全仿照，再微调」。
+请用户在头显里截了 Skybox、4XVR 播放时的面板和子菜单（截图在 Quest 的 `/sdcard/Oculus/Screenshots`，没放进仓库），Skybox 更简洁，就照它做：
+
+- 控制条：上面居中片名；中间一行左「音量、字幕」，中「上一段、暂停（大）、下一段」，右「设置、格式」；下面左当前时间、黄色进度条（白色滑块）、右总时长；条下方居中一个时间电量小条。深灰半透明底、黄色强调。
+- 控制条上方一排圆钮：关闭（退出）、分段（多段片才有；Skybox 这里是播放列表、场景）。
+- 点图标在它上方弹卡片：音量（竖条）；字幕（页签「字幕 / 音轨」、字号）；设置（倾角、平面片大小和距离，带「－ ＋」的滑块行，播放速度）；格式（平面 / VR 180° / VR 360° × 3D 左右 / 上下）。
+- 控制条、圆钮、卡片是**三块各自贴边大小的面板**（第二版是一整块透明大面板，射线几乎总落在面板上，扳机永远判成「点面板」）。扳机按下后等 180 毫秒，期间面板上没有按下事件就收起。
+- 大小照截图估：控制条约占视野宽度一半弱（约 42°），720 dp 宽、每米 850 dp、离眼睛 1.1 米、视线下方 12°。
+
+用户试第三版：「UI 差不多，再微调」，另提三条，当晚改了：
+
+| 问题 | 原因 | 改法 |
+|---|---|---|
+| 摇杆左右快进时播放按钮闪、顶部出现「缓冲中」 | 按钮跟 `isPlaying` 走，跳转缓冲时它短暂变 false | 按钮跟 `playWhenReady` 走；不显示缓冲字样 |
+| 摇杆上下也会快进 | 往上推时左右的位也会亮 | 摇杆锁轴：先到哪个方向只认哪个，回中再换 |
+| VR 片摇杆上下应该也是放大缩小（用户：Skybox 是这样） | 第二版 VR 片上下是调音量 | 球面沿视线方向前后挪（`PlayerPrefs.vrZoom`，球半径的 -40%～+50%，存本机）；设置卡片里 VR 片也有「大小」；按下摇杆恢复 |
+| 摇杆上下缩放后马上又还原，看起来闪一下（平面、VR 都是） | 先猜是松手回弹（加了 0.25 秒回弹过滤，留着），没用。加日志后看清：**摇杆推到底时 Quest 同时报「摇杆按下」**，每次 StickUp / StickDown / SeekForward 后 20 毫秒左右跟一个 StickClick，而我们照 4XVR 做了「按下摇杆重置缩放」，一推就被重置 | 去掉「按下摇杆重置缩放」，恢复大小用设置卡片的「重置」。教训：Quest 摇杆的「按下」不能单独绑会改状态的操作 |
+| 缩放一顿一顿的，别的应用是无级调节 | 摇杆只有开关位，按一下变一档、按住每 0.15 秒再变一档 | 按住期间每帧按时间连续变（`PadZoom`）：平面屏幕按住一秒变大约 1.5 倍（按比例），VR 片一秒挪球半径的 30%；只改内存，松手才存设置 |
+| 2D 片的画面挡住下面的字幕 | 画面是直接交给合成层的一层，层之间按 `zIndex` 叠、不按远近；平面片是 0，盖住了在它前面 5 厘米的字幕层 | 平面片也用 `zIndex = -1`，和球面一样放在所有面板后面 |
+| 快进后顿一下，不如 Skybox 无缝 | 每次跳到精确位置要从前一个关键帧解码；跳完默认攒 2.5 秒才开播；按住时一秒跳好几次 | `SeekParameters.CLOSEST_SYNC`；跳转后攒 0.5 秒就播；摇杆连推先只累加目标，停手 0.25 秒后跳一次 |
+
+**查过的资料**（用户要求先查 Quest 上做 VR 播放器的基本操作问题再改，2026-10-29）：
+
+- Spatial SDK 的手柄只给按键位（`Controller.buttonState`、`changedButtons`），摇杆的上下左右也是按键位（`ButtonThumbRU` 等），**没有摇杆的模拟量**，死区、阈值都由系统定，应用调不了（[Inputs and controllers](https://developers.meta.com/vr/documentation/spatial-sdk/spatial-sdk-inputs-controllers/)）。`changedButtons` 是这一帧和上一帧比变了的位；「刚按下」= `buttonState and changedButtons`。
+- `VRFeature` 自带 `LocomotionSystem`：摇杆瞬移、平移、转身（默认右手）。`enableLocomotion(false)` 文档没写关掉了哪些（[API](https://developers.meta.com/horizon/reference/spatial-sdk/latest/com_meta_spatial_vr_locomotionsystem)），改成 `unregisterSystem` 整个去掉。
+- HereSphere 用户也遇到过摇杆上下（它默认绑缩放）误触、缩放后画面回不去，开发者建议加大死区、给「重置视角」（[itch.io 讨论](https://itch.io/t/2875320/zooming-in-by-itself)）；有的应用长按 Meta 键重置不生效，另放了重置按钮。所以设置卡片里加了「重置视角」。
+- 没找到 Meta 官方关于视频播放器摇杆键位、快进步长的规范。
+
+「放大闪一下」改了回弹过滤后用户说还是不对，没再猜：手柄每个操作和缩放值打日志（tag `EmbyJavVr`，`adb logcat -s EmbyJavVr`），请用户推几下摇杆，日志里一眼看出是「摇杆按下」在重置（见上表）。手柄日志留着，以后查手柄问题先看它。
+
+AI 能不能自己在 Quest 上操作：能用 adb 唤醒（`am broadcast -a com.oculus.vrpowermanager.prox_close`，用完 `automation_disable` 还原）、截图（`am startservice -n com.oculus.metacam/.capture.CaptureService -a TAKE_SCREENSHOT`，存到 `/sdcard/Oculus/Screenshots`）、看日志、启动应用；**不能模拟手柄**（按键、射线），沉浸应用的输入走 VR 运行时，adb 的 input 进不去。所以菜单要用户点、AI 截图看。
+
+### 控制第一版（2026-10-29 晚补，已被第二版替换）
 
 | 功能 | 做法 |
 |---|---|

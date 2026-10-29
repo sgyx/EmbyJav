@@ -21,6 +21,19 @@ class PlayerPrefs(context: Context) {
     get() = sp.getFloat("screenWidth", DEFAULT_WIDTH)
     set(v) = sp.edit().putFloat("screenWidth", v).apply()
 
+  /**
+   * VR 片的放大缩小：球面中心沿视线方向挪多少（球半径的几分之几），正数放大。
+   * 球面以头为中心时怎么缩放看起来都一样大，只能把球往前（近、大）或往后（远、小）挪，Skybox / 4XVR 的「距离」也是这个效果。
+   */
+  var vrZoom: Float
+    get() = sp.getFloat("vrZoom", 0f)
+    set(v) = sp.edit().putFloat("vrZoom", v).apply()
+
+  /** 字幕字号（sp，字幕层面板上的）。 */
+  var subtitleSize: Float
+    get() = sp.getFloat("subtitleSize", DEFAULT_SUBTITLE_SIZE)
+    set(v) = sp.edit().putFloat("subtitleSize", v).apply()
+
   /** 这部片换过的投影；没换过返回 null，用 EmbyJav 按标签判断的。按番号存：多段片各段同一个投影。 */
   fun projectionOf(title: String): Projection? =
       sp.getString("projection:$title", null)?.let { name -> Projection.entries.find { it.name == name } }
@@ -32,5 +45,6 @@ class PlayerPrefs(context: Context) {
   companion object {
     const val DEFAULT_DISTANCE = 3.0f
     const val DEFAULT_WIDTH = 3.2f
+    const val DEFAULT_SUBTITLE_SIZE = 34f
   }
 }
