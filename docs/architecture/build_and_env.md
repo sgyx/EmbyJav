@@ -15,6 +15,7 @@
 | Android | compileSdk / minSdk / targetSdk / ndkVersion 全部跟随 Flutter 默认值；包名 `com.localemby.localemby` | `client/android/app/build.gradle.kts` |
 | Android NDK | **28.2.13676358**（media_kit 要求），另需 CMake 3.22.1 | 见 `docs/conventions/pitfalls.md` |
 | 工具脚本 | Python 3.9+，只用标准库 | `run_survey.bat` |
+| Quest 试验播放器（`quest_player/`，独立安卓工程） | Meta Spatial SDK 0.14.0、AGP 8.11.1、Kotlin 2.1.0、Gradle 9.4.1、media3 1.4.1；compile / min / target SDK 34；只打 arm64；调试签名；包名 `com.localemby.vrplayer`。版本照抄官方 MediaPlayerSample，故意不跟客户端（AGP 9.1 / Kotlin 2.4）合在一起 | `quest_player/gradle/libs.versions.toml` |
 
 ## 三条必须知道的环境事实
 
@@ -56,6 +57,13 @@ cd client
 ~/flutter-sdks/flutter/bin/flutter test
 # 连真实 Emby 的直连检查（应得到 401，而不是代理返回的 502）
 ~/flutter-sdks/flutter/bin/flutter test test/login_check_test.dart --dart-define=EMBY=http://<地址>:8096
+
+# Quest 试验播放器（Gradle 不读 HTTP_PROXY，要用 JAVA_TOOL_OPTIONS 走代理，见 pitfalls.md）
+cd quest_player
+echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties    # 第一次
+JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" \
+JAVA_TOOL_OPTIONS="-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=7890 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7890" \
+./gradlew assembleRelease    # → app/build/outputs/apk/release/app-release.apk
 ```
 
 ## 怎么改 / 怎么新增

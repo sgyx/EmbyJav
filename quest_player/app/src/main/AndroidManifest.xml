@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  EmbyJav VR 试验播放器（只在 Quest 上用）。权限和 Horizon OS 声明照抄 Meta 官方 MediaPlayerSample，
+  去掉了用不到的（手势追踪、透视、场景）。
+-->
+<manifest
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:horizonos="http://schemas.horizonos/sdk"
+>
+  <horizonos:uses-horizonos-sdk
+    horizonos:minSdkVersion="69"
+    horizonos:targetSdkVersion="69"
+  />
+  <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <!-- 要能查到、打开 EmbyJav（Android 11 起的包可见性），播完回到它 -->
+  <queries>
+    <package android:name="com.localemby.localemby" />
+  </queries>
+
+  <application
+    android:allowBackup="false"
+    android:label="EmbyJav VR"
+    android:usesCleartextTraffic="true"
+  >
+    <meta-data android:name="com.oculus.supportedDevices" android:value="all" />
+    <uses-native-library android:name="libossdk.oculus.so" android:required="true" />
+    <!--
+      configChanges 必须写：Horizon OS v85 起沉浸 Activity 不写会在 1 秒左右被关掉。
+      usesCleartextTraffic：Emby 在内网 / Tailscale 上走 http。
+    -->
+    <activity
+      android:name=".PlayerActivity"
+      android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+      android:launchMode="singleTask"
+      android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|uiMode"
+      android:exported="true"
+    >
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="com.oculus.intent.category.VR" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <!-- EmbyJav 用 embyjavvr://play?d=… 把要播的片交过来（client/lib/player/vr_handoff.dart 的 playInVrPlayer） -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="embyjavvr" android:host="play" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

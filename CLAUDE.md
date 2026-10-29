@@ -19,7 +19,7 @@
 | 调 Emby 接口、改登录或请求头 | `docs/emby/api_usage.md` |
 | 改客户端页面、加新页面 | `docs/client/structure.md` |
 | 改播放、进度上报、续播 | `docs/client/playback.md` |
-| Quest 上用哪个播放器、自己做 VR 播放 | `docs/client/quest_players.md` |
+| Quest 上用哪个播放器、自己做 VR 播放、改 `quest_player/` | `docs/client/quest_players.md` |
 | 改摸底脚本 / 在 Windows 上跑脚本 | `docs/tools/survey_scripts.md` |
 | 改 `series_nfo.py` / 动 NAS 上的 NFO | `docs/tools/series_nfo.md` |
 | 改导入工具、导入规则、客户端导入页 | `docs/backend/import.md`、`docs/P2导入设计.md` |
@@ -51,6 +51,7 @@
 | `client/lib/platform.dart` + `android/…/MainActivity.kt` | 认出 Quest、唤起 DeoVR / Skybox 的方法通道 | ✅ |
 | `client/lib/session_store.dart` | 本地保存服务器地址、令牌、设备 ID、上次选的媒体库 | ✅ |
 | `tools/` | Windows 上运行的摸底与维护脚本 | ✅ |
+| `quest_player/` | Quest 上自己做的 VR 播放器（试验）：独立安卓工程，Kotlin + Meta Spatial SDK，EmbyJav 把片交给它播、它把进度报回 Emby | ✅（`build/` 不提交） |
 | `backend/` | 导入工具：`cli.py` 命令行入口，`importer/` 番号识别、预览、执行与撤回、片库体检，`javsp/` 刮削，`tests/` 单测，`embyjav-tool.spec` 打包配置 | ✅ |
 | `backend/.venv/` | 开发用的 Python 虚拟环境（`requirements.txt`） | ❌ |
 | `client/lib/backend/` | 客户端的导入设置、运行导入工具（只在 Windows 上用） | ✅ |
@@ -105,6 +106,7 @@ cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假�
 | `tools/gfriends_avatars.py` 的 `apply`、`client/lib/library/avatar_fill.dart` 的 `apply` | 直接改 Emby 的演员图片。必须先写清单再上传，否则中断后还原不了 |
 | `client/lib/library/gfriends.dart` 的 `proxyRule` | 访问 GitHub 的 HttpClient 自己配代理。不要改成跟全局走（全局是直连，国内连不上 GitHub），也不要为它去掉全局直连 |
 | `tools/series_nfo.py` 的 `has_data` | 「有演员或番号才算有资料」。放宽判据会拿空壳 NFO 替换空壳，之前真的发生过（方案审查记录第 14 条） |
+| `quest_player/…/EmbyReporter.kt` | 试验播放器自己报进度，规则必须和 `_progressBody` / `PlaybackSession` 一样（tick、Playing → Progress → Stopped、Stopped 只报一次、直连不走代理） |
 | `client/lib/player/vr_handoff.dart` 的 JSON 服务 | 只绑 `127.0.0.1`，不要改成 `0.0.0.0`：JSON 里带着 Emby 令牌，绑到局域网就把令牌暴露给同网的设备 |
 | `backend/importer/health.py` 的 `_classify_file` / `CATEGORIES` | 决定哪些东西会被移出片库。任何视频都不能进能移的类（硬约束 4）；「没有视频的文件夹」遇到不认识的文件必须不算 |
 | `client/lib/library/wants.dart` 的 `WantsStore.update` | 想要清单整份存在 Emby 里，必须「读最新的 → 改 → 写回」；直接拿内存里的旧数据写回会冲掉别的设备刚加的 |

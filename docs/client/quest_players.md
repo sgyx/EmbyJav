@@ -118,6 +118,31 @@ adb shell "nc -z 127.0.0.1 23554 && echo ok"    # DeoVR 打开 Remote control、
 
 ---
 
+## 试验播放器 `quest_player/`（2026-10-29，最小可用版，只编译过）
+
+用户要求和 4XVR 同一晚一起测，按路线 ① 做的最小可用版。**只在 Mac 上编译通过，没在 Quest 上跑过**，测试步骤在 `docs/Quest4XVR测试.md` 第 5.6 节。
+
+| 文件 | 职责 |
+|---|---|
+| `quest_player/app/src/main/java/com/localemby/vrplayer/PlayerActivity.kt` | 沉浸 Activity（`AppSystemActivity`）：ExoPlayer、按投影建视频面板（`VideoSurfacePanelRegistration`，画面直接交给合成层）、摆到正前方、多段接着播、退出回 EmbyJav |
+| `…/EmbyReporter.kt` | 把进度报回 Emby，规则照抄 `EmbyClient._progressBody` / `PlaybackSession`；用自己的 Client 名「EmbyJav VR」和设备 ID（EmbyJav 的 + `-vr`） |
+| `…/PlayRequest.kt` | 读 EmbyJav 交过来的 `embyjavvr://play?d=<base64url(JSON)>`；`Projection` 和 Dart 的 `VrProjection` 按名字对应 |
+| `…/ControlsPanel.kt` | Compose 控制面板：进度条、播放 / 暂停、±10 秒、下一段、换投影、摆正、退出 |
+| `client/lib/player/vr_handoff.dart` 的 `vrPlayerUri` / `playInVrPlayer` | EmbyJav 这边：每段取 PlaybackInfo，连同服务器、令牌、投影、续播位置交过去（`vr_test.dart` 测了字段和 Kotlin 对得上） |
+| `client/lib/ui/work_detail_page.dart` 的 `_vrPlayerButton` | Quest 上详情页的「EmbyJav VR（试验）」，VR 片和普通片都有，从续播位置开始 |
+
+| 设计点 | 为什么 |
+|---|---|
+| 独立 APK，不合进 EmbyJav 的包 | Spatial SDK 的版本（AGP 8 / Kotlin 2.1）和客户端（AGP 9.1 / Kotlin 2.4）合不到一起；它的清单要求 `libossdk.oculus.so`，手机装不上 |
+| 参数用一个 base64 的 JSON 放在地址里 | 多段片每段五六个字段；`AppPlatform.launch` 只能传地址，不用改方法通道。里面有令牌，只在本机两个 App 之间传 |
+| 交过去之前不标已看 | 它自己报进度，播完 Emby 自然标已看 |
+| 换投影建新面板 | 合成层面板的形状、立体模式在注册时定，不能改 |
+| 摆放参考 PremiumMediaSample 的 `placeInFrontOfHead` | 球面以头为中心、朝头的方向；头的位置第一帧后才有，开播 0.8 秒后再摆一次 |
+
+还没做：字幕、音量、屏幕距离 / 大小、手势、鱼眼；发布签名（现在是调试签名）；放进安装包和 GitHub Actions。
+
+---
+
 ## 先验证 4XVR（用户 2026-10-29 定：4XVR 体验还不好再考虑自己做）
 
 App 里已经加了「用 4XVR」（Quest 上的详情页，VR 片和普通片都有）：和 Skybox 一样，用 VIEW + `video/mp4` 把一段的直传地址交给它（`lib/player/vr_handoff.dart` 的 `QuestPlayer`）。

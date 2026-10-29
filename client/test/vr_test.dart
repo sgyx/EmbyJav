@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:localemby/emby/emby_client.dart';
 import 'package:localemby/emby/models.dart';
 import 'package:localemby/library/work.dart';
 import 'package:localemby/player/vr_handoff.dart';
@@ -63,6 +64,48 @@ void main() {
       (v['is3d'], v['screenType'], v['stereoMode']),
       (false, 'flat', 'off'),
     );
+  });
+
+  test('交给试验播放器：字段和 quest_player 的 PlayRequest.kt 对得上', () {
+    final uri = VrHandoff.vrPlayerUri(
+      client: EmbyClient(
+        server: 'http://nas:8096',
+        deviceId: 'dev',
+        userId: 'u',
+        token: 'tk',
+      ),
+      title: 'DSVR-047',
+      segments: [ticket('1'), ticket('2')],
+      projection: VrProjection.dome180Sbs,
+      startIndex: 1,
+      start: const Duration(minutes: 5),
+    );
+    expect(uri, startsWith('embyjavvr://play?d='));
+    final d = Uri.parse(uri).queryParameters['d']!;
+    expect(d, isNot(contains('=')));
+    final j = jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(d))),
+    ) as Map;
+    expect(j['server'], 'http://nas:8096');
+    expect((j['token'], j['userId'], j['deviceId']), ('tk', 'u', 'dev'));
+    // 名字要和 Kotlin 的 Projection.from 一致
+    expect(j['projection'], 'dome180Sbs');
+    // 起始位置是 tick（微秒 × 10）
+    expect((j['startIndex'], j['startTicks']), (1, 3000000000));
+    final seg = (j['segments'] as List).first as Map;
+    expect(
+      seg.keys,
+      containsAll([
+        'itemId',
+        'mediaSourceId',
+        'playSessionId',
+        'url',
+        'runTimeTicks',
+        'width',
+        'height',
+      ]),
+    );
+    expect(seg['url'], contains('/stream.mp4?'));
   });
 
   test('多段片：片单指回本机 JSON 服务上的各段', () {

@@ -21,7 +21,8 @@
 ### [2026-10-29] Quest 播放方向：继续用 DeoVR，还是自己做 VR 播放
 
 用户觉得 DeoVR 除了多段片单都不好用。调研（`docs/client/quest_players.md`）结论：没有现成播放器能同时被拉起、多段连播、把位置报回 Emby。
-**用户 2026-10-29 定：先验证 4XVR，体验还不好再自己做。** App 里已加「用 4XVR」，验证步骤见 `quest_players.md`「先验证 4XVR」。下面几条等 4XVR 的结果出来再看：
+**用户 2026-10-29 定：先验证 4XVR，体验还不好再自己做。** App 里已加「用 4XVR」，验证步骤见 `quest_players.md`「先验证 4XVR」。
+同一天又按用户要求做了自己的最小可用播放器 `quest_player/`（只编译过，没在 Quest 上跑过），当晚和 4XVR 一起测（`docs/Quest4XVR测试.md` 第 5.6 节）。下面几条等 4XVR 的结果出来再看：
 1. 先做「阶段 0」（1 天）：在 Quest 上装 Meta Spatial SDK 官方示例，换成一部 8K 片的 Emby 直传地址，看流不流畅；顺利就自己做（最小可用版估计 5–8 天）。
 2. 要不要先给 DeoVR 接 Remote Control API 做过渡（估计 1–2 天，能报进度、能续播，但还是 DeoVR）。
 3. 在 Quest 上跑 `quest_players.md` 末尾的命令，确认 SKYBOX、4XVR 的实际拉起方式。

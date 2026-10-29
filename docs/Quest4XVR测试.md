@@ -1,4 +1,4 @@
-# Quest 4XVR 测试（2026-10-29 晚）
+# Quest 4XVR 测试，附自做试验播放器（2026-10-29 晚）
 
 > 写于 2026-10-29。用途：用户晚上在 **Windows 电脑 + Quest 3** 上让 AI 读取本文件，AI 能用命令做的自己做，头显里的部分由用户戴上看、AI 记录。
 > 结果填进第 7 节，**经用户同意后**提交到 `dev` 分支。第二天在 Mac 上根据结果定 Quest 的播放方案。
@@ -9,6 +9,8 @@
 
 - **背景**：用户觉得 DeoVR 除了多段片单都不好用。调研（`docs/client/quest_players.md`）发现没有现成播放器能同时做到「被 EmbyJav 拉起、多段连播、把播放位置报回 Emby」。
   用户定：**先验证 4XVR，体验还不好再自己做 VR 播放**。今晚就是验证 4XVR。
+  用户又要求同时出一个**自己做的最小可用播放器**一起测（仓库的 `quest_player/`，「EmbyJav VR（试验）」，第 5.6 节），三个放在一起比。
+  它是 2026-10-29 下午在 Mac 上写的，**只编译通过过，没在 Quest 上跑过**，第一次运行出问题是正常的，按第 5.6 节排查。
 - **分工**：adb、Python 脚本、编译安装都由你做；画面、操作手感只有用户戴上头显才知道，你给用户一条一条地说要点什么、看什么，把用户说的结果记下来。
   用户戴着头显时看不到电脑屏幕，**每次只给一两步**，说清楚在头显里点哪里。
 - 用户偏好**中文**，说话直接、少用术语。给用户的命令一条一个代码块。
@@ -32,6 +34,7 @@
 | Q4 | 4XVR **自己连 Emby** 时，看一半退出，**Emby 里有没有播放位置**；多段片能不能自动接下一段 | 能回报进度就满足「Emby 是唯一数据源」，可能不用自己做播放器 |
 | Q5 | 顺带：Quest 上的宽屏布局、普通片交给 DeoVR / Skybox（`docs/QA_PENDING.md` 2026-10-29 的条目） | 昨天改的，还没在 Quest 上看过 |
 | Q6 | 顺带：Emby 网页端为什么搜不到「视频」库的片（**只查不改**，第 5.5 节，不用头显） | 昨晚测试的「用户反馈 4」，要连 Emby 才能查 |
+| Q7 | 自己做的试验播放器能不能播、8K 流不流畅、**进度能不能报回 Emby**、和 4XVR / DeoVR 比怎么样（第 5.6 节） | 决定要不要投入几周自己做（`docs/client/quest_players.md` 估计完整版 4–6 周） |
 
 ---
 
@@ -72,6 +75,37 @@ flutter build apk --release --target-platform android-arm64
 
 `flutter` 用这台电脑以前编安卓包时用的那个（3.47.8）。编好的包在 `client\build\app\outputs\flutter-apk\app-release.apk`。
 
+### 3.2b 编试验播放器（`quest_player/`）
+
+这是独立的安卓工程（Kotlin + Meta Spatial SDK 0.14），不用 Flutter。第一次编要下载 Gradle 9.4.1 和 Spatial SDK（约 250 MB），走代理。
+在仓库根目录：
+
+1. 找 JDK 和安卓 SDK 的位置：
+
+   ```powershell
+   flutter doctor -v
+   ```
+
+   记下「Android SDK at …」和「Java binary at …」（Java 那个路径去掉结尾的 `\bin\java` 就是 JDK 目录）。
+2. 设好环境变量（只对这个 PowerShell 窗口有效），路径换成上一步看到的，代理端口换成实际的：
+
+   ```powershell
+   $env:ANDROID_HOME = "C:\Users\<用户名>\AppData\Local\Android\sdk"
+   $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+   $env:JAVA_TOOL_OPTIONS = "-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=7897 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7897 -Dhttp.nonProxyHosts=localhost|127.*|192.168.*"
+   ```
+
+3. 编：
+
+   ```powershell
+   cd quest_player
+   .\gradlew.bat assembleRelease
+   cd ..
+   ```
+
+   编好的包在 `quest_player\app\build\outputs\apk\release\app-release.apk`（30 多 MB，大部分是 Meta 的 SDK）。
+   在 Mac 上 2026-10-29 编过（第一次约 4 分钟）。Windows 上编不过时把报错最后几十行记进第 7 节；能看懂的小问题（路径、版本）可以修，修了什么记下来。
+
 ### 3.3 装到 Quest
 
 ```powershell
@@ -86,6 +120,12 @@ adb install -r client\build\app\outputs\flutter-apk\app-release.apk
 
 - 昨晚装的也是这台电脑编的（调试签名相同），`-r` 覆盖安装，登录信息还在。
 - 报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`（签名不同）：**先问用户**，同意后 `adb uninstall com.localemby.localemby` 再装，装完要重新登录。
+
+再装试验播放器（新的 App，叫「EmbyJav VR」）：
+
+```powershell
+adb install -r quest_player\app\build\outputs\apk\release\app-release.apk
+```
 
 ### 3.4 看播放器装没装
 
@@ -212,6 +252,51 @@ adb shell "nc -z 127.0.0.1 23554 && echo 能连 || echo 连不上"
 
 记下结果就行，不用深入。
 
+### 5.6 自己做的试验播放器 EmbyJav VR（Q7）
+
+它能做的：180° / 360°（左右、上下）、平面大屏；播放 / 暂停、±10 秒、拖进度条；多段片自动接下一段、「下一段」按钮；
+「换投影」（投影按标签猜，猜错了在这里换）、「摆正」（画面和控制面板回到正前方）、「退出」（回到 EmbyJav）。
+进度按客户端的规则报回 Emby（开始、每 10 秒、暂停 / 继续、拖动、结束）。还没有：字幕、音量、调屏幕距离和大小、手势。
+
+代码在 `quest_player/app/src/main/java/com/localemby/vrplayer/`（`PlayerActivity.kt` 播放和摆放，`EmbyReporter.kt` 上报，`ControlsPanel.kt` 控制面板，`PlayRequest.kt` 读 EmbyJav 交过来的参数）。
+
+1. 开一个窗口看日志（出问题时最有用）：
+
+   ```powershell
+   adb logcat -c
+   adb logcat -s EmbyJavVr EmbyReporter AndroidRuntime
+   ```
+
+   `EmbyReporter` 每次上报打一行（`/Sessions/Playing → 204（位置 … 秒）` 这样），没有令牌和地址。
+2. 记下 V1 现在在 Emby 里的进度：
+
+   ```powershell
+   py -3 tools\emby_progress.py --code <V1 的番号>
+   ```
+
+3. EmbyJav → V1 详情页 → 点「EmbyJav VR（试验）」（在「用 Skybox」后面）。请用户说：
+   - 有没有进入沉浸模式、画面出没出来、投影对不对（不对就点「换投影」，记下换到哪种才对）；
+   - 正前方是不是画面中间（不是就点「摆正」）；控制面板在不在前下方、手柄射线能不能点；
+   - 清晰度、流畅度、拖动速度，**和 4XVR、DeoVR 同一部片比**。
+4. 播一两分钟、拖一次进度，点「退出」，看能不能回到 EmbyJav。然后：
+
+   ```powershell
+   py -3 tools\emby_progress.py --code <V1 的番号>
+   ```
+
+   位置应该是退出时的位置。播放中也可以开着 `py -3 tools\emby_progress.py --sessions --watch 10`，应该看到一行客户端「EmbyJav VR」在播。
+5. 再点一次「EmbyJav VR（试验）」：应该从刚才退出的位置接着播（续播）。
+6. V2（多段）：拖到第 1 段最后十几秒，看会不会自动接第 2 段；控制面板上「第 1 / N 段」会变。
+7. V3（上下 / 360°）、F1（普通片，应该是平面大屏）各看一下投影。
+8. 有 Infuse 的话，看 V1 在 Infuse 里是不是从同一个位置继续。
+
+**出问题时**：
+- 点了按钮提示「没有装 EmbyJav VR 试验播放器」：第 3.3 节的第二个包没装上。
+- 进入后马上闪退、黑屏、画面不出来：看第 1 步的日志，把 `AndroidRuntime` 的报错（`FATAL EXCEPTION` 往下二三十行）记进第 7 节。
+  能看出原因的小问题可以在 `quest_player` 里改了重编（第 3.2b 节）、重装再试，改了什么记下来；改不动就记下现象，明天在 Mac 上修。
+- 画面出来但方向不对、在背后：先点「摆正」；还不对记下来（是不是转了 180°、上下颠倒）。
+- 上报失败（日志里是 `失败：…`）：记下异常名。
+
 ### 5.5 Emby 网页端搜不到「视频」库的片（Q6，只查不改，AI 自己做）
 
 不用头显，可以在用户戴头显测 4XVR 的间隙做。背景见 `docs/Windows夜间测试.md` 第 8 节「用户反馈」4、`docs/QA_PENDING.md`。
@@ -244,7 +329,7 @@ adb shell "nc -z 127.0.0.1 23554 && echo 能连 || echo 连不上"
 
 1. 停掉还在跑的 `emby_progress.py --watch`（Ctrl+C）。
 2. `quest_test.py` 登录后没退出（地址里的令牌要一直有效），请用户到 Emby 后台「设备」里删掉设备名 `survey`、应用名 `localemby-survey` 的那几台，令牌就失效了（`emby_progress.py` 用完自己退出，不留）。
-3. 4XVR 里添加的 Emby 服务器：问用户要不要留着。
+3. 4XVR 里添加的 Emby 服务器：问用户要不要留着。试验播放器留在 Quest 上没关系。
 4. `_quest_test\` 文件夹可以删（不会被提交，但里面有令牌）。
 5. 填好第 7 节，**问用户同意后**提交：
 
@@ -289,6 +374,15 @@ EmbyJav 版本：dev 的提交号（`git log -1 --format=%h`）：
 | 5.3-3 普通片交给 Skybox 是平面 | | |
 | 5.3-4 普通片交出去后没被标已看 | | |
 | 5.4 DeoVR 23554 本机能连（可选） | | |
+| 3.2b 试验播放器编译（用时、报错） | | |
+| 5.6-3 试验播放器 V1：进沉浸、画面、投影、正前方、控制面板 | | |
+| **5.6-3 试验播放器和 4XVR、DeoVR 比（用户的原话）** | | |
+| **5.6-4 退出后 Emby 里的位置；会话里有没有「EmbyJav VR」** | | 测试前：　　测试后： |
+| 5.6-5 再次打开能续播 | | |
+| 5.6-6 V2 自动接下一段 | | |
+| 5.6-7 V3、F1 投影 | | |
+| 5.6-8 Infuse 接着看 | | |
+| 5.6 日志里的报错（有的话） | | |
 | 5.5 Emby 网页端搜 `PRED-792` / 电影库片名 | | |
 | 5.5 初步判断（只写看到的） | | |
 
@@ -312,6 +406,9 @@ EmbyJav 版本：dev 的提交号（`git log -1 --format=%h`）：
 | 5.1 能直接播、体验好，但 5.2 不回报进度 | 单段片默认交给 4XVR；多段和续播还是缺，再看要不要给 DeoVR 接 Remote Control API，或自己做 |
 | 5.1 冷启动不能播 | 看能不能先拉起 4XVR 再交地址（两步）；不行就只当备选 |
 | 4XVR 体验也不好 | 自己做 VR 播放，从 `docs/client/quest_players.md`「推荐路线 ① 怎么接」的阶段 0 开始 |
+| 试验播放器能播、8K 流畅、进度报回 Emby 了 | 「阶段 0」通过：自己做这条路走得通，接下来补字幕、屏幕调节、界面，再决定要不要合进 EmbyJav 的安装包 |
+| 试验播放器能播但卡、或画质明显不如 4XVR / DeoVR | 先查是不是网络（DeoVR 同一部片也卡吗），再看是不是 ExoPlayer 缓冲或解码设置 |
+| 试验播放器跑不起来 | 带着日志明天在 Mac 上修；不影响 4XVR 的结论 |
 
 Emby 搜索（第 5.5 节）：看排查结果再定要不要做会改东西的试验（对一部片刷新元数据后再搜、重建搜索索引等），这些要用户同意，今晚不做。
 
@@ -327,5 +424,8 @@ Emby 搜索（第 5.5 节）：看排查结果再定要不要做会改东西的�
 | 点了没反应 / 4XVR 打开了但不播 | 先试热启动（第 5.1-2 步）；再用 adb 命令直接交（第 5.1 末尾），区分是 App 还是 4XVR 的问题 |
 | `emby_progress.py` 报「缺少配置」或登录失败 | `.env` 不在仓库根目录，或账号密码不对 |
 | `emby_progress.py` 报「Emby 里找不到番号」 | 番号写错，或这部片 Emby 里没有 `num`（脚本也按名称找） |
+| 编 `quest_player` 卡在下载 | 没设 `JAVA_TOOL_OPTIONS`（第 3.2b 节）；或 `GRADLE_USER_HOME` 那个盘满了 |
+| 编 `quest_player` 报找不到 SDK | `ANDROID_HOME` 没设对，看 `flutter doctor -v` 的「Android SDK at」 |
+| 装试验播放器报 `INSTALL_FAILED_MISSING_SHARED_LIBRARY` | 它要 Quest 系统的 `libossdk.oculus.so`，只能装在 Quest 上，不能装在手机上 |
 | `emby_search_check.py` 报「找不到名为『视频』的媒体库」 | 媒体库名字不一样，输出里列出了实际的库名，记下来 |
 | 4XVR 播 Emby 地址报错 | 记下报错原文；在电脑浏览器里打开同一个地址（`commands.txt` 里的）看能不能下载，区分是地址还是 4XVR 的问题 |

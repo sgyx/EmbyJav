@@ -28,7 +28,10 @@ enum VrProjection {
 enum QuestPlayer {
   deoVr('DeoVR', 'com.deovr.gearvr'),
   skybox('Skybox', 'xyz.skybox.player.ovr'),
-  fourXvr('4XVR', 'cn.vr4p.oculus4xvrplayerov');
+  fourXvr('4XVR', 'cn.vr4p.oculus4xvrplayerov'),
+
+  /// 自己做的试验播放器（仓库的 `quest_player/`，2026-10-29 的最小可用版）：沉浸播放，自己把进度报回 Emby。
+  embyJavVr('EmbyJav VR（试验）', 'com.localemby.vrplayer');
 
   const QuestPlayer(this.label, this.package);
   final String label;
@@ -170,6 +173,76 @@ class VrHandoff {
     );
     if (!ok) throw VrHandoffException('DeoVR 没有响应跳转');
     if (markPlayedId != null) await client.markPlayed(markPlayedId);
+  }
+
+  /// 交给自己做的试验播放器的地址：`embyjavvr://play?d=<base64url(JSON)>`，格式和
+  /// `quest_player/…/PlayRequest.kt` 对应。里面带着令牌，只在本机两个 App 之间传。
+  /// 每段都先取过 PlaybackInfo：上报进度要用各段自己的 PlaySessionId。
+  static String vrPlayerUri({
+    required EmbyClient client,
+    required String title,
+    required List<PlaybackTicket> segments,
+    required VrProjection projection,
+    int startIndex = 0,
+    Duration start = Duration.zero,
+  }) {
+    final payload = {
+      'server': client.server,
+      'token': client.token,
+      'userId': client.userId,
+      'deviceId': client.deviceId,
+      'title': title,
+      'projection': projection.name,
+      'startIndex': startIndex,
+      'startTicks': start.inMicroseconds * 10,
+      'segments': [
+        for (final t in segments)
+          {
+            'itemId': t.itemId,
+            'mediaSourceId': t.mediaSourceId,
+            'playSessionId': t.playSessionId,
+            'url': t.urlWithExtension,
+            'runTimeTicks': t.runTimeTicks,
+            'width': t.videoWidth,
+            'height': t.videoHeight,
+          },
+      ],
+    };
+    // 去掉补位的 `=`：放在查询参数里不用再转义，安卓的 Base64 解码不要求补位
+    final d = base64Url
+        .encode(utf8.encode(jsonEncode(payload)))
+        .replaceAll('=', '');
+    return 'embyjavvr://play?d=$d';
+  }
+
+  /// 交给自己做的试验播放器。[startIndex] / [start] 是续播位置：它会把进度报回 Emby，所以能续播，也不用这里标已看。
+  Future<void> playInVrPlayer({
+    required EmbyClient client,
+    required String title,
+    required List<EmbyItem> segments,
+    required VrProjection projection,
+    int startIndex = 0,
+    Duration start = Duration.zero,
+  }) async {
+    final package = QuestPlayer.embyJavVr.package;
+    if (!await AppPlatform.isInstalled(package)) {
+      throw VrHandoffException('没有装 EmbyJav VR 试验播放器（quest_player 编出来的包）');
+    }
+    final tickets = await Future.wait(
+      segments.map((s) => client.playbackInfo(s.id)),
+    );
+    final ok = await AppPlatform.launch(
+      vrPlayerUri(
+        client: client,
+        title: title,
+        segments: tickets,
+        projection: projection,
+        startIndex: startIndex,
+        start: start,
+      ),
+      package: package,
+    );
+    if (!ok) throw VrHandoffException('EmbyJav VR 没有响应');
   }
 
   /// 备选：用 VIEW + video/mp4 把一段的直传地址交给 Skybox / 4XVR，只能一次一段。

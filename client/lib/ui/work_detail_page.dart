@@ -161,6 +161,7 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
             onPressed: ready ? () => handOff(segments, p) : null,
             child: Text('用 ${p.label}'),
           ),
+        _vrPlayerButton(ready ? segments : null),
       ],
     );
   }
@@ -202,7 +203,36 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
             onPressed: ready ? () => handOff(p) : null,
             child: Text('用 ${p.label}'),
           ),
+        _vrPlayerButton(ready ? segments : null),
       ],
+    );
+  }
+
+  /// 自己做的试验播放器（quest_player/，2026-10-29 用来和 4XVR、DeoVR 对比）：
+  /// 交全部分段，从续播位置接着播；它自己把进度报回 Emby，所以 VR 片也有续播了。
+  Widget _vrPlayerButton(List<EmbyItem>? segments) {
+    Future<void> play(List<EmbyItem> segs) async {
+      final target = segs.length > 1
+          ? (_resumeSegment ?? segs.first)
+          : segs.first;
+      final inProgress = target.positionTicks > 0 && !target.played;
+      await handOffVr(
+        context,
+        services: widget.services,
+        work: widget.work,
+        version: _version,
+        segments: segs,
+        player: QuestPlayer.embyJavVr,
+        startIndex: segs.indexOf(target).clamp(0, segs.length - 1),
+        start: inProgress ? target.resumePosition : Duration.zero,
+      );
+      _refresh();
+    }
+
+    return OutlinedButton.icon(
+      icon: const Icon(Icons.science_outlined, size: 18),
+      label: Text(QuestPlayer.embyJavVr.label),
+      onPressed: segments == null ? null : () => play(segments),
     );
   }
 

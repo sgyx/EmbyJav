@@ -40,6 +40,7 @@
 |------|------|
 | `client/` | Flutter 工程，平台目录只保留 `android/`、`macos/`、`windows/` |
 | `tools/` | Python 脚本，`run_survey.bat` 在仓库根目录 |
+| `quest_player/` | Quest 上自己做的沉浸式 VR 播放器（试验，2026-10-29）：独立安卓工程（Kotlin + Meta Spatial SDK），EmbyJav 用 `embyjavvr://` 把片交给它，进度它自己报回 Emby。见 `docs/client/quest_players.md` |
 | `docs/方案.md` | 方案、摸底结论、审查记录（版本号写在文首） |
 | `docs/` 其余 | 本知识库 |
 | `.env.example` | 工具脚本的配置模板（复制成 `.env` 填写，`.env` 不提交） |

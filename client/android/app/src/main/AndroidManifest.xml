@@ -51,6 +51,8 @@
         <package android:name="com.deovr.gearvr" />
         <package android:name="xyz.skybox.player.ovr" />
         <package android:name="cn.vr4p.oculus4xvrplayerov" />
+        <!-- 自己做的试验播放器（仓库的 quest_player/） -->
+        <package android:name="com.localemby.vrplayer" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
