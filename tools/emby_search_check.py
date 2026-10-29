@@ -35,7 +35,10 @@ def count(emby: Emby, **params) -> int:
 
 def hints(emby: Emby, term: str, **params) -> list[dict]:
     body = emby.get("/Search/Hints", UserId=emby.user_id, SearchTerm=term, Limit=50, **params)
-    return body.get("SearchHints") or []
+    # 4.9.5 实测直接返回数组（2026-10-29 Windows 上跑到这里报错），老版本是 {"SearchHints": [...]}
+    if isinstance(body, list):
+        return body
+    return (body or {}).get("SearchHints") or []
 
 
 def find(emby: Emby, code: str, library_id: str) -> dict | None:
@@ -109,7 +112,8 @@ def main() -> int:
             def items_search(term, **params):
                 body = emby.get(f"/Users/{emby.user_id}/Items", Recursive="true", SearchTerm=term, Limit=50, **params)
                 got = body.get("Items") or []
-                return f"{body.get('TotalRecordCount', 0)}{' ✓' if any(i.get('Id') == iid for i in got) else ''}"
+                # 4.9.5 带 SearchTerm 时 TotalRecordCount 恒为 0（2026-10-29 实测，电影库能搜到的片也是 0），按实际返回的条数算
+                return f"{len(got)}{' ✓' if any(i.get('Id') == iid for i in got) else ''}"
 
             def hint_search(term, **params):
                 got = hints(emby, term, **params)
@@ -140,8 +144,12 @@ def main() -> int:
             if sample:
                 n = sample.get("Name") or ""
                 got = hints(emby, n)
+                found = (emby.get(f"/Users/{emby.user_id}/Items", Recursive="true", SearchTerm=n, Limit=50)
+                         .get("Items") or [])
                 print(f"\n== 对照：「{other.get('Name')}」库的 {n!r}：Search/Hints 搜到 {len(got)} 条，"
-                      f"{'有' if any((h.get('ItemId') or h.get('Id')) == sample.get('Id') for h in got) else '没有'}这部")
+                      f"{'有' if any((h.get('ItemId') or h.get('Id')) == sample.get('Id') for h in got) else '没有'}这部；"
+                      f"Items SearchTerm 搜到 {len(found)} 条，"
+                      f"{'有' if any(i.get('Id') == sample.get('Id') for i in found) else '没有'}这部")
     finally:
         emby.logout()
     return 0

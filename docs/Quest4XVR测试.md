@@ -455,9 +455,9 @@ py -3 tools\make_test_sandbox.py Z:\_embyjav_test --reset
 
 ## 7. 测试结果（在这里填写）
 
-测试日期：
-测试者：
-EmbyJav 版本：dev 的提交号（`git log -1 --format=%h`）：
+测试日期：2026-10-29（Quest 暂时连不上，先做不用头显的部分：3.2、3.2b、5.5、5.8）
+测试者：用户 + AI（Windows）
+EmbyJav 版本：dev 的提交号（`git log -1 --format=%h`）：df2f65a
 4XVR 版本（`adb shell dumpsys package cn.vr4p.oculus4xvrplayerov | Select-String versionName`）：
 测试片：V1 =　　V2 = DSVR-047　　V3 =　　F1 =　　F2 =
 
@@ -486,7 +486,7 @@ EmbyJav 版本：dev 的提交号（`git log -1 --format=%h`）：
 | 5.3-3 普通片交给 Skybox 是平面 | | |
 | 5.3-4 普通片交出去后没被标已看 | | |
 | 5.4 DeoVR 23554 本机能连（可选） | | |
-| 3.2b 试验播放器编译（用时、报错） | | |
+| 3.2b 试验播放器编译（用时、报错） | 通过 | Windows 上第一次编 10 分 24 秒，没报错（只有 Gradle 10 弃用提示）；包 80 MB（文档写的 30 多 MB 是 Mac 上的，不一样，原因没查）。JDK 在 `D:\Program Files\Android\Android Studio\jbr`（`flutter doctor -v` 没列出来），SDK `D:\Android\Sdk`。EmbyJav 安卓包同时编好（186 秒，58.3 MB）。都还没装到 Quest |
 | 5.6-3 试验播放器 V1：进沉浸、画面、投影、正前方、控制面板 | | |
 | **5.6-3 试验播放器和 4XVR、DeoVR 比（用户的原话）** | | |
 | **5.6-4 退出后 Emby 里的位置；会话里有没有「EmbyJav VR」** | | 测试前：　　测试后： |
@@ -500,28 +500,118 @@ EmbyJav 版本：dev 的提交号（`git log -1 --format=%h`）：
 | 5.7-4 控制栏各按钮好不好点 | | |
 | 5.7-6 返回后续播位置（详情页 / Emby） | | |
 | 5.7-7 多段普通片自动接下一段 | | |
-| 5.8-① Windows 本机编译（客户端 / 导入工具） | | |
-| 5.8-② 数据目录搬家（probe 搬过来、没重新登录） | | |
-| 5.8 W1 代理写 `https://` 自动改对 | | |
-| 5.8 W2 改对后界面导入成功 | | |
-| 5.8 W3 代理连不上的提示 | | |
-| 5.8 W4 站点地址 | | |
-| 5.8 W5 想要里打开网页、没闪黑窗 | | |
-| 5.8 W6 库外作品没有 88 前缀的重复 | | |
-| 5.8 W7 删体检备份不再要勾「有视频」 | | |
-| 5.8 W8 登录页地址不带 http:// | | |
-| 5.8-⑤ BOM 请求文件、`sites` 命令 | | |
-| 5.8 设置已改回原来的、测试目录已删 | | |
-| 5.5 Emby 网页端搜 `PRED-792` / 电影库片名 | | |
-| 5.5 初步判断（只写看到的） | | |
+| 5.8-① Windows 本机编译（客户端 / 导入工具） | 通过 | `flutter build windows --release` 一次过（85 秒，没遇到 `No target`）；pyinstaller 打包导入工具通过，已拷进 `Release\tools\embyjav-tool\` |
+| 5.8-② 数据目录搬家（probe 搬过来、没重新登录） | 通过 | 启动后新目录有 probe、旧目录没有，直接进首页没要求重新登录；probe 已删 |
+| 5.8 W1 代理写 `https://` 自动改对 | 通过 | 保存后输入框变成 `127.0.0.1:7897`，提示「已保存。下载文件夹里有 2 部可导入」（ABF-017 先用命令行导过了，所以是 2） |
+| 5.8 W2 改对后界面导入成功 | 通过 | 界面上：OFJE-252 点「这部先不导入」，只导 SSIS-001（替换），「这一批：导入 1 部」。之前远程时界面白屏（见「其他发现」），先用测试目录的 `settings_cli.json` 跑 `import --ids` 只导 ABF-017：7 秒 done，`ABF-017-C\` 下视频、NFO、封面齐。JavDB 403、airav 过不了 CloudFlare、javbus 空页面、mgstage / prestige 要日本 IP，资料靠其余站点 |
+| 5.8 W3 代理连不上的提示 | 通过 | 界面上：「这一批：导入 0 部，失败 1 部」+ 下面的原话，OFJE-252 回到「可导入」。命令行也试过：代理 `127.0.0.1:1` 导 OFJE-252：failed，「刮削网站大多连不上（7/10 个，代理连不上：…），请检查代理（现在是 http://127.0.0.1:1），文件留在待导入」；两段文件还在 `临时\` |
+| 5.8 W4 站点地址 | 通过 | 12 个站点。输入框标签是站名，灰字默认地址要点进框里才显示（Material 的 hint 规矩，不算问题）。JavBus 改成别的地址、关掉 MGStage，保存后退出再进还在；每行右边的 ↻ 是「恢复默认」，点了再保存，设置文件里 `sites` 回到 `{}` |
+| 5.8 W5 想要里打开网页、没闪黑窗 | 通过 | 点封面 → Chrome 打开 r18.dev 的 KWBD-427 详情页；「…」→「在 JavDB 搜索」→ JavDB。同时记录新进程：EmbyJav 只启动了 `rundll32`（无控制台），没有 `cmd` / `conhost` |
+| 5.8 W6 库外作品没有 88 前缀的重复 | **部分通过** | 葵つかさ 的库外作品：`88SSIS-063` / `9OFJE-588` 这类没了。**新问题**：40 个 `4` 开头、不带横杠的番号（`4SONE141`、`4OFJE562`…，DMM 的 4K 版 ID，r18.dev 地址是 `id=4sone141`）。其中 12 部片库里已有、还被列成库外，21 部和列表里带横杠的同一部重复，只有 7 部是真的库外。`backend/importer/releases.py` 第 107 行附近处理了 88 / 9 前缀，`4` 前缀没处理 |
+| 5.8 W7 删体检备份不再要勾「有视频」 | 通过 | 体检移走 4 项（含 `._ABP-100.mp4`）到测试目录的 `_localemby_backup\cleanup\`；备份页删这一批，确认框只有「会真的删除，不进回收站」，没有「里面有 1 个视频」的勾选框；删完提示「已删除，腾出 2 KB」 |
+| 5.8 W8 登录页地址不带 http:// | 通过 | 地址框 `192.168.0.151:8096`，下面「不用写 http://。在家用内网地址，在外面用 Tailscale 地址」。另：「更换地址」进来后没有返回按钮、Esc 也不返回，不换地址只能直接点「登录」（密码空着，能回到首页） |
+| 5.8-⑤ BOM 请求文件、`sites` 命令 | 通过 | 请求文件开头确实是 BOM（EF BB BF），`releases` 不再报错，返回紗倉まな的 START-658、START-639 等；`sites` 列出 12 个站点 |
+| 5.8 设置已改回原来的、测试目录已删 | 完成 | 测前备份的 `import_settings.json` 原样拷回（下载 `Z:\临时`、片库 `Z:\视频`、代理 `127.0.0.1:7897`）；`make_test_sandbox.py --reset` 删了 `Z:\_embyjav_test` |
+| 5.5 Emby 网页端搜 `PRED-792` / 电影库片名 | 视频库搜不到、电影库搜得到 | 用户在电脑浏览器里搜：`PRED-792` 没结果，「朗读者」有结果。和接口排查一致：只有「视频」库的片搜不到，不是整个 Emby 的搜索坏了 |
+| 5.5 初步判断（只写看到的） | 找到可疑设置 | 「视频」库的库选项 **`ExcludeFromSearch=True`**，电影 / 剧集 / 合集三个库都是 False。和搜索结果对得上：不限定库的搜法全是 0，限定在视频库里（`ParentId`）能搜到；电影库的「朗读者」不限定库也能搜到。没改设置验证，「就是它」还不确定。另外两件 Emby 4.9.5 的事：`Search/Hints` 对所有片（包括电影库）都返回空数组，网页端可能不用这个接口；`Items?SearchTerm=` 的 `TotalRecordCount` 恒为 0，要数 `Items`。脚本已按这两点改 |
 
 **Emby 搜索排查输出**（`emby_search_check.py` 的整段输出）：
 
 ```
-（贴在这里）
+Emby 4.9.5.0
+
+== 1. 媒体库（库类型、条目数）
+  电影：类型 movies，Movie 182
+  剧集：类型 混合，Series 7，Episode 151
+  视频：类型 混合，Movie 1765，Series 220，Episode 730
+  合集：类型 boxsets，Movie 125，Series 125，Episode 125，Video 125
+
+== 1b. 「视频」库和其他库不同的库选项
+  对比「电影」：
+    ContentType：视频=None  电影='movies'
+    ExcludeFromSearch：视频=True  电影=False
+    MetadataCountryCode：视频=''  电影='CN'
+    MetadataSavers：视频=[]  电影=['Nfo']
+    PreferredMetadataLanguage：视频=''  电影='zh-CN'
+    SaveLocalMetadata：视频=False  电影=True
+    CacheImages：视频=False  电影=True
+    DisabledSubtitleFetchers：视频=['Open Subtitles']  电影=[]
+    DownloadImagesInAdvance：视频=False  电影=True
+    EnableAdultMetadata：视频=False  电影=True
+    ForceCollapseSingleItemFolders：视频=True  电影=False
+    ForcedSubtitlesOnly：视频=False  电影=True
+    MergeTopLevelFolders：视频=True  电影=False
+    PreferredImageLanguage：视频=''  电影='zh-CN'
+    RequirePerfectSubtitleMatch：视频=False  电影=True
+    SaveSubtitlesWithMedia：视频=False  电影=True
+    SkipSubtitlesIfAudioTrackMatches：视频=False  电影=True
+    SkipSubtitlesIfEmbeddedSubtitlesPresent：视频=False  电影=True
+    SubtitleDownloadLanguages：视频=[]  电影=['zh-CN', 'zh-TW', 'zh-HK']
+  对比「剧集」：
+    ExcludeFromSearch：视频=True  剧集=False
+    MetadataCountryCode：视频=''  剧集='CN'
+    MetadataSavers：视频=[]  剧集=['Nfo']
+    PreferredMetadataLanguage：视频=''  剧集='zh-CN'
+    SaveLocalMetadata：视频=False  剧集=True
+    CacheImages：视频=False  剧集=True
+    DisabledSubtitleFetchers：视频=['Open Subtitles']  剧集=[]
+    EnableAdultMetadata：视频=False  剧集=True
+    ForceCollapseSingleItemFolders：视频=True  剧集=False
+    ForcedSubtitlesOnly：视频=False  剧集=True
+    MergeTopLevelFolders：视频=True  剧集=False
+    PreferredImageLanguage：视频=''  剧集='zh-CN'
+    RequirePerfectSubtitleMatch：视频=False  剧集=True
+    SaveSubtitlesWithMedia：视频=False  剧集=True
+    SubtitleDownloadLanguages：视频=[]  剧集=['zh-CN']
+  对比「合集」：
+    ContentType：视频=None  合集='boxsets'
+    EnableRealtimeMonitor：视频=True  合集=False
+    ExcludeFromSearch：视频=True  合集=False
+    MetadataCountryCode：视频=''  合集=None
+    PreferredMetadataLanguage：视频=''  合集=None
+    SaveLocalMetadata：视频=False  合集=True
+    DisabledSubtitleFetchers：视频=['Open Subtitles']  合集=[]
+    ForceCollapseSingleItemFolders：视频=True  合集=False
+    MergeTopLevelFolders：视频=True  合集=False
+    MinResumePct：视频=3  合集=2
+    PreferredImageLanguage：视频=''  合集=None
+    RequirePerfectSubtitleMatch：视频=False  合集=True
+    SaveSubtitlesWithMedia：视频=False  合集=True
+    ThumbnailImagesIntervalSeconds：视频=10  合集=-1
+
+== 2/3. 具体条目和各种搜法（数字是搜到几条，✓ 表示结果里有这部）
+  PRED-792：类型 Movie，Name='PRED-792'，SortName='PRED-792'，OriginalTitle='1日1組限定。子種を欲しがる女将の無制限中出し秘境ソープで2'，锁定字段=[]
+    Items SearchTerm=名称：0
+    Items SearchTerm=名称（限 Movie,Series,Video）：0
+    Items SearchTerm=名称（限在视频库）：1 ✓
+    Items SearchTerm=pred：0
+    Search/Hints=名称（网页端搜索框）：0
+    Search/Hints=pred：0
+    Items NameStartsWith=pred（对照，不走搜索）：71
+    Search/Hints=演员 楪カレン：0
+  DSVR-047：类型 Series，Name='DSVR-047'，SortName='DSVR-047'，OriginalTitle='【VR】市川まさみとラブラブ同棲日記 最初から最後までキスし'，锁定字段=[]
+    Items SearchTerm=名称：0
+    Items SearchTerm=名称（限 Movie,Series,Video）：0
+    Items SearchTerm=名称（限在视频库）：3 ✓
+    Items SearchTerm=dsvr：0
+    Search/Hints=名称（网页端搜索框）：0
+    Search/Hints=dsvr：0
+    Items NameStartsWith=dsvr（对照，不走搜索）：53
+    Search/Hints=演员 市川まさみ：0
+
+== 对照：「电影」库的 '朗读者'：Search/Hints 搜到 0 条，没有这部；Items SearchTerm 搜到 1 条，有这部
 ```
 
+（另外拿 ABF-017、MIDA-278 试过，结果和 PRED-792 一样：只有限定在视频库里能搜到。）
+
 **其他发现**：
+
+1. **用 ToDesk / GameViewer 远程时，EmbyJav 在截图里是一片白**：标题栏正常，内容区全白，`PrintWindow` 也截不到，UI Automation 只看得到一个 `FLUTTERVIEW`。当时 Intel 核显是 1024×768，ToDesk 虚拟显示器是 1920×1080。用户回到电脑前后（不远程）截图正常。和以前记的「远程桌面白屏、本机正常」是同一类。
+2. **AI 在 Windows 上自己点界面的办法**（这次 W1–W8 都是这样做的）：PowerShell 调 user32，`CopyFromScreen` 截窗口，`SetCursorPos` + `mouse_event` 点，`SendInput`（`KEYEVENTF_UNICODE`）逐字输入（中文路径也行）。`SendKeys` 的 `^a` / `^v` 在 Flutter 输入框里不起作用；用户切到别的窗口后要先按一下 Alt 才能 `SetForegroundWindow`，点之前必须确认 EmbyJav 在最前面，不然会点到别的窗口。脚本没放进仓库。
+3. **`emby_search_check.py` 适配 4.9.5**：`/Search/Hints` 直接返回数组、`Items?SearchTerm=` 的 `TotalRecordCount` 恒为 0，原来的脚本一个报错、一个数字全是 0，已改。
+4. **`releases` 命令要给片库里的番号**：`codes` 为空时报「库里没有这位演员的片，没法确认是哪一位」，`since` 为空时返回 0 部。命令行单独测时要从 Emby 取这位演员的番号塞进去（客户端本来就这样传）。
+5. **单测在 Windows 上没跑完**：`flutter test` 十几分钟没输出、没有 `flutter_tester` 进程。机器上有几个 10-27、10-28 起就在跑的 `dart` 进程（可能是编辑器的），怀疑占着 Flutter 的锁，没去关。导入工具单测排在它后面，也没跑。
+6. **试验播放器 Windows 上编出来 80 MB**，文档写 Mac 上 30 多 MB，没查原因。
 
 **用户的结论**（4XVR 要不要用、用在哪）：
 
