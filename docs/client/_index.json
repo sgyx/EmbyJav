@@ -81,7 +81,9 @@
         "ImportSettings",
         "ImportSettingsPage",
         "file_selector",
-        "refreshLibrary"
+        "refreshLibrary",
+        "refreshLibraryAndWait",
+        "library_scan_test"
       ],
       "sections": [
         {

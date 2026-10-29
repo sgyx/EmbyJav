@@ -27,7 +27,8 @@
   │        GET /Items/{personId}/Images                 演员头像存在哪（primaryImagePath）
   │        POST /Items/{personId}/Images/Primary        上传头像，请求体是 base64（uploadPrimaryImage）
   │        DELETE /Items/{personId}/Images/Primary      删除头像（405 时退回 POST …/Delete）
-  │        POST /Library/Refresh                        让 Emby 扫描（导入、撤回后）
+  │        POST /Library/Refresh                        让 Emby 扫描（导入、撤回后）；回 204 时扫描才刚开始
+  │        GET /ScheduledTasks                          看「扫描媒体库」（Key RefreshLibrary）扫完没有（libraryScanState）
   │
   └─ 播放  POST /Items/{id}/PlaybackInfo               取 MediaSourceId + PlaySessionId + 外挂字幕
            GET  /Videos/{id}/{媒体源}/Subtitles/{序号}/Stream.{格式}   外挂字幕（给 media_kit）

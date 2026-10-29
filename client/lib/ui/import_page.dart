@@ -32,6 +32,12 @@ class _ImportPageState extends State<ImportPage> {
   String? _step;
   ImportRun? _lastRun;
 
+  /// 这一批导入后 Emby 扫到哪了；null 表示没通知过 Emby。
+  _Scan? _scan;
+
+  /// 连着导两批时，前一批的等待结果不能盖掉后一批的状态。
+  int _scanGen = 0;
+
   /// 每个操作前都拿一次：顺便把最新的设置写给导入工具。
   Future<ImportTool> _tool() => widget.services.imports.ready();
 
@@ -113,6 +119,7 @@ class _ImportPageState extends State<ImportPage> {
     setState(() {
       _step = '准备';
       _lastRun = null;
+      _scan = null;
     });
     try {
       final run = await (await _tool()).runImport(
@@ -123,7 +130,8 @@ class _ImportPageState extends State<ImportPage> {
       );
       if (mounted) setState(() => _lastRun = run);
       if (run.results.any((r) => r.status == 'done')) {
-        await _refreshEmby();
+        // 扫描要几十秒到几分钟，不占着按钮等；扫完自己重新读片库
+        unawaited(_refreshEmby());
         // 想要清单里刚导入的标为已入库。Emby 还在扫描，片库里暂时没有，直接按这批的番号标
         final done = {
           for (final r in run.results)
@@ -139,16 +147,40 @@ class _ImportPageState extends State<ImportPage> {
     }
   });
 
-  /// 让 Emby 扫描媒体库的变化。用的是这台设备已有的登录，账号要是 Emby 管理员。
+  /// 让 Emby 扫描媒体库的变化，扫完重新读片库。用的是这台设备已有的登录，账号要是 Emby 管理员。
+  ///
+  /// 以前只通知不等：`/Library/Refresh` 回 204 时扫描才刚开始，要用户自己估时间点「重新读取片库」，
+  /// 点早了看不到新片，就以为要去 Emby 网页里手动扫描（2026-10-29 用户反馈；日志里 Emby 41 秒就扫完了）。
+  /// 离开导入页也照样等完、读片库：[onReload] 是外层的，不跟着这一页走。
   Future<void> _refreshEmby() async {
+    final gen = ++_scanGen;
+    final onReload = widget.onReload;
+    final messenger = ScaffoldMessenger.of(context);
+    void show(_Scan s) {
+      if (mounted && gen == _scanGen) setState(() => _scan = s);
+    }
+
+    show(_Scan.scanning);
+    final bool finished;
     try {
-      await widget.services.client.refreshLibrary();
+      finished = await widget.services.client.refreshLibraryAndWait();
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('没能通知 Emby 扫描（$e），请在 Emby 里手动扫描媒体库')),
-        );
-      }
+      show(_Scan.failed);
+      messenger.showSnackBar(
+        SnackBar(content: Text('没能通知 Emby 扫描（$e），请在 Emby 里手动扫描媒体库')),
+      );
+      return;
+    }
+    if (!finished) {
+      show(_Scan.timeout);
+      return;
+    }
+    show(_Scan.loading);
+    try {
+      await onReload();
+      show(_Scan.loaded);
+    } catch (_) {
+      show(_Scan.timeout);
     }
   }
 
@@ -173,7 +205,7 @@ class _ImportPageState extends State<ImportPage> {
     if (ok != true) return;
     await _guard(() async {
       final problems = await (await _tool()).undo();
-      await _refreshEmby();
+      unawaited(_refreshEmby());
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -232,6 +264,7 @@ class _ImportPageState extends State<ImportPage> {
                   _JobPanel(
                     step: _step,
                     run: _lastRun,
+                    scan: _scan,
                     onReload: widget.onReload,
                   ),
                 Expanded(
@@ -445,16 +478,31 @@ class _Badge extends StatelessWidget {
   }
 }
 
+/// 导入后等 Emby 的几个阶段。
+enum _Scan {
+  scanning('Emby 正在扫描新文件，扫完会自动读进来（一般不到一分钟）。'),
+  loading('Emby 扫完了，正在重新读取片库…'),
+  loaded('新片已经读进来了，首页和片库里能看到。'),
+  timeout('Emby 还没扫完，过一会儿点「重新读取片库」。'),
+  failed('没能通知 Emby 扫描，请在 Emby 里手动扫描媒体库，再点「重新读取片库」。');
+
+  const _Scan(this.text);
+
+  final String text;
+}
+
 class _JobPanel extends StatelessWidget {
   const _JobPanel({
     required this.step,
     required this.run,
+    required this.scan,
     required this.onReload,
   });
 
   /// 正在导入时的进度；null 表示已经结束，看 [run]。
   final String? step;
   final ImportRun? run;
+  final _Scan? scan;
   final Future<void> Function() onReload;
 
   @override
@@ -498,20 +546,29 @@ class _JobPanel extends StatelessWidget {
                     '${f.code}：${f.message}',
                     style: TextStyle(fontSize: 12, color: t.ink2),
                   ),
-                if (done.isNotEmpty) ...[
+                if (done.isNotEmpty && scan != null) ...[
                   const SizedBox(height: 6),
                   Row(
                     children: [
+                      if (scan == _Scan.scanning || scan == _Scan.loading) ...[
+                        const SizedBox.square(
+                          dimension: 12,
+                          child: CircularProgressIndicator(strokeWidth: 1.5),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       Expanded(
                         child: Text(
-                          'Emby 正在扫描新文件，一两分钟后重新读取片库就能看到。',
+                          scan!.text,
                           style: TextStyle(fontSize: 12, color: t.muted),
                         ),
                       ),
-                      TextButton(
-                        onPressed: onReload,
-                        child: const Text('重新读取片库'),
-                      ),
+                      // 自动读之外留着手动的：Emby 扫得慢、或者通知失败后自己去 Emby 扫过
+                      if (scan != _Scan.loading && scan != _Scan.loaded)
+                        TextButton(
+                          onPressed: onReload,
+                          child: const Text('重新读取片库'),
+                        ),
                     ],
                   ),
                 ],

@@ -99,11 +99,24 @@ class EmbyClient {
     }
   }
 
+  /// 错误码几套都要认：macOS、Linux / 安卓，Windows 上 Dart 给的是 Win32 码（拒绝连接 1225，
+  /// 2026-10-29 实测），Winsock 的 100xx 也一起认上。中文 Windows 的提示是中文（「远程计算机拒绝网络连接」），
+  /// 按英文关键字认不出来；以前 Windows 版连不上时只显示「网络错误」，在 Windows 上跑单测才发现。
   static String _socketReason(SocketException e) {
     final code = e.osError?.errorCode;
     final text = '${e.message} ${e.osError?.message ?? ''}'.toLowerCase();
-    if (code == 60 || code == 110 || text.contains('timed out')) return '连接超时';
-    if (code == 61 || code == 111 || text.contains('refused')) {
+    if (code == 60 ||
+        code == 110 ||
+        code == 121 ||
+        code == 10060 ||
+        text.contains('timed out')) {
+      return '连接超时';
+    }
+    if (code == 61 ||
+        code == 111 ||
+        code == 1225 ||
+        code == 10061 ||
+        text.contains('refused')) {
       return '对方拒绝连接，Emby 可能没在运行，或者端口不对';
     }
     if (text.contains('host lookup') || text.contains('nodename')) {
@@ -112,6 +125,10 @@ class EmbyClient {
     if (code == 51 ||
         code == 65 ||
         code == 101 ||
+        code == 1231 ||
+        code == 1232 ||
+        code == 10051 ||
+        code == 10065 ||
         text.contains('unreachable')) {
       return '网络不通';
     }
@@ -210,6 +227,51 @@ class EmbyClient {
 
   /// 让 Emby 扫描所有媒体库的变化（导入、撤回后调用）。要管理员账号，否则 Emby 返回 401 / 403。
   Future<void> refreshLibrary() => _post('/Library/Refresh', {});
+
+  /// 「扫描媒体库」计划任务现在的状态；读不到这个任务时返回 null。
+  /// `/Library/Refresh` 只是把任务排上就回 204，什么时候扫完要看这个任务。
+  Future<LibraryScanState?> libraryScanState() async {
+    final body = await _get('/ScheduledTasks');
+    for (final t in (body as List?) ?? const []) {
+      final task = t as Map;
+      if (task['Key'] != 'RefreshLibrary') continue;
+      return LibraryScanState(
+        running: task['State'] == 'Running' || task['State'] == 'Cancelling',
+        lastEnd:
+            (task['LastExecutionResult'] as Map?)?['EndTimeUtc'] as String?,
+      );
+    }
+    return null;
+  }
+
+  /// 让 Emby 扫描，再等这次扫描结束。扫完返回 true；[timeout] 内没扫完、或读不到任务状态返回 false。
+  /// 通知失败（不是管理员、连不上）照常抛出。
+  ///
+  /// 判「扫完」用的是任务的上次结束时间变了，不拿本机时间和 NAS 时间比（两边的钟不一定准）。
+  /// 2026-10-29 实测：导入 3 部后扫描 41 秒，扫完新片就在 Emby 里了。
+  Future<bool> refreshLibraryAndWait({
+    Duration timeout = const Duration(minutes: 5),
+    Duration interval = const Duration(seconds: 3),
+  }) async {
+    String? before;
+    try {
+      before = (await libraryScanState())?.lastEnd;
+    } catch (_) {
+      // 读不到也照样通知扫描，后面按超时处理
+    }
+    await refreshLibrary();
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(interval);
+      try {
+        final s = await libraryScanState();
+        if (s != null && !s.running && s.lastEnd != before) return true;
+      } catch (_) {
+        // 偶尔一次读失败（比如 NAS 忙）不算，接着等
+      }
+    }
+    return false;
+  }
 
   /// 标记为已播放。多段片传剧集 ID，Emby 会把每一段都标上。
   /// VR 交给 DeoVR 播放时用：DeoVR 不回报进度，跳转时就算看过（方案 v2.8）。

@@ -136,6 +136,16 @@ class EmbyItem {
   String get displayCode => (code ?? name).toUpperCase();
 }
 
+/// Emby「扫描媒体库」计划任务（Key `RefreshLibrary`）的状态。
+class LibraryScanState {
+  const LibraryScanState({required this.running, this.lastEnd});
+
+  final bool running;
+
+  /// 上次扫描结束的时间（Emby 原样的字符串，只用来比较变没变）；从没扫过时为 null。
+  final String? lastEnd;
+}
+
 /// 一次播放需要的信息：直传地址和上报进度用的会话标识。
 class PlaybackTicket {
   PlaybackTicket({

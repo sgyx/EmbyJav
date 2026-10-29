@@ -26,6 +26,8 @@ embyjav-tool.exe（= backend/cli.py，PyInstaller 打包，Python 和依赖都�
      undo ───▶ execute.undo         按清单倒着复原最近一批
   ▼
 客户端用自己的 Emby 登录调 POST /Library/Refresh（导入、撤回后）
+  → 每 3 秒查 GET /ScheduledTasks 里「扫描媒体库」（Key RefreshLibrary），不在跑、上次结束时间变了 = 扫完
+  → 自动重新读取片库（refreshLibraryAndWait；最多等 5 分钟，超时提示手动点「重新读取片库」）
 ```
 
 命令行输出约定：stdout 每行一个 JSON；`import` 执行中打印 `{"progress": "…"}`，最后一行是结果；出错打印 `{"error": "原因"}`、退出码 1。日志打到 stderr（UTF-8），客户端出错时取最后一行显示。

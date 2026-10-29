@@ -38,6 +38,8 @@
         "parse",
         "plan.py",
         "refreshLibrary",
+        "refreshLibraryAndWait",
+        "ScheduledTasks",
         "run_batch",
         "scrape.py",
         "scraper_overrides",

@@ -402,6 +402,7 @@ VIEW = {
 }
 DISPLAY_PREFS = {}  # (id, client) -> dict
 PREFS_LOCK = threading.Lock()
+LIBRARY_SCANS = [0]  # 收到过几次 Library/Refresh；/ScheduledTasks 的上次结束时间跟着变
 
 # ---------------------------------------------------------------- 图片
 
@@ -681,6 +682,10 @@ class Handler(BaseHTTPRequestHandler):
                                "OperatingSystem": "Linux"})
         if path == "/Users/Public":
             return self._send([])
+        if path == "/ScheduledTasks":
+            # 导入后客户端等「扫描媒体库」跑完再读片库：假 Emby 收到 Library/Refresh 就算立刻扫完
+            return self._send([{"Name": "Scan media library", "Key": "RefreshLibrary", "State": "Idle",
+                                "LastExecutionResult": {"EndTimeUtc": f"scan-{LIBRARY_SCANS[0]}"}}])
 
         # /Users/<id>...
         if parts[:1] == ["Users"] and len(parts) >= 2:
@@ -783,7 +788,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(ud) if ud else self._notfound()
         if parts[:1] == ["Items"] and len(parts) >= 3 and parts[2] == "Images":
             return self._empty()
-        # Sessions/*、Library/Refresh、Sessions/Logout 等
+        if path == "/Library/Refresh":
+            LIBRARY_SCANS[0] += 1
+            return self._empty()
+        # Sessions/*、Sessions/Logout 等
         return self._empty()
 
 
