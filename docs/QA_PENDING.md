@@ -38,6 +38,7 @@
 接口实测（只读）：`SearchTerm=pred` / `PRED-792` / `葵つかさ` 都是 0 条，`NameStartsWith=pred` 有 71 条；
 电影库 `1917`、`Strong` 能搜到，中文部分匹配（`勇士`）搜不到。
 「视频」库 `MetadataSavers: []`、`SaveLocalMetadata: false`。原因未确认，详见 `docs/Windows夜间测试.md` 第 8 节「用户反馈」4。
+2026-10-29 加了只读排查脚本 `tools/emby_search_check.py`，放进当晚的 `docs/Quest4XVR测试.md` 第 5.5 节跑；会改东西的试验等结果出来、用户同意后再做。
 
 ### [2026-10-28] P3-1 还没连真实 Emby 验证界面
 

@@ -28,6 +28,7 @@ Mac：用户把 _survey 打包发回 → 解压到 _survey_in*/ 分析 → 结�
 | `tools/make_test_sandbox.py` | 在 NAS 上搭测试用的下载文件夹 + 片库（假视频、真番号）和给导入工具用的设置，`--reset` 整个删掉（只认自己建的）。见 `docs/Windows夜间测试.md` 4.2 | 只在指定的测试目录里建文件 |
 | `tools/quest_test.py` | 为一部片生成 Quest 测试用的播放地址、DeoVR JSON / 片单和 adb 命令（DeoVR、Skybox、4XVR），可开临时文件服务。见 `docs/Quest测试流程.md`、`docs/Quest4XVR测试.md` | 只读 Emby；生成的 `_quest_test/` 里有令牌，不提交 |
 | `tools/emby_progress.py` | 查一部作品每段的已看 / 播放位置，或现在的播放会话（`--watch` 定时刷新）：判断别的播放器有没有把进度报回 Emby。见 `docs/Quest4XVR测试.md` | 只读，用完自己退出登录 |
+| `tools/emby_search_check.py` | 排查 Emby 网页端搜不到「视频」库的片：各库类型和库选项对比、具体条目的名称和锁定字段、几种搜法的结果。见 `docs/Quest4XVR测试.md` 5.5 | 只读（只发 GET），用完自己退出登录；输出不含令牌和 NAS 路径 |
 | `tools/common.py` | 读 `.env`、宽松的番号正则 `CODE_RE`、文件夹 / 文件命名形态分类 | — |
 | `run_survey.bat` | 找 Python（先 `py -3` 再 `python`），依次跑两个摸底脚本 | — |
 | `tools/check_docs.py` | 知识库自检，在 Mac 上跑，**不打进**给 Windows 的 zip | 只读 |
