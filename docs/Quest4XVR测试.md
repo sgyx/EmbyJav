@@ -34,6 +34,8 @@
 | Q4 | 4XVR **自己连 Emby** 时，看一半退出，**Emby 里有没有播放位置**；多段片能不能自动接下一段 | 能回报进度就满足「Emby 是唯一数据源」，可能不用自己做播放器 |
 | Q5 | 顺带：Quest 上的宽屏布局、普通片交给 DeoVR / Skybox（`docs/QA_PENDING.md` 2026-10-29 的条目） | 昨天改的，还没在 Quest 上看过 |
 | Q6 | 顺带：Emby 网页端为什么搜不到「视频」库的片（**只查不改**，第 5.5 节，不用头显） | 昨晚测试的「用户反馈 4」，要连 Emby 才能查 |
+| Q8 | Quest 上用 EmbyJav **自己的播放页**直接播普通片：手柄好不好用（第 5.7 节） | 新播放页 2026-10-29 改版后没在 Quest 上试过；普通片的续播靠它 |
+| Q9 | 昨晚（10-28）测试发现的问题，修好的那批在 Windows 上对不对（第 5.8 节，本机编，不用头显） | 修完只过了单测，没在 Windows 上跑过；本机编不花 GitHub Actions 额度 |
 | Q7 | 自己做的试验播放器能不能播、8K 流不流畅、**进度能不能报回 Emby**、和 4XVR / DeoVR 比怎么样（第 5.6 节） | 决定要不要投入几周自己做（`docs/client/quest_players.md` 估计完整版 4–6 周） |
 
 ---
@@ -297,6 +299,116 @@ adb shell "nc -z 127.0.0.1 23554 && echo 能连 || echo 连不上"
 - 画面出来但方向不对、在背后：先点「摆正」；还不对记下来（是不是转了 180°、上下颠倒）。
 - 上报失败（日志里是 `失败：…`）：记下异常名。
 
+### 5.7 Quest 上用 EmbyJav 自己的播放页（Q8）
+
+新播放页的说明在 `docs/client/playback.md`「播放页」。这里只看 Quest 上手柄操作的几件事，十分钟以内。
+
+1. F1 详情页点「播放」（或「继续播放」），**不是**交给别的播放器的那几个按钮。
+2. 用手柄射线**点一下画面中间**：是暂停 / 继续，还是显示 / 隐藏控制栏？记下来。
+   （代码里鼠标是「点一下暂停」，触屏是「点一下显示控制栏」；Quest 手柄被当成哪种不知道，`docs/QA_PENDING.md` 2026-10-29。）
+3. **快速点两下**画面左边、右边：会不会快退 / 快进 10 秒（触屏的手势）。按住扳机不放：会不会 2 倍速。
+4. 控制栏：拖进度条（松手才跳）、±10 秒、倍速面板、字幕面板（有字幕的片）、全屏按钮，各点一下，看好不好点、有没有点不到的。
+5. 控制栏会不会自己隐藏（2.5 秒）、隐藏后怎么叫出来。
+6. 播一两分钟后返回详情页：按钮应该变成「继续播放 x:xx」。电脑上：
+
+   ```powershell
+   py -3 tools\emby_progress.py --code <F1 的番号>
+   ```
+
+   位置应该和返回时差不多。
+7. F2（多段普通片）：拖到第 1 段最后十几秒，应该出现「5 秒后播放第 2 段」，倒数完接着播。
+
+### 5.8 Windows 上验证昨晚修好的问题（Q9，不用头显，AI 主做）
+
+昨晚的问题和处理结果在 `docs/Windows夜间测试.md` 第 8 节末尾「2026-10-29 在 Mac 上的处理结果」。这里用本机编的程序逐条验证。
+**安全规则和昨晚一样**（`docs/Windows夜间测试.md` 第 0 节）：导入、体检的移动只在测试目录 `Z:\_embyjav_test` 里做，不动真实片库。
+可以放在用户摘下头显休息的时候做；界面上要点的几步请用户点。
+
+**① 编程序**（和昨晚一样是本机编，不用安装包）
+
+```powershell
+cd client
+flutter build windows --release
+cd ..
+```
+
+报 `No target "localemby"` 时删掉 `client\build\windows` 再编（`docs/Windows夜间测试.md` 第 8 节 3.4 那行）。导入工具：
+
+```powershell
+py -3 -m venv backend\.venv
+```
+
+（`backend\.venv` 已经有就跳过上一条。）下载依赖要走代理，端口换成实际的：
+
+```powershell
+$env:HTTPS_PROXY = "http://127.0.0.1:7897"
+backend\.venv\Scripts\pip install -r backend\requirements.txt pyinstaller
+backend\.venv\Scripts\pyinstaller backend\embyjav-tool.spec --distpath $env:TEMP\embyjav_tool --workpath $env:TEMP\embyjav_tool_work --noconfirm
+New-Item -ItemType Directory -Force client\build\windows\x64\runner\Release\tools | Out-Null
+Copy-Item -Recurse -Force $env:TEMP\embyjav_tool\embyjav-tool client\build\windows\x64\runner\Release\tools\
+Remove-Item Env:HTTPS_PROXY
+```
+
+后面用 `$APP = "client\build\windows\x64\runner\Release\EmbyJav.exe"`、`$TOOL = "client\build\windows\x64\runner\Release\tools\embyjav-tool\embyjav-tool.exe"`。
+
+**② 数据目录搬家**（其他发现 5）：这台电脑新目录里已经有登录信息，只能验证「新目录没有的搬过来、已有的不覆盖」。**先关掉所有 EmbyJav 窗口**：
+
+```powershell
+"probe" | Out-File "$env:APPDATA\com.localemby\localemby\migrate_probe.txt"
+```
+
+（旧目录 `com.localemby\localemby` 不存在的话，这一项记「跳过：没有旧目录」。）然后启动 `& $APP`，预期：不用重新登录；
+
+```powershell
+Test-Path "$env:APPDATA\com.localemby\EmbyJav\migrate_probe.txt"
+Test-Path "$env:APPDATA\com.localemby\localemby\migrate_probe.txt"
+```
+
+第一条 True、第二条 False。最后删掉 `…\EmbyJav\migrate_probe.txt`。
+
+**③ 准备测试目录**，并**先记下用户原来的「导入与刮削」设置**（下载文件夹、片库文件夹、代理），测完改回去：
+
+```powershell
+py -3 tools\make_test_sandbox.py Z:\_embyjav_test --reset
+py -3 tools\make_test_sandbox.py Z:\_embyjav_test --proxy http://127.0.0.1:7897
+```
+
+**④ 界面上逐条看**（用户点，AI 记）：
+
+| # | 对应昨晚 | 操作 | 预期 |
+|---|---|---|---|
+| W1 | 用户反馈 1 | 设置 →「导入与刮削」：下载文件夹 `Z:\_embyjav_test\临时`、片库 `Z:\_embyjav_test\视频`，代理**故意填 `https://127.0.0.1:7897`**，保存 | 输入框变成 `127.0.0.1:7897`；提示「已保存。下载文件夹里有 N 部可导入」 |
+| W2 | 5.2 失败那条 | 侧栏「导入」，只勾一部（比如 ABF-017）导入 | 刮削成功、导入 1 部（昨晚这里是「10 个站点都没找到」） |
+| W3 | 其他发现 7 | 代理改成 `127.0.0.1:1`（不存在的端口）保存，再导入一部 | 失败，提示「刮削网站大多连不上（…），请检查代理（现在是 http://127.0.0.1:1）」；文件还在 `临时\` |
+| W4 | 用户反馈 2 | 同一页往下「站点地址」 | 列出 JavDB、JavBus 等 12 个站点，输入框里灰字是默认地址；关掉一个、改一个地址，保存，退出再进还在；点「恢复默认」能恢复 |
+| W5 | 用户反馈 3a | 侧栏「想要」，点一部的封面；再点「…」→「在 JavDB 搜索」 | 默认浏览器打开 r18.dev 详情页 / JavDB 搜索页；**没有黑窗口一闪** |
+| W6 | 用户反馈 3b | 打开葵つかさ（或别的大厂演员）的演员页 →「库外作品」 | 没有 `88SSIS-063` 和 `SSIS-063` 这种重复 |
+| W7 | 其他发现 3 | 设置 →「片库体检」移到备份（会移走 `._ABP-100.mp4`）；再到「备份」删这一批 | 删除确认框里**没有**「里面有 1 个视频」的勾选框 |
+| W8 | 用户反馈 1 | 设置 →「更换地址」进登录页（不用真的换，看完返回） | 地址框里没有 `http://`，提示「不用写 http://」 |
+
+W2 之后把代理改回正确的再做 W3 以外的项。**测完把「导入与刮削」改回用户原来的设置**（代理现在填 `127.0.0.1:7897` 这种不带 `http://` 的就行），再：
+
+```powershell
+py -3 tools\make_test_sandbox.py Z:\_embyjav_test --reset
+```
+
+**⑤ 命令行的两条**（AI 自己做）：
+
+带 BOM 的请求文件（其他发现 2）：
+
+```powershell
+'{"actors":[{"name":"紗倉まな","source_id":"","since":"2026-09-01","codes":["START-658"]}]}' | Out-File -Encoding utf8 $env:TEMP\rel.json
+& $TOOL --settings "$env:APPDATA\com.localemby\EmbyJav\import_settings.json" releases --request $env:TEMP\rel.json | ForEach-Object { $_ }
+```
+
+预期：不再报 `Unexpected UTF-8 BOM`，最后一行有紗倉まな的 `releases`。
+
+站点列表（设置页 W4 用的）：
+
+```powershell
+& $TOOL --settings "$env:APPDATA\com.localemby\EmbyJav\import_settings.json" sites | ForEach-Object { $_ }
+```
+
 ### 5.5 Emby 网页端搜不到「视频」库的片（Q6，只查不改，AI 自己做）
 
 不用头显，可以在用户戴头显测 4XVR 的间隙做。背景见 `docs/Windows夜间测试.md` 第 8 节「用户反馈」4、`docs/QA_PENDING.md`。
@@ -383,6 +495,23 @@ EmbyJav 版本：dev 的提交号（`git log -1 --format=%h`）：
 | 5.6-7 V3、F1 投影 | | |
 | 5.6-8 Infuse 接着看 | | |
 | 5.6 日志里的报错（有的话） | | |
+| 5.7-2 手柄点画面：暂停还是显示控制栏 | | |
+| 5.7-3 双击快进 / 长按 2 倍速 | | |
+| 5.7-4 控制栏各按钮好不好点 | | |
+| 5.7-6 返回后续播位置（详情页 / Emby） | | |
+| 5.7-7 多段普通片自动接下一段 | | |
+| 5.8-① Windows 本机编译（客户端 / 导入工具） | | |
+| 5.8-② 数据目录搬家（probe 搬过来、没重新登录） | | |
+| 5.8 W1 代理写 `https://` 自动改对 | | |
+| 5.8 W2 改对后界面导入成功 | | |
+| 5.8 W3 代理连不上的提示 | | |
+| 5.8 W4 站点地址 | | |
+| 5.8 W5 想要里打开网页、没闪黑窗 | | |
+| 5.8 W6 库外作品没有 88 前缀的重复 | | |
+| 5.8 W7 删体检备份不再要勾「有视频」 | | |
+| 5.8 W8 登录页地址不带 http:// | | |
+| 5.8-⑤ BOM 请求文件、`sites` 命令 | | |
+| 5.8 设置已改回原来的、测试目录已删 | | |
 | 5.5 Emby 网页端搜 `PRED-792` / 电影库片名 | | |
 | 5.5 初步判断（只写看到的） | | |
 
@@ -410,6 +539,9 @@ EmbyJav 版本：dev 的提交号（`git log -1 --format=%h`）：
 | 试验播放器能播但卡、或画质明显不如 4XVR / DeoVR | 先查是不是网络（DeoVR 同一部片也卡吗），再看是不是 ExoPlayer 缓冲或解码设置 |
 | 试验播放器跑不起来 | 带着日志明天在 Mac 上修；不影响 4XVR 的结论 |
 
+第 5.8 节都通过：昨晚的问题就算收尾了，可以把 `dev` 合并到 `main` 出正式的 Windows 安装包（会用掉约 150 分钟 Actions 额度，用户决定）。
+第 5.7 节手柄点画面的结果决定 Quest 上播放页的交互要不要单独处理。
+
 Emby 搜索（第 5.5 节）：看排查结果再定要不要做会改东西的试验（对一部片刷新元数据后再搜、重建搜索索引等），这些要用户同意，今晚不做。
 
 ---
@@ -424,6 +556,8 @@ Emby 搜索（第 5.5 节）：看排查结果再定要不要做会改东西的�
 | 点了没反应 / 4XVR 打开了但不播 | 先试热启动（第 5.1-2 步）；再用 adb 命令直接交（第 5.1 末尾），区分是 App 还是 4XVR 的问题 |
 | `emby_progress.py` 报「缺少配置」或登录失败 | `.env` 不在仓库根目录，或账号密码不对 |
 | `emby_progress.py` 报「Emby 里找不到番号」 | 番号写错，或这部片 Emby 里没有 `num`（脚本也按名称找） |
+| `flutter build windows` 报 `No target "localemby"` | 删掉 `client\build\windows` 再编（程序改名后的旧 CMake 缓存） |
+| 本机编的 EmbyJav 导入页说「找不到导入工具」 | 第 5.8-① 最后的 `Copy-Item` 没做，或复制到的不是 `Release\tools\embyjav-tool\` |
 | 编 `quest_player` 卡在下载 | 没设 `JAVA_TOOL_OPTIONS`（第 3.2b 节）；或 `GRADLE_USER_HOME` 那个盘满了 |
 | 编 `quest_player` 报找不到 SDK | `ANDROID_HOME` 没设对，看 `flutter doctor -v` 的「Android SDK at」 |
 | 装试验播放器报 `INSTALL_FAILED_MISSING_SHARED_LIBRARY` | 它要 Quest 系统的 `libossdk.oculus.so`，只能装在 Quest 上，不能装在手机上 |
