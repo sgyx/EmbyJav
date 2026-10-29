@@ -1,6 +1,6 @@
 # 客户端结构与页面
 
-> 类别：client · 更新：2026-10-28（视觉改版「暗房画廊」） · 状态：P3-1、P3-2、P3-3 已实现（导航框架、首页、片库、作品详情、搜索、演员、厂牌、系列、标签整理、VR 专区、Quest 布局、DeoVR 跳转）；连真实 Emby 的界面验证和 Quest 实测未完成
+> 类别：client · 更新：2026-10-29（片库页顶部随滚动收起、保留筛选排序） · 状态：P3-1、P3-2、P3-3 已实现（导航框架、首页、片库、作品详情、搜索、演员、厂牌、系列、标签整理、VR 专区、Quest 布局、DeoVR 跳转）；连真实 Emby 的界面验证和 Quest 实测未完成
 
 ## 一图流
 
@@ -55,7 +55,7 @@ AppShell（ui/app_shell.dart）
 | `client/lib/player/vr_handoff.dart` | 把 VR 片交给 DeoVR / Skybox：本机 JSON 服务、DeoVR JSON 生成、跳转、标记已播放，见 `docs/client/playback.md`「Quest3 / VR」 |
 | `client/lib/ui/app_shell.dart` | `AppServices`（各页面共用的 client / store / repo，以及打开详情、搜索的方法）、导航框架、读库进度和失败重试 |
 | `client/lib/ui/home_page.dart` | 首页四块 |
-| `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序 |
+| `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序。往下滑整个顶部（搜索框、标题、筛选区）收起，往上滑一点筛选区浮回来（`PageScaffold` 的 `slivers` + `floating`）。筛选和排序存在所在路由的 `PageStorage` 里：切标签页时这个页面会被拆掉，切回来接着用；重启 App 回到默认 |
 | `client/lib/ui/work_detail_page.dart` | 顶部氛围光（`_Ambient`：同一张封面极小解码再拉大、渐隐进底色）；封面、资料（英文小标「厂牌 · 年份」、番号特大标题、标题、事实行 `_FactStrip`（厂牌 / 系列可点、发行、时长）、加大的播放按钮（继续 / 从头）、演员胶囊（可点）、版本切换（`Pill`）、`#` 标签）、分段列表（抬起的表面、大号序号 01/02，最宽 892）、同系列作品、同演员作品。窗口宽 ≥ 760 时左封面右资料，内容最宽 1280 |
 | `client/lib/ui/search_page.dart` | 输入即搜；顶部是和一级页面同款的胶囊输入框 |
 | `client/lib/ui/settings_page.dart` | 分组卡片（`SettingsGroup` / `SettingsRow`，最宽 720）：连接（服务器、更换地址）；片库（重新读取、标签整理、演员头像、图片缓存）；导入与维护（只在 Windows 上：导入与刮削、片库体检、备份）；外观（跟随系统 / 浅色 / 深色）；退出登录 |
@@ -77,7 +77,7 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/tag_review_page.dart` | 标签整理：把映射表套在当前片库上，列出合并、丢弃、不变的标签，开关「使用整理后的标签」 |
 | `client/lib/ui/theme.dart` | 视觉风格：`AppTokens`（深浅两套颜色、圆角、控件高度）和 `buildTheme`；`Glass`（毛玻璃，安卓 / Quest 上不模糊，见 `cheapGlass`）、`eyebrowStyle`（英文小标）；`themeModeSetting`（当前深浅色模式，全局 `ValueNotifier`） |
 | `client/lib/ui/side_nav.dart` | 宽屏侧栏：抬起一档的圆角面板，顶部字标 `BrandMark` + EmbyJav + 片库名，可收成图标条（收起时点字标展开）；悬停 / 选中只铺淡色，选中项图标用强调色 |
-| `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 英文小标 + 大标题，代替 AppBar；小标按标题查 `pageEyebrows`）、`SubpageBar`（二级页面顶部：返回按钮 + 标题或输入框）、`RoundIconButton`（毛玻璃圆钮）、`BackGlassButton`（返回：细左尖角）、`BrandMark`（字标）、`HoverLift`（作品卡片：悬停封面浮起、按下缩一下）、`EmptyHint`（空状态）、`FilterPanel` / `FilterDivider` / `SortButtons`（筛选区）、`InlineSearchField`、`GroupTile`、`WorkSliverGrid`、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
+| `client/lib/ui/widgets.dart` | 共用控件：`PageScaffold`（胶囊搜索 + 英文小标 + 大标题，代替 AppBar；小标按标题查 `pageEyebrows`；给 `slivers` 时顶部跟着内容滚，`floating` 往上滑一点就浮回来，用的是 `SliverFloatingHeader`，不用预先知道高度）、`SubpageBar`（二级页面顶部：返回按钮 + 标题或输入框）、`RoundIconButton`（毛玻璃圆钮）、`BackGlassButton`（返回：细左尖角）、`BrandMark`（字标）、`HoverLift`（作品卡片：悬停封面浮起、按下缩一下）、`EmptyHint`（空状态）、`FilterPanel` / `FilterDivider` / `SortButtons`（筛选区；数量和排序放得下时一行，放不下排序整排换到下一行，不再一行里从右往左滚，手机上「入库时间」被挡住过）、`InlineSearchField`、`GroupTile`、`WorkSliverGrid`、`SearchPill`、`HoverSurface`（悬停淡色外圈）、`Pill`（筛选胶囊）、`PosterCard`（竖版）、`WideCard`（横版）、`WorkGrid`、`CardRow`、`Section`、`PersonAvatar`、`NetImage`、时间格式化 |
 | `client/lib/ui/login_page.dart` | 登录兼「换地址」：服务器地址 + 用户名 + 密码（标签在输入框上方），预填上次的地址和用户名，最近用过的地址（最多 5 个）列成胶囊点一下就填上；`notice` 显示为什么来到这里。还留着令牌时密码可以不填，用原令牌在新地址上验证（在家内网地址 ↔ 在外面 Tailscale 地址来回切换） |
 | `client/lib/ui/player_page.dart` | **固定深色**（不跟随 App 设置，黑边旁边放浅色控件太刺眼）；`PlayerPart` 播放列表（多段片各段），每段一个播放会话，播完倒数接下一段；全屏；读写播放器偏好；`fromStart` 用于「从头播放」 |
 | `client/lib/ui/player_controls.dart` | `PlayerView`：画面 + 自己画的控制层（顶栏、`SeekBar`、底栏、倍速 / 字幕与音轨 / 字幕样式 / 画面与信息面板、提示、鼠标触屏键盘交互），见 `docs/client/playback.md`「播放页」 |
@@ -197,6 +197,7 @@ AppShell（ui/app_shell.dart）
 | `client/test/connection_test.dart` | 连不上时的异常和文案（不含 Socket 原文）、Emby 长堆栈只留第一行、换地址时带原令牌验证。要真的发网络请求，**不能和 testWidgets 放一个文件**（那会把 HttpClient 换成一律返回 400 的假实现） |
 | `client/test/login_page_test.dart` | 最近地址去重和排序；登录页显示原因、预填用户名、列出最近地址、点胶囊换地址 |
 | `client/test/import_tool_test.dart` | 客户端 → 真的 `backend/cli.py` → 假刮削：状态、预览、改番号、导入带进度、撤回、没设置文件夹的中文原因；设置 JSON 和导入工具对得上。要真的起进程，不和 testWidgets 放一起 |
+| `client/test/library_page_test.dart` | 片库页（手机 390 宽）：切走再切回来筛选和排序还在；排序每一项都完整在屏幕里；往下滑顶部收起、往上滑一点筛选区回来 |
 | `client/test/exit_guard_test.dart` | 安卓上返回：先交给 onBack（回首页），再提示，两秒内第二次才退出 |
 | `client/test/image_cache_test.dart` | 换地址缓存键不变、换图键变、没 tag 不缓存；第一次下载落盘、换地址直接读磁盘；要真的发网络请求，不和 testWidgets 放一起 |
 | `client/test/login_check_test.dart` | 连真实 Emby 用不存在的账号登录，期望 401（证明请求没被代理拦成 502）。不传 `--dart-define=EMBY=…` 时跳过 |

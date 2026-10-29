@@ -25,9 +25,28 @@ class LibraryBrowserPage extends StatefulWidget {
 }
 
 class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
-  WorkQuery _q = const WorkQuery();
+  WorkQuery _query = const WorkQuery();
 
   LibraryRepository get _repo => widget.services.repo;
+
+  /// 切到别的标签页时这个页面会被拆掉，筛选和排序存进所在路由的 PageStorage，切回来接着用
+  /// （以前每次切回来都重置成默认）。只在内存里，重启 App 回到默认。
+  String get _storageId => 'library-query:${widget.title}';
+
+  WorkQuery get _q => _query;
+  set _q(WorkQuery q) {
+    _query = q;
+    PageStorage.maybeOf(context)
+        ?.writeState(context, q, identifier: _storageId);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final saved = PageStorage.maybeOf(context)
+        ?.readState(context, identifier: _storageId);
+    if (saved is WorkQuery) _query = saved;
+  }
 
   void _toggle(WorkFlag f) {
     final flags = {..._q.flags};
@@ -103,70 +122,70 @@ class _LibraryBrowserPageState extends State<LibraryBrowserPage> {
               ],
             )
           : null,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FilterPanel(
-            count: '${works.length} 部符合',
-            filters: [
-              for (final f in flags)
-                Pill(
-                  label: f.label,
-                  selected: _q.flags.contains(f),
-                  onTap: () => _toggle(f),
-                ),
-              const FilterDivider(),
-              _dropdown(
-                label: '演员',
-                value: _q.actor,
-                options: _repo.actorOptions,
-                set: (v) => _q.copyWith(actor: () => v),
-              ),
-              _dropdown(
-                label: '厂牌',
-                value: _q.studio,
-                options: _repo.studioOptions,
-                set: (v) => _q.copyWith(studio: () => v),
-              ),
-              _dropdown(
-                label: '标签',
-                value: _q.tag,
-                options: _repo.tagOptions,
-                set: (v) => _q.copyWith(tag: () => v),
-              ),
-              _dropdown(
-                label: '年份',
-                value: _q.year?.toString(),
-                options: () => [for (final y in _repo.yearOptions()) ('$y', 0)],
-                set: (v) =>
-                    _q.copyWith(year: () => v == null ? null : int.parse(v)),
-              ),
-            ],
-            sort: SortButtons(
-              values: WorkSort.values,
-              label: (s) => s.label,
-              current: _q.sort,
-              descending: _q.descending,
-              onTap: _sort,
+      // 往下滑整个顶部收起，往上滑一点筛选区就回来
+      floating: FilterPanel(
+        count: '${works.length} 部符合',
+        filters: [
+          for (final f in flags)
+            Pill(
+              label: f.label,
+              selected: _q.flags.contains(f),
+              onTap: () => _toggle(f),
             ),
+          const FilterDivider(),
+          _dropdown(
+            label: '演员',
+            value: _q.actor,
+            options: _repo.actorOptions,
+            set: (v) => _q.copyWith(actor: () => v),
           ),
-          Expanded(
-            child: works.isEmpty
-                ? const EmptyHint(
-                    icon: Icons.filter_alt_off_outlined,
-                    text: '没有符合条件的作品',
-                  )
-                : WorkGrid(
-                    works: works,
-                    client: widget.services.client,
-                    onOpen: (w) async {
-                      await widget.services.openWork(context, w);
-                      if (mounted) setState(() {});
-                    },
-                  ),
+          _dropdown(
+            label: '厂牌',
+            value: _q.studio,
+            options: _repo.studioOptions,
+            set: (v) => _q.copyWith(studio: () => v),
+          ),
+          _dropdown(
+            label: '标签',
+            value: _q.tag,
+            options: _repo.tagOptions,
+            set: (v) => _q.copyWith(tag: () => v),
+          ),
+          _dropdown(
+            label: '年份',
+            value: _q.year?.toString(),
+            options: () => [for (final y in _repo.yearOptions()) ('$y', 0)],
+            set: (v) =>
+                _q.copyWith(year: () => v == null ? null : int.parse(v)),
           ),
         ],
+        sort: SortButtons(
+          values: WorkSort.values,
+          label: (s) => s.label,
+          current: _q.sort,
+          descending: _q.descending,
+          onTap: _sort,
+        ),
       ),
+      slivers: [
+        if (works.isEmpty)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: EmptyHint(
+              icon: Icons.filter_alt_off_outlined,
+              text: '没有符合条件的作品',
+            ),
+          )
+        else
+          WorkSliverGrid(
+            works: works,
+            client: widget.services.client,
+            onOpen: (w) async {
+              await widget.services.openWork(context, w);
+              if (mounted) setState(() {});
+            },
+          ),
+      ],
     );
   }
 }

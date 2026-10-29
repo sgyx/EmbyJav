@@ -92,24 +92,31 @@ const pageEyebrows = {
 
 /// 页面骨架：顶部一条胶囊搜索框和图标按钮，下面是大标题，再下面是内容。
 /// 不用 AppBar：标题跟内容一起排版，看起来不像模板程序。
+///
+/// 给 [slivers] 而不是 [body] 时，顶部跟着内容一起滚：往下滑整个顶部收起，
+/// 往上滑一点 [floating]（筛选区）就浮出来，不用滚回最上面（片库，手机上屏幕矮，筛选区占了快一半）。
 class PageScaffold extends StatelessWidget {
   const PageScaffold({
     super.key,
     required this.title,
-    required this.body,
+    this.body,
+    this.slivers,
+    this.floating,
     this.eyebrow,
     this.subtitle,
     this.onSearch,
     this.actions = const [],
     this.titleTrailing,
-  });
+  }) : assert((body == null) != (slivers == null));
 
   final String title;
 
   /// 大标题上方的英文小标（HOME、LIBRARY）。杂志式排版：小而疏的英文配大而密的中文。
   final String? eyebrow;
   final String? subtitle;
-  final Widget body;
+  final Widget? body;
+  final List<Widget>? slivers;
+  final Widget? floating;
   final VoidCallback? onSearch;
   final List<Widget> actions;
   final Widget? titleTrailing;
@@ -119,88 +126,120 @@ class PageScaffold extends StatelessWidget {
     final t = AppTokens.of(context);
     final pad = pagePadding(context);
     final eyebrow = this.eyebrow ?? pageEyebrows[title];
+    final header = <Widget>[
+      Padding(
+        padding: EdgeInsets.fromLTRB(pad, 12, pad - 6, 0),
+        child: Row(
+          children: [
+            // 手机上厂牌、系列是从片库推进来的，左上角要能返回
+            if (ModalRoute.of(context)?.canPop ?? false) ...[
+              const BackGlassButton(),
+              const SizedBox(width: 10),
+            ],
+            if (onSearch != null)
+              Expanded(child: SearchPill(onTap: onSearch!))
+            else
+              const Spacer(),
+            const SizedBox(width: 8),
+            ...actions,
+          ],
+        ),
+      ),
+      Padding(
+        // 滚动模式下筛选区自带 8 的上边距（浮在顶上时不贴边），这里少留 8
+        padding: EdgeInsets.fromLTRB(
+          pad,
+          22,
+          pad,
+          this.slivers == null ? 16 : 8,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (eyebrow != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6, left: 1),
+                      child: Text(
+                        eyebrow.toUpperCase(),
+                        maxLines: 1,
+                        style: eyebrowStyle(t),
+                      ),
+                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                      ),
+                      if (subtitle != null) ...[
+                        const SizedBox(width: 12),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Text(
+                            subtitle!,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: t.muted,
+                              fontFeatures: tabular,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            ?titleTrailing,
+          ],
+        ),
+      ),
+    ];
+    final slivers = this.slivers;
+    final floating = this.floating;
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(pad, 12, pad - 6, 0),
-              child: Row(
+        child: slivers == null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 手机上厂牌、系列是从片库推进来的，左上角要能返回
-                  if (ModalRoute.of(context)?.canPop ?? false) ...[
-                    const BackGlassButton(),
-                    const SizedBox(width: 10),
-                  ],
-                  if (onSearch != null)
-                    Expanded(child: SearchPill(onTap: onSearch!))
-                  else
-                    const Spacer(),
-                  const SizedBox(width: 8),
-                  ...actions,
+                  ...header,
+                  Expanded(child: body!),
                 ],
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(pad, 22, pad, 16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
+              )
+            : CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (eyebrow != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 6, left: 1),
-                            child: Text(
-                              eyebrow.toUpperCase(),
-                              maxLines: 1,
-                              style: eyebrowStyle(t),
-                            ),
-                          ),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineMedium,
-                              ),
-                            ),
-                            if (subtitle != null) ...[
-                              const SizedBox(width: 12),
-                              Padding(
-                                padding: const EdgeInsets.only(bottom: 6),
-                                child: Text(
-                                  subtitle!,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: t.muted,
-                                    fontFeatures: tabular,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: header,
                     ),
                   ),
-                  ?titleTrailing,
+                  if (floating != null)
+                    // 浮在网格上面时要有底色，不然边上透出底下的封面
+                    SliverFloatingHeader(
+                      child: ColoredBox(
+                        color: t.ground,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: floating,
+                        ),
+                      ),
+                    ),
+                  ...slivers,
                 ],
               ),
-            ),
-            Expanded(child: body),
-          ],
-        ),
       ),
     );
   }
@@ -1184,28 +1223,29 @@ class FilterPanel extends StatelessWidget {
             Wrap(spacing: 6, runSpacing: 6, children: filters),
             const SizedBox(height: 4),
           ],
-          Row(
+          // 放得下时数量在左、排序在右；手机上放不下，排序整排换到下一行，不再横向滚动藏掉一截
+          // （以前是一行里从右往左滚，手机上最左边的「入库时间」一进来就被挡住）。
+          // 字放得很大时一行也放不下，才在行内横向滚动，从左边开始
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                count,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: t.muted,
-                  letterSpacing: 0.2,
-                  fontFeatures: tabular,
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  count,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: t.muted,
+                    letterSpacing: 0.2,
+                    fontFeatures: tabular,
+                  ),
                 ),
               ),
-              const Spacer(),
               if (sort != null)
-                Flexible(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      reverse: true,
-                      child: sort,
-                    ),
-                  ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: sort,
                 ),
             ],
           ),

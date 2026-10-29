@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../platform.dart';
 import '../player/playback_session.dart';
 import 'player_prefs.dart';
 import 'theme.dart';
@@ -21,10 +22,16 @@ const _barHeight = 92.0;
 
 enum _Panel { none, speed, subtitle, subtitleStyle, settings }
 
+enum _Swipe { seek, brightness, volume }
+
+/// 左右滑满一屏宽跳多少。按片长比例算的话两小时的片轻轻一滑就是十几分钟，对不准；大跳用进度条。
+const _swipeSeekSpan = Duration(minutes: 3);
+
 /// 播放画面 + 自己画的控制层，交互按主流播放器来：
 ///
 /// - 鼠标：移动显示控制栏，停 2.5 秒自动隐藏（暂停时一直显示）；单击画面暂停 / 继续，双击全屏；滚轮调音量。
-/// - 触屏：点一下显示 / 隐藏控制栏；双击左右两侧后退 / 前进 10 秒（连点累加），双击中间暂停；长按 2 倍速。
+/// - 触屏：点一下显示 / 隐藏控制栏；双击左右两侧后退 / 前进 10 秒（连点累加），双击中间暂停；长按 2 倍速；
+///   左右滑动拖进度（松手才跳，和进度条一样），左半边上下滑调亮度（只有安卓）、右半边上下滑调音量。
 /// - 键盘：空格 / K 暂停，← → 10 秒（Shift 60 秒），↑ ↓ 音量，M 静音，F 全屏，Esc 退出全屏，
 ///   C 字幕开关，[ ] 倍速，Z X 字幕延迟，N 下一段。
 /// - 进度条：悬停显示时间，拖动时只移动滑块、松手才跳转（跳转一次约 0.6–1 秒，边拖边跳反而卡）。
@@ -100,6 +107,16 @@ class _PlayerViewState extends State<PlayerView> {
   /// 按 C 关掉字幕前用的是哪条，再按 C 恢复。
   VoidCallback? _restoreSubtitle;
 
+  /// 滑动手势：正在调什么、起手时的值、累计滑了多远、当前值（进度是目标位置的毫秒数）。
+  _Swipe? _swipe;
+  double _swipeFrom = 0;
+  double _swipeDelta = 0;
+  double _swipeValue = 0;
+
+  /// 窗口亮度（0–1）；null 表示这个平台调不了，左半边上下滑不响应。
+  double? _brightness;
+  bool _brightnessChanged = false;
+
   @override
   void initState() {
     super.initState();
@@ -132,10 +149,13 @@ class _PlayerViewState extends State<PlayerView> {
       });
     }
     _scheduleHide();
+    AppPlatform.brightness().then((v) => _brightness = v);
   }
 
   @override
   void dispose() {
+    // 亮度只在播放页里有效，回到别的页面还给系统
+    if (_brightnessChanged) AppPlatform.setBrightness(null);
     for (final s in _subs) {
       s.cancel();
     }
@@ -375,6 +395,86 @@ class _PlayerViewState extends State<PlayerView> {
     setState(() {});
   }
 
+  void _onSwipeStart(_Swipe? kind, DragStartDetails d) {
+    // 只认手指：鼠标拖动多半是想拖窗口，桌面上有键盘和进度条
+    if (kind == null || d.kind != PointerDeviceKind.touch) return;
+    final double from;
+    switch (kind) {
+      case _Swipe.seek:
+        if (_player.state.duration <= Duration.zero) return;
+        from = _player.state.position.inMilliseconds.toDouble();
+      case _Swipe.brightness:
+        final b = _brightness;
+        if (b == null) return;
+        from = b;
+      case _Swipe.volume:
+        from = _player.state.volume;
+    }
+    _singleTap?.cancel();
+    _hideTimer?.cancel();
+    setState(() {
+      _swipe = kind;
+      _swipeFrom = from;
+      _swipeValue = from;
+      _swipeDelta = 0;
+      // 控制栏让开，滑动时画面中间只留读数
+      if (_panel == _Panel.none) _visible = false;
+    });
+  }
+
+  /// 上下滑：左半边亮度、右半边音量。贴着上下边缘起手的多半是拉通知栏 / 回桌面，不接。
+  _Swipe? _verticalKind(DragStartDetails d, Size box) {
+    final pad = MediaQuery.paddingOf(context);
+    final y = d.localPosition.dy;
+    if (y < pad.top + 40 || y > box.height - pad.bottom - 40) return null;
+    return d.localPosition.dx < box.width / 2 ? _Swipe.brightness : _Swipe.volume;
+  }
+
+  void _onSwipeUpdate(DragUpdateDetails d, Size box) {
+    final kind = _swipe;
+    if (kind == null) return;
+    switch (kind) {
+      case _Swipe.seek:
+        _swipeDelta += d.delta.dx / box.width;
+        final dur = _player.state.duration.inMilliseconds;
+        final span = min(_swipeSeekSpan.inMilliseconds, dur);
+        setState(() {
+          _swipeValue = (_swipeFrom + _swipeDelta * span).clamp(0, dur).toDouble();
+        });
+      case _Swipe.brightness:
+        // 滑过画面高度的七成从最暗到最亮，不用滑满整屏
+        _swipeDelta -= d.delta.dy / (box.height * 0.7);
+        final v = (_swipeFrom + _swipeDelta).clamp(0.0, 1.0);
+        setState(() => _swipeValue = v);
+        _brightness = v;
+        _brightnessChanged = true;
+        AppPlatform.setBrightness(v);
+      case _Swipe.volume:
+        _swipeDelta -= d.delta.dy / (box.height * 0.7);
+        final v = (_swipeFrom + _swipeDelta * 100).clamp(0.0, 100.0);
+        setState(() => _swipeValue = v);
+        _setVolume(v);
+    }
+  }
+
+  void _onSwipeEnd({bool cancel = false}) {
+    final kind = _swipe;
+    if (kind == null) return;
+    setState(() => _swipe = null);
+    switch (kind) {
+      case _Swipe.seek:
+        if (!cancel && (_swipeValue - _swipeFrom).abs() >= 1000) {
+          _seekTo(Duration(milliseconds: _swipeValue.round()));
+        }
+      case _Swipe.brightness:
+        break;
+      case _Swipe.volume:
+        _setVolume(_swipeValue, save: true);
+    }
+    // 暂停时控制栏本来一直显示，滑完放回来
+    if (!_player.state.playing) _show(hide: false);
+  }
+
   void _onPointerSignal(PointerSignalEvent e) {
     if (e is PointerScrollEvent && _panel == _Panel.none) {
       _volumeBy(e.scrollDelta.dy < 0 ? 5 : -5);
@@ -507,6 +607,15 @@ class _PlayerViewState extends State<PlayerView> {
               onLongPressStart: (_) => _onLongPressStart(),
               onLongPressEnd: (_) => _onLongPressEnd(),
               onLongPressCancel: _onLongPressEnd,
+              onHorizontalDragStart: (d) => _onSwipeStart(_Swipe.seek, d),
+              onHorizontalDragUpdate: (d) => _onSwipeUpdate(d, box),
+              onHorizontalDragEnd: (_) => _onSwipeEnd(),
+              onHorizontalDragCancel: () => _onSwipeEnd(cancel: true),
+              onVerticalDragStart: (d) =>
+                  _onSwipeStart(_verticalKind(d, box), d),
+              onVerticalDragUpdate: (d) => _onSwipeUpdate(d, box),
+              onVerticalDragEnd: (_) => _onSwipeEnd(),
+              onVerticalDragCancel: () => _onSwipeEnd(cancel: true),
             ),
           ),
         ),
@@ -564,6 +673,8 @@ class _PlayerViewState extends State<PlayerView> {
             ),
           ),
         if (_touch) _centerButtons(st),
+        if (_swipe != null)
+          Center(child: IgnorePointer(child: _swipeReadout(st))),
         _topBar(context, t, pad),
         _bottomBar(context, t, pad, box),
         if (hold)
@@ -597,6 +708,97 @@ class _PlayerViewState extends State<PlayerView> {
         ],
         ?widget.overlay,
       ],
+    );
+  }
+
+  /// 滑动时画面中间的读数：进度显示目标时间和差多少，亮度 / 音量显示一条刻度。
+  Widget _swipeReadout(PlayerState st) {
+    final Widget body;
+    if (_swipe == _Swipe.seek) {
+      final target = Duration(milliseconds: _swipeValue.round());
+      final delta = Duration(milliseconds: (_swipeValue - _swipeFrom).round());
+      final hours = st.duration.inHours > 0;
+      body = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '${formatClock(target, forceHours: hours)} / ${formatClock(st.duration)}',
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              color: Colors.white,
+              fontFeatures: tabular,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${delta.isNegative ? '' : '+'}${formatClock(delta)}',
+            style: const TextStyle(
+              fontSize: 13,
+              color: Color(0xB3FFFFFF),
+              fontFeatures: tabular,
+            ),
+          ),
+        ],
+      );
+    } else {
+      final brightness = _swipe == _Swipe.brightness;
+      final level = brightness ? _swipeValue : _swipeValue / 100;
+      body = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            brightness
+                ? Icons.brightness_6_rounded
+                : level == 0
+                ? Icons.volume_off_rounded
+                : Icons.volume_up_rounded,
+            color: Colors.white,
+            size: 22,
+          ),
+          const SizedBox(width: 12),
+          Container(
+            width: 120,
+            height: 4,
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              color: const Color(0x4DFFFFFF),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: FractionallySizedBox(
+              widthFactor: level.clamp(0.0, 1.0),
+              heightFactor: 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 40,
+            child: Text(
+              '${(level * 100).round()}%',
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontSize: 13,
+                color: Colors.white,
+                fontFeatures: tabular,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xB3000000),
+        borderRadius: BorderRadius.circular(AppTokens.radiusFloating),
+      ),
+      child: body,
     );
   }
 

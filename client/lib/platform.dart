@@ -53,6 +53,26 @@ class AppPlatform {
         false;
   }
 
+  /// 播放页窗口亮度（0–1）。只有安卓有；其他平台、取不到时返回 null，播放页就不提供滑动调亮度。
+  static Future<double?> brightness() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _channel.invokeMethod<double>('brightness');
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  /// 只改本窗口亮度，不动系统设置；传 null 还给系统（离开播放页时）。
+  static Future<void> setBrightness(double? value) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod('setBrightness', {'value': value});
+    } on PlatformException {
+      // 调不了就算了，不影响播放
+    }
+  }
+
   /// 用系统浏览器打开网页（想要清单里的作品详情页、JavDB 搜索）。返回 false 表示打不开。
   /// Windows 用 rundll32 交给默认浏览器：它是窗口程序，不会像 `cmd /c start` 那样闪黑窗口。
   static Future<bool> openWeb(String url) async {
