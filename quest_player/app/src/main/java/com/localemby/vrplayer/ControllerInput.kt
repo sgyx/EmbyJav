@@ -11,8 +11,8 @@ import com.meta.spatial.toolkit.Transform
 import kotlin.math.asin
 import kotlin.math.atan2
 
-/** 手柄能触发的操作。 */
-enum class PadAction { Trigger, PlayPause, Back, SeekBack, SeekForward }
+/** 手柄能触发的操作。扳机单独走 `onTrigger`（要带上射线指着什么）。 */
+enum class PadAction { PlayPause, Back, SeekBack, SeekForward }
 
 /**
  * 摇杆上下的无级缩放：按住期间每帧报一次「这一帧按住了多少秒」（往上为正），松手报结束。
@@ -45,6 +45,12 @@ interface PadDrag {
  */
 class ControllerInput(
     private val onAction: (PadAction) -> Unit,
+    /**
+     * 扳机按下，带上那只手柄的射线这一刻指着的实体（没指着东西是 null）。PlayerActivity 据此判断是「点面板」
+     * 还是「收起面板」。以前靠「按下后 180 毫秒内面板有没有收到按下事件」猜，要等、也不保险；
+     * 照 PremiumMediaSample 的 PointerInfoSystem 直接做射线检测。
+     */
+    private val onTrigger: (Entity?) -> Unit,
     private val onDrag: PadDrag,
     private val onZoom: PadZoom,
 ) : SystemBase() {
@@ -83,6 +89,9 @@ class ControllerInput(
     for (entity in Query.where { has(Controller.id) }.eval()) {
       val c = entity.getComponent<Controller>()
       if (!c.isActive) continue
+      if (c.buttonState and c.changedButtons and (b.ButtonTriggerR or b.ButtonTriggerL) != 0) {
+        onTrigger(pointedAt(entity))
+      }
       state = state or c.buttonState
       changed = changed or c.changedButtons
       if (c.buttonState and (b.ButtonSqueezeL or b.ButtonSqueezeR) != 0 &&
@@ -92,7 +101,6 @@ class ControllerInput(
     }
     fun pressed(bits: Int) = state and changed and bits != 0
 
-    if (pressed(b.ButtonTriggerR or b.ButtonTriggerL)) onAction(PadAction.Trigger)
     if (pressed(b.ButtonA or b.ButtonX)) onAction(PadAction.PlayPause)
     if (pressed(b.ButtonB or b.ButtonY)) onAction(PadAction.Back)
 
@@ -133,6 +141,15 @@ class ControllerInput(
 
     drag(squeezing)
   }
+
+  /** 这只手柄的射线指着哪个实体（画面、字幕层不接射线，指着它们算没指着东西）。 */
+  private fun pointedAt(controller: Entity): Entity? =
+      try {
+        val pose = controller.getComponent<Transform>().transform
+        getScene().lineSegmentIntersect(pose.t, pose * Vector3(0f, 0f, RAY_LENGTH))?.entity
+      } catch (e: Exception) {
+        null
+      }
 
   /** 握持键按住时，手柄指向转了多少，画面就跟着转多少（4XVR 的「拖拽屏幕」）。 */
   private fun drag(squeezing: Entity?) {
@@ -178,6 +195,9 @@ class ControllerInput(
 
   companion object {
     private const val REBOUND_MS = 250L
+
+    /** 射线检测多远（米）：面板最远放几米，够用就行。 */
+    private const val RAY_LENGTH = 10f
 
     /** 方向向量的水平角（度），和 drag 里同一个约定，PlayerActivity 转画面时用。 */
     fun yawOf(v: Vector3): Float = Math.toDegrees(atan2(v.x, v.z).toDouble()).toFloat()

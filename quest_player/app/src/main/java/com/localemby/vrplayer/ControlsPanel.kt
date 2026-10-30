@@ -137,7 +137,7 @@ interface PlayerControls {
 
   fun exit()
 
-  /** 射线在面板上按下：扳机这一下是点按钮，不是收起面板。 */
+  /** 射线在面板上按下：算一次操作，推迟自动隐藏。点没点在面板上由 PlayerActivity.onTrigger 用射线检测判断。 */
   fun onPress()
 }
 
@@ -159,7 +159,7 @@ const val BUTTONS_HEIGHT_DP = 72
 const val CARD_WIDTH_DP = 340
 const val CARD_HEIGHT_DP = 440
 
-/** 每块面板的根：射线按下时告诉 PlayerActivity（扳机点在面板上不收面板）。只看不拦。 */
+/** 每块面板的根：射线按下时告诉 PlayerActivity（推迟自动隐藏）。只看不拦。 */
 private fun Modifier.reportPress(c: PlayerControls): Modifier =
     pointerInput(Unit) {
       awaitPointerEventScope {

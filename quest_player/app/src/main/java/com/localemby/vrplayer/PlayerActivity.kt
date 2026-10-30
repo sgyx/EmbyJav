@@ -29,7 +29,9 @@ import com.meta.spatial.core.Quaternion
 import com.meta.spatial.core.Query
 import com.meta.spatial.core.SpatialFeature
 import com.meta.spatial.core.Vector3
+import com.meta.spatial.core.SystemBase
 import com.meta.spatial.runtime.ReferenceSpace
+import com.meta.spatial.runtime.SessionState
 import com.meta.spatial.runtime.StereoMode
 import com.meta.spatial.toolkit.AppSystemActivity
 import com.meta.spatial.toolkit.AvatarAttachment
@@ -54,6 +56,8 @@ import com.meta.spatial.vr.VRFeature
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -120,9 +124,6 @@ class PlayerActivity : AppSystemActivity() {
   private var controlsVisible = true
   private var lastActivity = 0L
 
-  /** 射线最近一次在面板上按下的时间：扳机这一下点到了面板，就不收起面板。 */
-  private var lastPressMs = 0L
-
   /** 面板藏着时按一次 B 提示、两秒内再按才退出，免得误按就退出。 */
   private var backArmedUntil = 0L
 
@@ -141,12 +142,21 @@ class PlayerActivity : AppSystemActivity() {
     ui.vrZoom.value = prefs.vrZoom
     ui.subtitleSize.value = prefs.subtitleSize
     refreshVolume()
+    val bufferBytes = bufferBytes()
+    // 只记大小，方便实测时对照（docs/client/quest_vr_app.md 第 2.3 节）
+    Log.i(TAG, "堆上限 ${Runtime.getRuntime().maxMemory() / MB} MB，缓冲上限 ${bufferBytes / MB} MB")
     player =
         ExoPlayer.Builder(this)
-            // 高码率（8K 50–100 Mbps）走局域网：缓冲上限比默认大，跳转后攒 0.5 秒就开播（默认 2.5 秒，
-            // 用户觉得摇杆快进后「顿一下」，Skybox 是无缝接上的）
+            // 跳转后攒 0.5 秒就开播（默认 2.5 秒，用户觉得摇杆快进后「顿一下」，Skybox 是无缝接上的）。
+            // 时长上限之外一定要设字节上限：不设时默认约 144 MB，100 Mbps 的片只够 11 秒左右，
+            // 15–40 秒的时长设置根本到不了（看 media3 1.4.1 的 DefaultLoadControl 源码确认的）。
+            // 字节上限优先（prioritizeTime = false）：1.4.1 里按时间优先不看堆余量，可能撑爆内存
             .setLoadControl(
-                DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 40_000, 500, 1_000).build())
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(20_000, 40_000, 500, 1_000)
+                    .setTargetBufferBytes(bufferBytes)
+                    .setPrioritizeTimeOverSizeThresholds(false)
+                    .build())
             .build()
     // 跳到最近的关键帧，不解码到精确位置：快进快退 10 秒差一两秒没关系，换来跳转快得多
     player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
@@ -186,6 +196,7 @@ class PlayerActivity : AppSystemActivity() {
     systemManager.registerSystem(
         ControllerInput(
             onAction = { action -> main.post { onPad(action) } },
+            onTrigger = { hit -> main.post { onTrigger(hit) } },
             onDrag =
                 object : PadDrag {
                   override fun dragStart() {
@@ -234,6 +245,9 @@ class PlayerActivity : AppSystemActivity() {
     reporter?.stop(player.currentPosition)
     request = req
     reporter = EmbyReporter(req)
+    stoppedInBackground = false
+    pausedBySystem = false
+    heldByUnmount = false
     // 这部片以前在这里换过投影，就用换过的（标签判断不准的片不用每次再换）
     projection = prefs.projectionOf(req.title) ?: req.projection
     subtitlesOff = false
@@ -273,11 +287,17 @@ class PlayerActivity : AppSystemActivity() {
       showVideo()
       loadSegment(req.startIndex.coerceIn(0, req.segments.lastIndex), req.startTicks / 10_000)
     }
-    // 头的位置要等第一帧以后才有，晚一点再摆一次
-    scope.launch {
-      delay(800)
-      recenter()
+    // 头的位置第一帧以后才有：等读到了再摆（PremiumMediaSample 的 HeadCheckerSystem 写法），
+    // 以前是固定等 0.8 秒，慢的时候摆在原点。读不到（没追踪时也许一直是 0）就 3 秒后照摆
+    var placed = false
+    val placeOnce = {
+      if (!placed) {
+        placed = true
+        recenter()
+      }
     }
+    systemManager.registerSystem(HeadReady { main.post(placeOnce) })
+    main.postDelayed(placeOnce, 3_000)
     startTicking()
   }
 
@@ -431,10 +451,102 @@ class PlayerActivity : AppSystemActivity() {
         override fun exit() = exitToEmbyJav()
 
         override fun onPress() {
-          lastPressMs = SystemClock.uptimeMillis()
           touch()
         }
       }
+
+  // ── 系统事件：系统菜单、摘头显、退到后台、长按 Meta 键 ──────────────
+  // 2026-10-30 以前一个都没接：开系统菜单、摘下头显时视频接着播，进度也接着报（docs/client/quest_vr_app.md 第 3.1 节）。
+  // 做法照官方 MediaPlayerSample（onSessionStateChanged）和 PremiumMediaSample（摘头显、onVRPause、onRecenter）。
+
+  /** 被系统菜单 / 弹窗暂停前是不是在播：菜单关掉后只在这种情况下接着播。 */
+  private var pausedBySystem = false
+
+  /** 摘下头显时暂停的：戴回来不自动接着播（人可能已经走开或睡着了），亮出面板等用户按。 */
+  private var heldByUnmount = false
+
+  /** 退到后台时报过 Stopped（Emby 据此存下位置），回来要重新报 Playing。 */
+  private var stoppedInBackground = false
+
+  override fun onSessionStateChanged(state: SessionState) {
+    super.onSessionStateChanged(state)
+    Log.i(TAG, "会话状态 $state")
+    main.post {
+      when (state) {
+        // 按 Meta 键开系统菜单、「追踪丢失」这类系统弹窗：应用还看得见但收不到手柄，视频不该自己往下播
+        SessionState.VISIBLE -> {
+          if (player.playWhenReady) {
+            pausedBySystem = true
+            player.pause()
+          }
+        }
+        SessionState.FOCUSED -> {
+          if (pausedBySystem && !heldByUnmount) player.play()
+          pausedBySystem = false
+        }
+        else -> {}
+      }
+    }
+  }
+
+  override fun onHMDUnmounted() {
+    super.onHMDUnmounted()
+    Log.i(TAG, "摘下头显")
+    main.post {
+      heldByUnmount = true
+      player.pause()
+    }
+  }
+
+  override fun onHMDMounted() {
+    super.onHMDMounted()
+    Log.i(TAG, "戴上头显")
+    main.post {
+      if (!heldByUnmount) return@post
+      heldByUnmount = false
+      pausedBySystem = false
+      if (request != null) {
+        showControls()
+        hint("已暂停，按 A 继续")
+      }
+    }
+  }
+
+  /** 退到后台（回 Quest 主页、切到别的应用）：暂停并报 Stopped，Emby 存下位置；进程在后台被关掉也不丢进度。 */
+  override fun onVRPause() {
+    super.onVRPause()
+    Log.i(TAG, "退到后台")
+    main.post {
+      if (!::player.isInitialized) return@post
+      player.pause()
+      if (reporter != null && request != null && !stoppedInBackground) {
+        reporter?.stop(player.currentPosition)
+        stoppedInBackground = true
+      }
+    }
+  }
+
+  override fun onVRReady() {
+    super.onVRReady()
+    Log.i(TAG, "回到前台")
+    main.post {
+      if (!stoppedInBackground) return@post
+      stoppedInBackground = false
+      val seg = request?.segments?.getOrNull(segmentIndex) ?: return@post
+      // 重新开一轮 Playing → Progress → Stopped；暂停着，等用户按播放
+      reporter?.start(seg, player.currentPosition)
+      reporter?.progress(player.currentPosition, paused = true, event = "pause")
+      showControls()
+    }
+  }
+
+  /** 长按 Meta 键（或系统自己）重置朝向：画面、面板摆回眼前。没追踪（3DoF）时画面会慢慢漂，只能靠它拉回来。 */
+  override fun onRecenter(isUserInitiated: Boolean) {
+    super.onRecenter(isUserInitiated)
+    Log.i(TAG, "系统重置视角（${if (isUserInitiated) "用户长按 Meta 键" else "系统自己"}）")
+    // 系统先换参考空间，头的新位置下一帧才读得到，稍等一下再摆
+    main.postDelayed({ if (sceneReady) recenter() }, 150)
+  }
 
   // ── 手柄 ────────────────────────────────────────────────────
 
@@ -442,22 +554,26 @@ class PlayerActivity : AppSystemActivity() {
     // 查手柄问题用（「放大闪一下」这类，要知道到底触发了什么），不含令牌和地址
     Log.i(TAG, "手柄 $action")
     when (action) {
-      PadAction.Trigger -> {
-        // 面板藏着：叫出来。面板开着：等一下看这一下有没有点到面板（面板的按下事件和手柄按键不是同一时刻到），
-        // 没点到就收起（4XVR、Skybox 都是扳机管面板显隐）
-        if (!controlsVisible) {
-          showControls()
-        } else {
-          val pressedAt = SystemClock.uptimeMillis()
-          main.postDelayed({ if (controlsVisible && lastPressMs < pressedAt - 200) hideControls() }, 180)
-        }
-      }
       PadAction.PlayPause -> {
         controls.togglePlay()
         if (!controlsVisible) hint(if (player.playWhenReady) "继续" else "暂停")
       }
       PadAction.Back -> back()
       PadAction.SeekBack, PadAction.SeekForward -> stickSeek(if (action == PadAction.SeekBack) -1 else 1)
+    }
+  }
+
+  /**
+   * 扳机（4XVR、Skybox 都是扳机管面板显隐）：面板藏着就叫出来；面板开着、射线指着我们的面板，是在点按钮，
+   * 交给面板自己处理；指着别处就收起。[hit] 是按下那一刻射线指着的实体。
+   */
+  private fun onTrigger(hit: Entity?) {
+    val onPanel = hit != null && (hit == barEntity || hit == buttonsEntity || hit == cardEntity)
+    Log.i(TAG, "手柄 扳机（${if (onPanel) "点在面板上" else if (hit == null) "没指着东西" else "指着别的"}）")
+    when {
+      !controlsVisible -> showControls()
+      !onPanel -> hideControls()
+      else -> touch()
     }
   }
 
@@ -539,15 +655,18 @@ class PlayerActivity : AppSystemActivity() {
     lastActivity = SystemClock.uptimeMillis()
   }
 
-  /** 叫出面板：摆到现在看的方向（转过头后不用回头找面板），只取水平朝向，和 Skybox 一样不跟着歪头。 */
+  /**
+   * 叫出面板：摆到现在看的方向（转过头后不用回头找面板）。坐着时只取水平朝向，和 Skybox 一样不跟着歪头；
+   * 躺着（抬头超过 [LYING_PITCH_DEG]）时照视线摆，不然面板在脚那头的墙上看不到——这是 Skybox 被用户骂了多年的地方。
+   */
   private fun showControls() {
     touch()
     if (controlsVisible) return
     controlsVisible = true
     headPose()?.let { head ->
-      val look = head.forward().normalize()
-      val flat = Vector3(look.x, 0f, look.z)
-      if (flat.length() > 0.01f) placeControls(head.t, flat.normalize(), Vector3(0f, 1f, 0f))
+      val (f, tilt) = gaze(head)
+      val (dir, up) = frame(f, tilt)
+      placeControls(head.t, dir, up)
     }
     barEntity?.setComponent(Visible(true))
     buttonsEntity?.setComponent(Visible(true))
@@ -726,26 +845,54 @@ class PlayerActivity : AppSystemActivity() {
   private fun aspectOf(seg: PlayRequest.Segment): Float =
       if (seg.width > 0 && seg.height > 0) seg.width.toFloat() / seg.height else 16f / 9f
 
-  /** 摆正：以现在头的位置和水平朝向为基准，角度归零（躺着看用系统的长按 Meta 键重置，4XVR 也交给系统了）。 */
+  /**
+   * 摆正：以现在头的位置和朝向为基准。坐着角度归零；躺着（抬头超过 [LYING_PITCH_DEG]）画面转到视线方向，
+   * 关灯躺床上、没开系统「躺着使用应用」时也能用。开了那个系统模式时坐标系已经转过 90°，这里读到的抬头角度接近 0，照坐着处理。
+   */
   private fun recenter() {
     val head = headPose() ?: return
-    val look = head.forward().normalize()
-    val flat = Vector3(look.x, 0f, look.z)
-    anchorForward = if (flat.length() > 0.01f) flat.normalize() else anchorForward
+    val (f, tilt) = gaze(head)
+    anchorForward = f
     anchor = head.t
-    tiltDeg = 0f
-    ui.tilt.value = 0f
+    tiltDeg = tilt
+    ui.tilt.value = tilt
+    Log.i(TAG, "摆正：倾角 ${tilt.roundToInt()}°")
     layout()
+  }
+
+  /**
+   * 视线换成「水平朝向 + 上下角度」：抬头 / 低头不到 [LYING_PITCH_DEG] 当作 0。
+   * 几乎正对天花板时视线的水平分量太小、方向乱跳，改用头顶方向反推（头顶朝北、看天花板，画面上沿就朝北）。
+   */
+  private fun gaze(head: Pose): Pair<Vector3, Float> {
+    val look = head.forward().normalize()
+    val pitch = Math.toDegrees(asin(look.y.coerceIn(-1f, 1f).toDouble())).toFloat()
+    val tilt = if (abs(pitch) > LYING_PITCH_DEG) pitch.coerceIn(-45f, 90f) else 0f
+    val flatLook = Vector3(look.x, 0f, look.z)
+    val up = head.up()
+    val flatUp = Vector3(up.x, 0f, up.z) * (if (pitch > 0) -1f else 1f)
+    val f =
+        when {
+          flatLook.length() > 0.2f -> flatLook.normalize()
+          flatUp.length() > 0.01f -> flatUp.normalize()
+          else -> anchorForward
+        }
+    return f to tilt
+  }
+
+  /** 水平朝向 [f] 往上转 [tiltDeg] 度后的「前」和「上」。 */
+  private fun frame(f: Vector3, tiltDeg: Float): Pair<Vector3, Vector3> {
+    val t = Math.toRadians(tiltDeg.toDouble())
+    val worldUp = Vector3(0f, 1f, 0f)
+    val dir = (f * cos(t).toFloat() + worldUp * sin(t).toFloat()).normalize()
+    val up = (worldUp * cos(t).toFloat() - f * sin(t).toFloat()).normalize()
+    return dir to up
   }
 
   /** 按基准、上下角度、平面屏幕的距离和大小，摆画面、字幕层、控制面板。 */
   private fun layout() {
     val center = anchor ?: return
-    val t = Math.toRadians(tiltDeg.toDouble())
-    val worldUp = Vector3(0f, 1f, 0f)
-    val f = anchorForward
-    val dir = (f * cos(t).toFloat() + worldUp * sin(t).toFloat()).normalize()
-    val up = (worldUp * cos(t).toFloat() - f * sin(t).toFloat()).normalize()
+    val (dir, up) = frame(anchorForward, tiltDeg)
     val rot = Quaternion.lookRotation(dir, up)
 
     if (projection == Projection.Flat) {
@@ -848,17 +995,7 @@ class PlayerActivity : AppSystemActivity() {
     ui.battery.value = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
   }
 
-  private fun headPose(): Pose? =
-      try {
-        Query.where { has(AvatarAttachment.id) }
-            .filter { isLocal() and by(AvatarAttachment.typeData).isEqualTo("head") }
-            .eval()
-            .firstOrNull()
-            ?.getComponent<Transform>()
-            ?.transform
-      } catch (e: Exception) {
-        null
-      }
+  private fun headPose(): Pose? = localHeadPose()
 
   /** 退出：报 Stopped，回到 EmbyJav。EmbyJav 回来后会重新从 Emby 读进度（Emby 是唯一数据源）。 */
   private fun exitToEmbyJav() {
@@ -904,5 +1041,41 @@ class PlayerActivity : AppSystemActivity() {
     private const val VR_ZOOM_PER_SECOND = 0.3f
     private const val SPHERE_RADIUS = 300f
     private const val EMBYJAV_PACKAGE = "com.localemby.localemby"
+
+    /** 抬头 / 低头超过多少度算躺着（或半躺），面板和画面照视线摆。第一版播放器用过同样的 25°。 */
+    private const val LYING_PITCH_DEG = 25f
+
+    private const val MB = 1024L * 1024
+
+    /**
+     * 缓冲字节上限：256 MB（100 Mbps 约 20 秒），但不超过堆的一半，免得 Quest 给的堆比预想的小时撑爆内存。
+     * 数值是起点，要在 Quest 上实测（docs/client/quest_vr_app.md 第 2.3 节）。
+     */
+    private fun bufferBytes(): Int =
+        minOf(256 * MB, Runtime.getRuntime().maxMemory() / 2).toInt()
+  }
+}
+
+/** 本机头的位姿（还没有第一帧时是原点）。 */
+private fun localHeadPose(): Pose? =
+    try {
+      Query.where { has(AvatarAttachment.id) }
+          .filter { isLocal() and by(AvatarAttachment.typeData).isEqualTo("head") }
+          .eval()
+          .firstOrNull()
+          ?.getComponent<Transform>()
+          ?.transform
+    } catch (e: Exception) {
+      null
+    }
+
+/** 等头的位置读到了（不再是原点）回调一次，然后把自己注销。照 PremiumMediaSample 的 HeadCheckerSystem（MIT 许可）。 */
+private class HeadReady(private val onReady: () -> Unit) : SystemBase() {
+  override fun execute() {
+    val t = localHeadPose()?.t ?: return
+    if (t.x != 0f || t.y != 0f || t.z != 0f) {
+      systemManager.unregisterSystem(HeadReady::class)
+      onReady()
+    }
   }
 }

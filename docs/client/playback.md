@@ -111,6 +111,10 @@ EmbyJav VR → VrHandoff.playInVrPlayer：每段取 PlaybackInfo，连同服务�
 | 4XVR 自己连 Emby 是另一条路 | 2026-10-29 用户实测：4XVR 内置的 Emby 客户端**会把进度报回 Emby**。不经过 EmbyJav，找片在 4XVR 里 |
 | DeoVR 不用了 | 用户觉得除了多段片单都不好用；它的 `deovr://` + 本机 JSON 服务、片单代码 2026-10-30 删了 |
 
+- **EmbyJav VR 遇到系统事件时怎么上报**（2026-10-30 加，`quest_player/…/PlayerActivity.kt` 的「系统事件」一节，待 Quest 实测）：
+  按 Meta 键开系统菜单、「追踪丢失」弹窗 → 暂停（报 Progress `IsPaused`），关掉后原来在播就接着播；
+  摘下头显 → 暂停，戴回来不自动播、亮出面板；退到后台 → 暂停并报 **Stopped**（进程在后台被关掉也不丢位置），
+  回到前台重新报 Playing 再报一次暂停的 Progress。仍是 Playing → Progress → Stopped 一轮一轮的，每轮 Stopped 只报一次。
 - 系统能力在 `client/lib/platform.dart`（Dart）和 `client/android/app/src/main/kotlin/com/localemby/localemby/MainActivity.kt`（Kotlin，方法通道 `embyjav/platform`）：
   `deviceInfo`（认 Quest）、`isInstalled`、`launch`。没引第三方插件。`AndroidManifest.xml` 的 `<queries>` 声明了三个播放器的包名（Android 11 起不声明就查不到）。
 - 实测过（2026-10-29）：EmbyJav VR 能播、进度报回 Emby；4XVR 冷启动能直接播、带标记后 180° 正常；普通片交给 Skybox 正常播放；

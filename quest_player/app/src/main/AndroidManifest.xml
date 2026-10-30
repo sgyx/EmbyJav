@@ -11,7 +11,12 @@
     horizonos:minSdkVersion="69"
     horizonos:targetSdkVersion="69"
   />
-  <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" />
+  <!--
+    required="false"：声明没有头部追踪（3DoF）也能跑。关灯后 Quest 3 的 6DoF 一定会丢，用户要躺床上关灯看
+    （docs/client/quest_vr_app.md 第 2.4、5 节）；写 true 时系统可能要求先打开追踪才让启动（Skybox 2.0.1 就因此关灯不能用）。
+    不能删掉这一条：没有它系统可能按老应用的兼容模式处理。上架商店才要求写 true，我们是侧载自用。
+  -->
+  <uses-feature android:name="android.hardware.vr.headtracking" android:version="1" android:required="false" />
   <uses-permission android:name="android.permission.INTERNET" />
   <!-- 要能查到、打开 EmbyJav（Android 11 起的包可见性），播完回到它 -->
   <queries>
@@ -20,6 +25,7 @@
 
   <application
     android:allowBackup="false"
+    android:largeHeap="true"
     android:label="EmbyJav VR"
     android:usesCleartextTraffic="true"
   >
@@ -28,6 +34,7 @@
     <!--
       configChanges 必须写：Horizon OS v85 起沉浸 Activity 不写会在 1 秒左右被关掉。
       usesCleartextTraffic：Emby 在内网 / Tailscale 上走 http。
+      largeHeap：ExoPlayer 的缓冲放在 Java 堆里，8K 高码率要几百 MB（PlayerActivity 的 bufferBytes）。
     -->
     <activity
       android:name=".PlayerActivity"
