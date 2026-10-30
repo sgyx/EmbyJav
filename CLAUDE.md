@@ -57,7 +57,7 @@
 | `backend/` | 导入工具：`cli.py` 命令行入口，`importer/` 番号识别、预览、执行与撤回、片库体检，`javsp/` 刮削，`tests/` 单测，`embyjav-tool.spec` 打包配置 | ✅ |
 | `backend/.venv/` | 开发用的 Python 虚拟环境（`requirements.txt`） | ❌ |
 | `client/lib/backend/` | 客户端的导入设置、运行导入工具（只在 Windows 上用） | ✅ |
-| `packaging/`、`.github/workflows/`、`CHANGELOG.md` | Windows 安装程序（Inno Setup）、三平台打包与发布流程、发布页说明脚本、更新日志 | ✅ |
+| `packaging/`、`.github/workflows/`、`CHANGELOG.md` | Windows 安装程序（Inno Setup）、应用图标原图和生成脚本（`packaging/icons/`）、三平台打包与发布流程、发布页说明脚本、更新日志 | ✅ |
 | `_secrets/` | 安卓发布签名的密钥和要填进 GitHub Secrets 的值 | ❌ |
 | `docs/` | 方案文档 + AI 知识库 | ✅ |
 | `_ref/` | 参考仓库（peach、JavSP fork） | ❌ |

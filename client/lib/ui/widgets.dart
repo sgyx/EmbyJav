@@ -428,42 +428,62 @@ class SubpageBar extends StatelessWidget {
   }
 }
 
-/// 字标：香槟金圆角方块里的 EJ。侧栏、登录页、启动页共用。
+/// 字标：和应用图标一样的墨黑圆角方块 + 金色胶片 C（packaging/icons/src/embyjav-small.svg）。
+/// 侧栏、登录页、启动页共用。直接画路径而不放图片：不加依赖，任何大小都清晰。
 class BrandMark extends StatelessWidget {
   const BrandMark({super.key, this.size = 30});
 
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    final t = AppTokens.of(context);
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.3),
-        gradient: LinearGradient(
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: const CustomPaint(painter: _BrandMarkPainter()),
+  );
+}
+
+class _BrandMarkPainter extends CustomPainter {
+  const _BrandMarkPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final box = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(s * 0.24),
+    );
+    canvas.drawRRect(box, Paint()..color = const Color(0xFF090909));
+    // 简化版图标的路径，原图画布 256；主体略偏下，挪回正中
+    canvas.save();
+    canvas.scale(s / 256);
+    canvas.translate(128 - 134, 128 - 151);
+    final c = Path()
+      ..moveTo(42, 149)
+      ..cubicTo(53, 88, 109, 55, 166, 65)
+      ..cubicTo(201, 71, 227, 95, 234, 126)
+      ..lineTo(207, 137)
+      ..cubicTo(198, 111, 176, 97, 151, 94)
+      ..cubicTo(112, 90, 81, 114, 74, 150)
+      ..cubicTo(67, 184, 87, 206, 122, 208)
+      ..cubicTo(156, 210, 184, 190, 192, 161)
+      ..lineTo(220, 171)
+      ..cubicTo(207, 228, 159, 254, 111, 246)
+      ..cubicTo(56, 237, 34, 195, 42, 149)
+      ..close();
+    canvas.drawPath(
+      c,
+      Paint()
+        ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color.lerp(t.accent, Colors.white, 0.18)!,
-            Color.lerp(t.accent, Colors.black, 0.22)!,
-          ],
-        ),
-      ),
-      child: Text(
-        'EJ',
-        style: TextStyle(
-          fontSize: size * 0.4,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.6,
-          color: t.onAccent,
-          height: 1,
-        ),
-      ),
+          colors: [Color(0xFFF7E6B1), Color(0xFFB8843D), Color(0xFFFFF0C3)],
+        ).createShader(const Rect.fromLTWH(34, 55, 200, 193)),
     );
+    canvas.restore();
   }
+
+  @override
+  bool shouldRepaint(_BrandMarkPainter oldDelegate) => false;
 }
 
 /// 空状态：一个淡色图标加一行说明，居中。

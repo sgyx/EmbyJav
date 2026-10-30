@@ -30,6 +30,7 @@
     android:allowBackup="false"
     android:largeHeap="true"
     android:label="EmbyJav VR"
+    android:icon="@mipmap/ic_launcher"
     android:usesCleartextTraffic="true"
   >
     <meta-data android:name="com.oculus.supportedDevices" android:value="all" />

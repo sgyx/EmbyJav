@@ -58,6 +58,9 @@ cd client
 # 连真实 Emby 的直连检查（应得到 401，而不是代理返回的 502）
 ~/flutter-sdks/flutter/bin/flutter test test/login_check_test.dart --dart-define=EMBY=http://<地址>:8096
 
+# 应用图标：换了 packaging/icons/src/ 的 SVG 后重新生成各平台的图标文件（Mac、Windows .ico、安卓、Quest 播放器）
+swift packaging/icons/make_icons.swift    # 在仓库根目录跑
+
 # Quest 试验播放器（Gradle 不读 HTTP_PROXY，要用 JAVA_TOOL_OPTIONS 走代理，见 pitfalls.md）
 cd quest_player
 echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties    # 第一次

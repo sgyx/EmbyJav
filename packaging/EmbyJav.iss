@@ -23,6 +23,9 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayName=EmbyJav
+; 安装程序和「添加或删除程序」里显示的图标，和客户端程序共用一个 .ico（packaging/icons/make_icons.swift 生成）
+SetupIconFile=..\client\windows\runner\resources\app_icon.ico
+UninstallDisplayIcon={app}\EmbyJav.exe
 
 [Languages]
 Name: "default"; MessagesFile: "compiler:Default.isl"

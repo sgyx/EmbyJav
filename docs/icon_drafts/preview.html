@@ -22,11 +22,14 @@
 <p class="note">只是把方向画出来看看效果，不是定稿。每行：Mac 圆角方形（180）· 安卓圆形裁切（120）· 64 / 32 / 16 · 和 VR 版并排（Quest 应用库里两个图标挨着）。</p>
 <div id="rows"></div>
 <script>
+  // 前四个从功能取意（主推）；A、D 是字母类，用户不倾向（名字只是项目代号）
   const drafts = [
-    ['a_monogram', 'A 字标精修', 'E 的竖笔延伸成 J 的弯钩', 'a_monogram_vr'],
     ['b_frame_glow', 'B 画框里的光', '竖版画框里一团暖光', 'b_frame_glow_vr'],
+    ['e_poster_wall', 'E 海报墙', '三张海报并排，中间金色', 'e_poster_wall_vr'],
+    ['f_bookmark', 'F 续播书签', '海报右上角夹金色书签', 'f_bookmark_vr'],
     ['c_darkroom_light', 'C 暗房安全灯', '地平线上升起半个金色圆', 'c_darkroom_light_vr'],
-    ['d_masthead', 'D 番号刊头', '纸白底大字 EJ + 金点', null],
+    ['a_monogram', 'A 字标（备选）', 'E 的竖笔延伸成 J 的弯钩', 'a_monogram_vr'],
+    ['d_masthead', 'D 刊头（备选）', '纸白底大字 EJ + 金点', null],
   ];
   const rows = document.getElementById('rows');
   for (const light of [false, true]) {
