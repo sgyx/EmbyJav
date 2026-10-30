@@ -284,6 +284,35 @@ Quest 没有能跑沉浸应用的模拟器（Meta Spatial Simulator 只支持 2D
 
 ---
 
+## 7.5 装进正式应用库（私有发布渠道）
+
+adb 装的应用在 Quest 应用库里只出现在「未知来源」（最近的系统版本里这一栏还时有时无）。用户 2026-10-30 想让它进正式应用库，定的做法：**不公开上架，传到 Meta 开发者后台的私有发布渠道（ALPHA），只邀请自己的账号**。公开上架要完整审核，用途也和 Meta 的内容政策冲突，不做。
+
+依据（Meta 文档）：非正式渠道的包上传后不自动送审，点了「提交审核」才审；私有渠道只有收到邀请的人看得到，被邀请的人要满 18 岁；但 **ALPHA 包也要符合正式包的打包要求**（[发布渠道](https://developers.meta.com/horizon/resources/publish-release-channels)、[清单要求](https://developer.oculus.com/resources/publish-mobile-manifest)）。
+
+包上已经做的（分支 `quest-alpha-channel`）：
+
+| 要求 | 怎么做的 |
+|---|---|
+| 签名固定 | `quest_player/key.properties`（不提交）指向密钥，路径相对 `quest_player/`。没有它时退回调试签名，只能 adb 自己装、不能上传。**签名传上去以后就不能换** |
+| 版本号每次变大 | `versionCode` = 提交数（`git rev-list --count HEAD`），`versionName` = `0.1.<提交数>`。同一个提交传第二次会被拒，先提交再编；要指定时 `-PversionCode=N` |
+| `installLocation="auto"` | 清单里加了（不写等于 internalOnly，会被拒） |
+| 不可调试 | release 包本来就是 |
+
+**最没把握的一条**：清单里 `android.hardware.vr.headtracking` 写的是 `required="false"`（为了关灯、没有追踪也能启动，第 2.4、5 节）。公开上架要求 `true`，ALPHA 上传检查认不认 `false` 不知道。先按 `false` 传；被拒的话再定是改 `true`（关灯能不能用就没保证），还是继续 adb 装、把应用固定到任务栏。
+
+步骤：
+
+1. **密钥**（电脑上）：`quest_player/key.properties` 写四行 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`。用哪把密钥待用户定（`docs/QA_PENDING.md`）。
+2. **编包**：照常 `./gradlew assembleRelease`，先提交再编。用 `aapt2 dump badging` 看 `versionCode`、`install-location:'auto'`，`apksigner verify --print-certs` 看签名是不是那把密钥。
+3. **建应用**（用户在 developers.meta.com/horizon 后台点）：新建 Quest 应用。后台里的名字起中性的，不带 Jav 之类的字眼（私有渠道不审，但上传的东西受 Meta 条款约束）；头显里显示的名字以 APK 的 `android:label` 为准。
+4. **上传**：Meta Quest Developer Hub（App Distribution，拖 APK，渠道选 ALPHA），或命令行 `ovr-platform-util`（要应用 ID 和应用密钥，参数用前看它的帮助）。**不要点「提交审核」**。
+5. **邀请自己**：ALPHA 渠道的用户里加自己 Meta 账号的邮箱，邮件里接受邀请。
+6. **头显上换装**：先**卸载** adb 装的版本（签名不同，不能覆盖；头显里的登录和设置会丢，要重新登录），再从商店或应用库安装。之后发新版：提交、编包、传 ALPHA，头显自动更新。
+7. 换成商店装以后，adb 再装同一个包名也要同一把密钥签的包，不然一样要先卸载。
+
+---
+
 ## 8. 主要来源
 
 Meta 官方：

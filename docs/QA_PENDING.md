@@ -9,6 +9,13 @@
 
 ## 待确认
 
+### [2026-10-30] EmbyJav VR 传私有发布渠道：两件要定的
+
+流程在 `docs/client/quest_vr_app.md`「装进正式应用库」，包上的改动在分支 `quest-alpha-channel`。
+
+1. **用哪把密钥签**：沿用安卓版 EmbyJav 的 `_secrets/embyjav-release.jks`（已经存在 GitHub Secrets 里有备份；但这台 Windows 上没有 `_secrets/`，要从 Mac 拷过来），还是给 VR 播放器单独生成一把（要自己备份）。传上去以后就不能换。
+2. **`headtracking required="false"` 过不过得了上传检查**：Meta 说 ALPHA 包也要符合正式包的打包要求，公开上架要求 `true`。过不了的话：改 `true`（关灯、没追踪时能不能启动就没保证），还是不走发布渠道、继续 adb 装并固定到任务栏。
+
 ### [2026-10-30] 作品规则里三处可疑的地方（2D 版本来就这样，没改）
 
 把 `client/lib/library/work.dart` 搬到 Quest 播放器（`library/Work.kt`）、写共用测试样例时发现的。两边现在一致，样例把现在的行为锁住了，**要不要改等用户定**：

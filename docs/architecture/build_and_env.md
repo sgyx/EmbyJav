@@ -67,6 +67,8 @@ echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties    # 第一次
 JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" \
 JAVA_TOOL_OPTIONS="-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=7890 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7890" \
 ./gradlew assembleRelease    # → app/build/outputs/apk/release/app-release.apk
+# 版本号是提交数；有 quest_player/key.properties 时用发布签名，没有就是调试签名（只能 adb 装，不能传 Meta 后台）
+# 传到私有发布渠道的流程见 docs/client/quest_vr_app.md「装进正式应用库」
 ```
 
 ## 怎么改 / 怎么新增

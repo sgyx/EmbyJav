@@ -2,5 +2,8 @@
 build/
 app/build/
 local.properties
+# 发布签名的密码和密钥（app/build.gradle.kts）
+key.properties
+*.jks
 .idea/
 *.iml

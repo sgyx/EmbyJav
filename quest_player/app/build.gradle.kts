@@ -1,8 +1,29 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.jetbrains.kotlin.android)
   alias(libs.plugins.jetbrains.kotlin.plugin.compose)
 }
+
+// 发布签名：quest_player/key.properties（不提交）指向密钥文件，路径相对 quest_player/。
+// 传到 Meta 的发布渠道后签名就不能再换（换了只能在后台另建应用、头显上卸载重装），所以和 EmbyJav 安卓版一样固定一把。
+// 没有 key.properties 时退回调试签名：调试密钥每台电脑不一样，这样编的包只能 adb 自己装，不能上传。
+val keyProps =
+    Properties().apply {
+      val f = rootProject.file("key.properties")
+      if (f.exists()) f.inputStream().use { load(it) }
+    }
+
+// 版本号用提交数：每次上传都必须比上一次大，手改容易忘；同一个提交传第二次会被拒，先提交再编。
+// 要指定时 `./gradlew assembleRelease -PversionCode=123`。
+val gitVersionCode: Int =
+    (findProperty("versionCode") as String?)?.toInt()
+        ?: runCatching {
+              providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
+                  .standardOutput.asText.get().trim().toInt()
+            }
+            .getOrDefault(1)
 
 android {
   namespace = "com.localemby.vrplayer"
@@ -13,10 +34,21 @@ android {
     // Horizon OS 是 Android 14（API 34）；这个 App 只在 Quest 上用
     minSdk = 34
     targetSdk = 34
-    versionCode = 1
-    versionName = "0.1"
+    versionCode = gitVersionCode
+    versionName = "0.1.$gitVersionCode"
     // Quest 3 只有 arm64，其他架构的原生库不打进来（包从 80 MB 降下来）
     ndk { abiFilters += "arm64-v8a" }
+  }
+
+  if (!keyProps.isEmpty) {
+    signingConfigs {
+      create("release") {
+        storeFile = rootProject.file(keyProps.getProperty("storeFile"))
+        storePassword = keyProps.getProperty("storePassword")
+        keyAlias = keyProps.getProperty("keyAlias")
+        keyPassword = keyProps.getProperty("keyPassword")
+      }
+    }
   }
 
   buildTypes {
@@ -25,8 +57,7 @@ android {
     release {
       manifestPlaceholders["ossdkRequired"] = "true"
       isMinifyEnabled = false
-      // 试验版：用调试签名，`adb install` 就能装。正式做时再接 _secrets 里的发布签名
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = signingConfigs.getByName(if (keyProps.isEmpty) "debug" else "release")
     }
   }
   buildFeatures { compose = true }
