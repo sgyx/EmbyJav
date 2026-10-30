@@ -303,7 +303,7 @@ adb 装的应用在 Quest 应用库里只出现在「未知来源」（最近的
 
 步骤：
 
-1. **密钥**（电脑上）：`quest_player/key.properties` 写四行 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`。用哪把密钥待用户定（`docs/QA_PENDING.md`）。
+1. **密钥**（电脑上）：`quest_player/key.properties` 写四行 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`。用的是单独的一把 `_secrets/embyjav-vr-release.jks`（2026-10-30 在 Windows 上生成，密码在同目录的 txt，证书 SHA-256 记在 `docs/QA_PENDING.md`「已解决」）。在别的电脑编要上传的包，先把 `_secrets/` 拷过去、照样写 `key.properties`。编出来是 v2 签名（minSdk 34，AGP 不再加 v1）。
 2. **编包**：照常 `./gradlew assembleRelease`，先提交再编。用 `aapt2 dump badging` 看 `versionCode`、`install-location:'auto'`，`apksigner verify --print-certs` 看签名是不是那把密钥。
 3. **建应用**（用户在 developers.meta.com/horizon 后台点）：新建 Quest 应用。后台里的名字起中性的，不带 Jav 之类的字眼（私有渠道不审，但上传的东西受 Meta 条款约束）；头显里显示的名字以 APK 的 `android:label` 为准。
 4. **上传**：Meta Quest Developer Hub（App Distribution，拖 APK，渠道选 ALPHA），或命令行 `ovr-platform-util`（要应用 ID 和应用密钥，参数用前看它的帮助）。**不要点「提交审核」**。

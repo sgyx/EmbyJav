@@ -118,7 +118,7 @@ cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假�
 | `backend/javsp/LICENSE` | JavSP 是 GPL-3.0，不能删；安装包只自用 |
 | `backend/importer/codes.py` 的日期番号 | 分隔符 `_` / `-` 是片商区别，统一成一种会让 JavSP 刮到别的片 |
 | `client/android/app/build.gradle.kts` 的签名、`_secrets/embyjav-release.jks` | 安卓发布签名每次必须一样，换了密钥或丢了密钥，所有设备都只能卸载重装。密钥不能提交 |
-| `quest_player/app/build.gradle.kts` 的签名和 `versionCode`、`quest_player/key.properties` | 传到 Meta 私有发布渠道后签名不能换（换了要在后台另建应用、头显卸载重装）；`versionCode` 是提交数，每次上传必须变大。`key.properties` 和密钥不能提交 |
+| `quest_player/app/build.gradle.kts` 的签名和 `versionCode`、`quest_player/key.properties`、`_secrets/embyjav-vr-release.jks` | 传到 Meta 私有发布渠道后签名不能换（换了要在后台另建应用、头显卸载重装）；`versionCode` 是提交数，每次上传必须变大。`key.properties` 和密钥不能提交 |
 | `client/pubspec.yaml` 的 `enable-swift-package-manager: false` | 本机 CocoaPods 1.12.1 读不了 SPM 引用，去掉后 macOS 编不过 |
 
 ## 当前进度

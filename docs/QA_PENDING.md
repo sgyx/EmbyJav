@@ -9,12 +9,11 @@
 
 ## 待确认
 
-### [2026-10-30] EmbyJav VR 传私有发布渠道：两件要定的
+### [2026-10-30] EmbyJav VR 传私有发布渠道：headtracking 过不过上传检查
 
-流程在 `docs/client/quest_vr_app.md`「装进正式应用库」，包上的改动在分支 `quest-alpha-channel`。
+流程在 `docs/client/quest_vr_app.md`「装进正式应用库」，包上的改动在分支 `quest-alpha-channel`。（用哪把密钥已定，见「已解决」。）
 
-1. **用哪把密钥签**：沿用安卓版 EmbyJav 的 `_secrets/embyjav-release.jks`（已经存在 GitHub Secrets 里有备份；但这台 Windows 上没有 `_secrets/`，要从 Mac 拷过来），还是给 VR 播放器单独生成一把（要自己备份）。传上去以后就不能换。
-2. **`headtracking required="false"` 过不过得了上传检查**：Meta 说 ALPHA 包也要符合正式包的打包要求，公开上架要求 `true`。过不了的话：改 `true`（关灯、没追踪时能不能启动就没保证），还是不走发布渠道、继续 adb 装并固定到任务栏。
+**`headtracking required="false"` 过不过得了上传检查**：Meta 说 ALPHA 包也要符合正式包的打包要求，公开上架要求 `true`。过不了的话：改 `true`（关灯、没追踪时能不能启动就没保证），还是不走发布渠道、继续 adb 装并固定到任务栏。
 
 ### [2026-10-30] 作品规则里三处可疑的地方（2D 版本来就这样，没改）
 
@@ -122,6 +121,11 @@ r18.dev 哪天停了：现在会自动退回 jav321 演员页（慢）；长期�
 ---
 
 ## 已解决
+
+### [已解决 2026-10-30] EmbyJav VR 用单独的一把发布密钥
+
+用户定：不沿用安卓版 EmbyJav 的密钥，单独生成。在 Windows 上生成了 `_secrets/embyjav-vr-release.jks`（PKCS12、RSA 4096、有效期 100 年、别名 `embyjav-vr`），密码在同目录 `embyjav-vr-release.txt`，`quest_player/key.properties` 指向它（都不提交）。
+证书 SHA-256：`f9b23a70b62ec6d0831316ed191ff9c932732fb72ce1f7bf6f88136d5b817adb`。**只在这台 Windows 上，要用户自己备份**；没进 GitHub Secrets（CI 不编 VR 播放器）。
 
 ### [已解决 2026-10-30] Quest 播放方向：EmbyJav VR 为主，4XVR 兜底，DeoVR 不用了
 
