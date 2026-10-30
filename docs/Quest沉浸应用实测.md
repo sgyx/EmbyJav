@@ -30,8 +30,10 @@ cd /d/JavEmby && git pull
 ```
 
 ```bash
-cd /d/JavEmby/quest_player && export ANDROID_HOME="D:\\Android\\Sdk" JAVA_HOME="D:\\Program Files\\Android\\Android Studio\\jbr" && ./gradlew.bat assembleRelease -q
+cd /d/JavEmby/quest_player && export ANDROID_HOME="D:\\Android\\Sdk" JAVA_HOME="D:\\Program Files\\Android\\Android Studio\\jbr" JAVA_TOOL_OPTIONS="-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=7897 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7897 -Dhttp.nonProxyHosts=localhost|127.*|192.168.*" && ./gradlew.bat assembleRelease -q
 ```
+
+（`JAVA_TOOL_OPTIONS` 让 Gradle 走代理，端口按本机代理填。）
 
 ```bash
 /d/Android/Sdk/platform-tools/adb.exe install -r /d/JavEmby/quest_player/app/build/outputs/apk/release/app-release.apk
@@ -43,9 +45,29 @@ cd /d/JavEmby/quest_player && export ANDROID_HOME="D:\\Android\\Sdk" JAVA_HOME="
 /d/Android/Sdk/platform-tools/adb.exe logcat -s EmbyJavVr EmbyReporter AndroidRuntime
 ```
 
-- 这次**没加新依赖**，编译不用联网下载新东西。编不过就把报错原样贴给用户，别自己乱改。
+- 2026-10-30 白天已在这台 Windows 上编过（`assembleRelease` 通过；Kotlin 单测 14 条、Dart 单测 97 条全过）。当时没带代理，Gradle 下不到单测要的 junit，加上 `JAVA_TOOL_OPTIONS` 后通过。编不过就把报错原样贴给用户，别自己乱改。
 - 查某部片在 Emby 里的进度：`py tools/emby_progress.py --code <番号>`（`docs/Quest4XVR测试.md` 有用法）。
+- 测试用片：见下面「测试用片」，10-30 白天从 Emby 只读查好的。
 - 按键：A 暂停继续；**X（左手）开关片库**（以前 X 也是暂停，现在改了）；B / Y 返回；扳机点按钮、叫出 / 收起控制条；握持键拖画面；握持 + 摇杆左右换段；摇杆左右快进、上下缩放。
+
+### 测试用片
+
+2026-10-30 白天查的（「视频」库：单文件 1768、多段 220、分段 730）。进度是查的时候的，晚上测之前用 `emby_progress.py --code` 再看一眼。
+
+| 用在 | 番号 | 为什么选它 |
+|---|---|---|
+| A10–A12、B4、B5、C8 | `DSVR-1760` | 多段 VR，3 段，8K（8192×4096 HEVC），第 2 段停在 27 / 50 分：续播、换段、8K 快进一部全测 |
+| 同上的 4K 对照 | `DSVR-1098` | 多段 VR，3 段，4K（4096×2048 HEVC），第 2 段停在 29 / 37 分 |
+| B5 段多的 | `KAVR-383` | 6 段 8K，第 6 段停在 1 分（从最后一段往回换） |
+| A14 换另一部 | `ATVR-010` | 多段 VR，3 段 4K，一段都没看过 |
+| B6 单段 | `IPVR-256` | 只有 1 段的 VR 剧集（4096 宽）。库里**没有单文件 VR 片**，VR 全是剧集，单段的共 9 部 |
+| B7 平面片、字幕 | `ABF-125` | 1080p，外挂字幕，停在 113 / 121 分 |
+| B8 单眼看 | 任一 VR 片（如 `DSVR-1098`） | 库里 VR 都按 180° 左右分屏 |
+| A20 搜索前缀 | `SIVR`（67）、`IPVR`（45）、`KAVR`（41） | VR 片最多的三个前缀 |
+| A18 演员 | 明里つむぎ（176 部） | 作品最多，顺便看大网格滚动卡不卡 |
+
+- 库里**没有打 VR360 / TB 标签的片**，360° 和上下分屏的投影这次测不到。
+- 平面片带版本后缀（`-C` / `-UC` / `-4K`）的有 1135 个，首页角标（A4）不用特意找。
 
 ---
 
