@@ -125,7 +125,7 @@ r18.dev 哪天停了：现在会自动退回 jav321 演员页（慢）；长期�
 ### [已解决 2026-10-30] EmbyJav VR 用单独的一把发布密钥
 
 用户定：不沿用安卓版 EmbyJav 的密钥，单独生成。在 Windows 上生成了 `_secrets/embyjav-vr-release.jks`（PKCS12、RSA 4096、有效期 100 年、别名 `embyjav-vr`），密码在同目录 `embyjav-vr-release.txt`，`quest_player/key.properties` 指向它（都不提交）。
-证书 SHA-256：`f9b23a70b62ec6d0831316ed191ff9c932732fb72ce1f7bf6f88136d5b817adb`。**只在这台 Windows 上，要用户自己备份**；没进 GitHub Secrets（CI 不编 VR 播放器）。
+证书 SHA-256：`f9b23a70b62ec6d0831316ed191ff9c932732fb72ce1f7bf6f88136d5b817adb`。原件在这台 Windows 的 `D:\JavEmby\_secrets\`，2026-10-30 拷了一份到 NAS 的 `Z:\项目\JavEmby\_secrets\`（同目录还有仓库的 `JavEmby.bundle` 和说明）；没进 GitHub Secrets（CI 不编 VR 播放器）。
 
 ### [已解决 2026-10-30] Quest 播放方向：EmbyJav VR 为主，4XVR 兜底，DeoVR 不用了
 
