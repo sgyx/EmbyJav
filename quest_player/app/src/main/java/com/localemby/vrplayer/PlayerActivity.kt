@@ -204,13 +204,15 @@ class PlayerActivity : AppSystemActivity() {
     player.addListener(
         object : Player.Listener {
           // 播放按钮跟「要不要播」走，不跟「正在出画面」走：跳转缓冲时 isPlaying 会短暂变 false，按钮就闪成播放
+          // 暂停 / 继续也按「要不要播」报：按 isPlaying 报的话，每次跳转缓冲都会多报一对 pause、unpause，
+          // 快进一下连发 3 次 Progress（10-30 实测日志）
           override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             ui.playing.value = playWhenReady
+            reporter?.progress(player.currentPosition, paused = !playWhenReady,
+                event = if (playWhenReady) "unpause" else "pause")
           }
 
           override fun onIsPlayingChanged(isPlaying: Boolean) {
-            reporter?.progress(player.currentPosition, paused = !isPlaying,
-                event = if (isPlaying) "unpause" else "pause")
             touch()
           }
 
@@ -419,7 +421,7 @@ class PlayerActivity : AppSystemActivity() {
         override fun seekTo(ms: Long) {
           touch()
           player.seekTo(ms.coerceIn(0, maxOf(0, player.duration)))
-          reporter?.progress(player.currentPosition, paused = !player.isPlaying)
+          reporter?.progress(player.currentPosition, paused = !player.playWhenReady)
         }
 
         override fun playSegment(index: Int) {

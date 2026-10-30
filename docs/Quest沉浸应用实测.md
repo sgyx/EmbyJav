@@ -173,7 +173,8 @@ cd /d/JavEmby/quest_player && export ANDROID_HOME="D:\\Android\\Sdk" JAVA_HOME="
 | C6 / C7 | 通过（日志） | 扳机分得清「点在面板上」「指着别的」「没指着东西」 |
 | D1 | 通过（日志） | 设置卡片「重置视角」后摆正，倾角 0° |
 | C8 | 通过（日志） | 全程没有崩溃、没有 `OutOfMemoryError` |
-| 发现 | 小问题 | 快进一次会在 0.1 秒内连着报 3 次 `Playing/Progress`（前两次位置一样，第三次差一两秒）。Emby 都收了（204），不影响续播，但请求是多余的，回 Mac 上看 `EmbyReporter` 的快进上报要不要合并 |
+| 发现 | 小问题 | 快进一次会在 0.1 秒内连着报 3 次 `Playing/Progress`（前两次位置一样，第三次差一两秒）。Emby 都收了（204），不影响续播，但请求是多余的。**当晚已改**（暂停 / 继续按 `playWhenReady` 报，见 `docs/client/quest_players.md`），用户在头显里测过说没问题；Quest 当时断开了，没看到日志 |
+| A25 | 通过 | 拖动条用户试过，说顺手 |
 
 用户的其他意见（面板大小、颜色、操作手感、想加的功能）：
 
