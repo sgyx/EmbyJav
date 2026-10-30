@@ -3,6 +3,8 @@ package com.localemby.vrplayer.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,12 +18,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -36,12 +40,20 @@ import androidx.compose.material.OutlinedTextField
 import androidx.compose.material.Text
 import androidx.compose.material.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -59,6 +71,7 @@ import com.localemby.vrplayer.Muted
 import com.localemby.vrplayer.OnAccent
 import com.localemby.vrplayer.emby.EmbyItem
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 
 /**
@@ -233,24 +246,107 @@ private fun WorkGrid(
     lib: LibraryController,
     works: List<Work>,
     columns: Int,
-    state: androidx.compose.foundation.lazy.grid.LazyGridState,
+    state: LazyGridState,
     modifier: Modifier = Modifier,
 ) {
   if (works.isEmpty()) {
     Text("没有作品", color = Muted, fontSize = 20.sp, modifier = Modifier.padding(top = 40.dp))
     return
   }
-  LazyVerticalGrid(
-      columns = GridCells.Fixed(columns),
-      state = state,
-      modifier = modifier.fillMaxSize(),
-      horizontalArrangement = Arrangement.spacedBy(18.dp),
-      verticalArrangement = Arrangement.spacedBy(22.dp),
-      contentPadding = PaddingValues(bottom = 28.dp),
-  ) {
-    items(works, key = { it.key }) { w -> WorkCard(lib, w, Modifier.fillMaxWidth()) }
+  Row(modifier.fillMaxSize()) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        state = state,
+        modifier = Modifier.weight(1f).fillMaxHeight(),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
+        contentPadding = PaddingValues(bottom = 28.dp),
+    ) {
+      items(works, key = { it.key }) { w -> WorkCard(lib, w, Modifier.fillMaxWidth()) }
+    }
+    GridScrollbar(state, columns)
   }
 }
+
+/**
+ * 网格右边的拖动条：按住扳机拖滑块（或直接点轨道上某处）跳到那里。几百部片用摇杆或拖列表要滚很久（10-30 实测后用户要的）。
+ * 按下就跳、不等拖动阈值：射线手抖，等阈值的话短距离拖不动。滑块中心跟着射线走，不按「拖了多少」累加，
+ * 这样射线滑出轨道再回来也不会错位。
+ * 判定区 48 dp 宽（Meta 规范的最小可点尺寸），画出来的条细一些。全部放得下时不画，但位置留着，免得网格宽度跳。
+ */
+@Composable
+private fun GridScrollbar(state: LazyGridState, columns: Int) {
+  val scope = rememberCoroutineScope()
+  var trackPx by remember { mutableStateOf(0) }
+  var dragging by remember { mutableStateOf(false) }
+  // 按行算：滚动位置、可见范围都以行为单位，列数变了也对
+  val metrics by remember(state, columns) {
+    derivedStateOf {
+      val info = state.layoutInfo
+      val totalRows = (info.totalItemsCount + columns - 1) / columns
+      val visible = info.visibleItemsInfo
+      if (totalRows == 0 || visible.isEmpty()) return@derivedStateOf null
+      val rowPx = (visible.first().size.height + info.mainAxisItemSpacing).coerceAtLeast(1)
+      val viewportRows = (info.viewportEndOffset - info.viewportStartOffset).toFloat() / rowPx
+      if (viewportRows >= totalRows) return@derivedStateOf null
+      val firstRow = state.firstVisibleItemIndex / columns + state.firstVisibleItemScrollOffset.toFloat() / rowPx
+      val maxRow = (totalRows - viewportRows).coerceAtLeast(0.001f)
+      ScrollMetrics(
+          fraction = (firstRow / maxRow).coerceIn(0f, 1f),
+          thumb = (viewportRows / totalRows).coerceIn(0.06f, 1f),
+          maxRow = maxRow,
+      )
+    }
+  }
+  val m = metrics
+  Box(
+      Modifier.width(48.dp)
+          .fillMaxHeight()
+          .padding(bottom = 28.dp)
+          .onSizeChanged { trackPx = it.height }
+          .pointerInput(state, columns) {
+            fun jump(y: Float) {
+              val cur = metrics ?: return
+              val thumbPx = trackPx * cur.thumb
+              val f = ((y - thumbPx / 2) / (trackPx - thumbPx).coerceAtLeast(1f)).coerceIn(0f, 1f)
+              val row = (f * cur.maxRow).toInt()
+              // 新的一次会顶掉还没滚完的上一次（scrollToItem 抢同一把滚动锁）
+              scope.launch { state.scrollToItem(row * columns) }
+            }
+            awaitEachGesture {
+              val down = awaitFirstDown()
+              if (metrics == null) return@awaitEachGesture
+              dragging = true
+              down.consume()
+              jump(down.position.y)
+              while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                change.consume()
+                jump(change.position.y)
+              }
+              dragging = false
+            }
+          },
+  ) {
+    if (m != null && trackPx > 0) {
+      val density = LocalDensity.current
+      val trackDp = with(density) { trackPx.toDp() }
+      val thumbDp = trackDp * m.thumb
+      Box(Modifier.align(Alignment.TopCenter).width(6.dp).fillMaxHeight().clip(CircleShape).background(Line))
+      Box(
+          Modifier.align(Alignment.TopCenter)
+              .offset(y = (trackDp - thumbDp) * m.fraction)
+              .width(if (dragging) 18.dp else 12.dp)
+              .height(thumbDp)
+              .clip(CircleShape)
+              .background(if (dragging) Accent else Muted),
+      )
+    }
+  }
+}
+
+private class ScrollMetrics(val fraction: Float, val thumb: Float, val maxRow: Float)
 
 /**
  * 作品卡片：横版封面、番号（大）、第一位演员；封面上角标（VR、多段、中字、4K、看过）、底部看到哪的进度条。
@@ -321,30 +417,35 @@ private fun ActorsPage(lib: LibraryController) {
   val actors = remember(ui.generation.value) { lib.library.actorStats() }
   Column(Modifier.fillMaxSize()) {
     PageTitle("演员", "${actors.size} 位")
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(6),
-        state = ui.gridState("actors"),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
-        contentPadding = PaddingValues(bottom = 28.dp),
-    ) {
-      items(actors, key = { it.name }) { a ->
-        Column(
-            Modifier.clip(RoundedCornerShape(14.dp)).clickable { lib.push(LibPage.Actor(a.name)) }.padding(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          Avatar(lib, a, 112)
-          Text(
-              a.name,
-              color = Ink,
-              fontSize = 18.sp,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.padding(top = 8.dp),
-          )
-          Text("${a.works} 部", color = Muted, fontSize = 15.sp)
+    val state = ui.gridState("actors")
+    Row(Modifier.fillMaxSize()) {
+      LazyVerticalGrid(
+          columns = GridCells.Fixed(6),
+          state = state,
+          modifier = Modifier.weight(1f).fillMaxHeight(),
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
+          verticalArrangement = Arrangement.spacedBy(18.dp),
+          contentPadding = PaddingValues(bottom = 28.dp),
+      ) {
+        items(actors, key = { it.name }) { a ->
+          Column(
+              Modifier.clip(RoundedCornerShape(14.dp)).clickable { lib.push(LibPage.Actor(a.name)) }.padding(6.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+          ) {
+            Avatar(lib, a, 112)
+            Text(
+                a.name,
+                color = Ink,
+                fontSize = 18.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Text("${a.works} 部", color = Muted, fontSize = 15.sp)
+          }
         }
       }
+      GridScrollbar(state, 6)
     }
   }
 }
