@@ -52,7 +52,7 @@ AppShell（ui/app_shell.dart）
 | `client/lib/library/avatar_fill.dart`、`gfriends.dart` | **JAV 专属**：补演员头像（检查、补、撤回最近一批，清单在程序数据目录 `avatar_backup/`）；Gfriends 索引和下载，访问 GitHub 单独配代理。见 `docs/tools/gfriends_avatars.md` |
 | `client/lib/library/tag_map.dart` | **JAV 专属**：标签整理规则（拆分、繁简 / 日文新字体转换、同义词、丢弃表），见下文「演员、厂牌、系列、标签」 |
 | `client/lib/player/playback_session.dart` | 播放、上报、字幕，见 `docs/client/playback.md` |
-| `client/lib/player/vr_handoff.dart` | 把 VR 片交给 DeoVR / Skybox：本机 JSON 服务、DeoVR JSON 生成、跳转、标记已播放，见 `docs/client/playback.md`「Quest3 / VR」 |
+| `client/lib/player/vr_handoff.dart` | Quest 上把片交给 EmbyJav VR（`vrPlayerUri` / `playInVrPlayer`）或 4XVR / Skybox（`hintedUrl` 地址带投影标记、`playByView`）；`QuestPlayer`、`VrProjection`。见 `docs/client/playback.md`「Quest3 / VR」 |
 | `client/lib/ui/app_shell.dart` | `AppServices`（各页面共用的 client / store / repo，以及打开详情、搜索的方法）、导航框架、读库进度和失败重试 |
 | `client/lib/ui/home_page.dart` | 首页四块 |
 | `client/lib/ui/library_browser_page.dart` | 快速筛选（未看、看到一半、中文字幕、4K、VR、多段）、演员 / 厂牌 / 年份筛选（带搜索的底部弹层）、排序。往下滑整个顶部（搜索框、标题、筛选区）收起，往上滑一点筛选区浮回来（`PageScaffold` 的 `slivers` + `floating`）。筛选和排序存在所在路由的 `PageStorage` 里：切标签页时这个页面会被拆掉，切回来接着用；重启 App 回到默认 |
@@ -90,8 +90,8 @@ AppShell（ui/app_shell.dart）
   平面窗口的逻辑宽度可能不到 `navBreakpoint`（具体多宽没量到）。不能改 `navBreakpoint`，那样手机横屏也会变。
   另外 `AndroidManifest.xml` 里给 `MainActivity` 声明了默认窗口 `<layout android:defaultWidth="1024dp" android:defaultHeight="640dp">`，让 Quest 打开就是横屏宽窗口（**待实测**是否生效）。
   `layout_test.dart` 按 Quest 跑了 480×720、1024×640 两种窗口（带侧栏）。
-- 详情页 VR 片：Quest 上是「在 DeoVR 播放」+「用 4XVR」+「用 Skybox」，没有续播；其他设备只有「在本机播放（平面）」。
-- 详情页普通片：Quest 上在直接播放（继续 / 从头）后面多「在 DeoVR 播放」「用 4XVR」「用 Skybox」，不标已看（`docs/client/playback.md`「普通片交给 DeoVR / Skybox」）。
+- 详情页 VR 片：Quest 上是「在 EmbyJav VR 播放」（主按钮，能续播）+「用 4XVR」+「用 Skybox」；分段列表点哪段，EmbyJav VR 从哪段开始。其他设备只有「在本机播放（平面）」。
+- 详情页普通片：Quest 上在直接播放（继续 / 从头）后面多「在 EmbyJav VR 播放」「用 4XVR」「用 Skybox」（交给 4XVR / Skybox 不标已看，`docs/client/playback.md`「Quest3 / VR」）。
 
 ## 视觉风格「暗房画廊」
 
@@ -193,7 +193,7 @@ AppShell（ui/app_shell.dart）
 | `client/test/browse_test.dart` | 标签整理（繁简、日文、同义词、丢弃、拆分）；本机假 Emby 上的演员统计与常合作演员、厂牌分组、标签筛选开关、系列只留本库合集并能反查 |
 | `client/integration_test/tour_test.dart` | 不是断言测试，是界面巡检截图（见「视觉风格 → 改界面后怎么看效果」）；`flutter test` 默认不跑它，用 `run_tour.sh` |
 | `client/test/layout_test.dart` | 布局冒烟：13 个页面 × 4 种窗口（手机 390、640、Mac 默认 800、Quest 1280）× 3 种字号（1.0 / 1.15 / 1.4）不能溢出；宽屏带侧栏。网络请求在测试里都失败，所以「继续观看」卡片、分段列表、系列列表这些要连 Emby 才有的内容没覆盖；播放页没覆盖 |
-| `client/test/vr_test.dart` | 直传地址补扩展名；DeoVR 单段 JSON（投影、编码、分辨率、时长）和多段片单（指回本机 JSON 服务）；按标签判断投影 |
+| `client/test/vr_test.dart` | 直传地址补扩展名；交给 4XVR 的地址带投影标记；交给 EmbyJav VR 的参数和 `PlayRequest.kt` 对得上；按标签判断投影 |
 | `client/test/connection_test.dart` | 连不上时的异常和文案（不含 Socket 原文）、Emby 长堆栈只留第一行、换地址时带原令牌验证。要真的发网络请求，**不能和 testWidgets 放一个文件**（那会把 HttpClient 换成一律返回 400 的假实现） |
 | `client/test/login_page_test.dart` | 最近地址去重和排序；登录页显示原因、预填用户名、列出最近地址、点胶囊换地址 |
 | `client/test/import_tool_test.dart` | 客户端 → 真的 `backend/cli.py` → 假刮削：状态、预览、改番号、导入带进度、撤回、没设置文件夹的中文原因；设置 JSON 和导入工具对得上。要真的起进程，不和 testWidgets 放一起 |

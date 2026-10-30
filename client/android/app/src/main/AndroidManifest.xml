@@ -48,7 +48,6 @@
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
         <!-- Android 11 起要声明才能查到、唤起这几个 VR 播放器（lib/player/vr_handoff.dart 的 QuestPlayer） -->
-        <package android:name="com.deovr.gearvr" />
         <package android:name="xyz.skybox.player.ovr" />
         <package android:name="cn.vr4p.oculus4xvrplayerov" />
         <!-- 自己做的试验播放器（仓库的 quest_player/） -->

@@ -22,8 +22,8 @@ VrProjection projectionOf(Work work) {
   };
 }
 
-/// 在 Quest 上把作品交给 DeoVR（或 Skybox、4XVR、自己做的试验播放器）。[segments] 是要播的分段，单文件片就是它本身；
-/// Skybox、4XVR 一次只能放一段，只取第一段。试验播放器拿全部分段，从 [startIndex] 段的 [start] 处接着播。
+/// 在 Quest 上把作品交给 EmbyJav VR（或 4XVR、Skybox）。[segments] 是要播的分段，单文件片就是它本身；
+/// EmbyJav VR 拿全部分段，从 [startIndex] 段的 [start] 处接着播；4XVR、Skybox 一次只能放一段，只取第一段。
 /// 跳转期间显示提示，失败时弹出原因。普通片也能交（平面投影），但不标已看（见 VrHandoff）。
 Future<void> handOffVr(
   BuildContext context, {
@@ -31,18 +31,14 @@ Future<void> handOffVr(
   required Work work,
   required WorkVersion version,
   required List<EmbyItem> segments,
-  QuestPlayer player = QuestPlayer.deoVr,
+  required QuestPlayer player,
   int startIndex = 0,
   Duration start = Duration.zero,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   messenger.showSnackBar(
     SnackBar(
-      content: Text(
-        player == QuestPlayer.deoVr
-            ? '正在打开 DeoVR，十几秒后开始播放…'
-            : '正在打开 ${player.label}…',
-      ),
+      content: Text('正在打开 ${player.label}…'),
       duration: const Duration(seconds: 6),
     ),
   );
@@ -58,22 +54,13 @@ Future<void> handOffVr(
         startIndex: startIndex,
         start: start,
       );
-    } else if (player != QuestPlayer.deoVr) {
+    } else {
       await VrHandoff.instance.playByView(
         player: player,
         client: client,
         segment: segments.first,
         markPlayedId: markPlayedId,
         title: work.code,
-        projection: projectionOf(work),
-      );
-    } else {
-      await VrHandoff.instance.playInDeoVr(
-        client: client,
-        title: work.code,
-        segments: segments,
-        thumbnailUrl: client.imageUrl(version.item, maxWidth: 600),
-        markPlayedId: markPlayedId,
         projection: projectionOf(work),
       );
     }

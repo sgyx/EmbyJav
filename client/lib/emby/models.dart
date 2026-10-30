@@ -169,7 +169,7 @@ class PlaybackTicket {
   final String container;
   final int size;
 
-  /// 视频轨的编码（如 `hevc`）和宽高。高度交给 DeoVR 时要写进 JSON；
+  /// 视频轨的编码（如 `hevc`）和宽高。宽高交给 EmbyJav VR（决定平面屏幕的比例）；
   /// 宽高还用来在打开之前判断这台设备放不放得动（`PlaybackSession.maxVideoPixels`）。
   final String videoCodec;
   final int videoWidth;

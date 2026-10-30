@@ -112,7 +112,7 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
   String _segmentName(EmbyItem s) =>
       '第 ${s.indexNumber ?? (_segments!.indexOf(s) + 1)} 段';
 
-  /// VR 片：Quest 上交给 DeoVR（4XVR、Skybox 备选），不做续播；其他设备只能平面播放，不作为主要场景。
+  /// VR 片：Quest 上交给 EmbyJav VR（能续播），4XVR、Skybox 备选；其他设备只能平面播放，不作为主要场景。
   Widget _vrPlayButtons() {
     final multi = _version.item.isMultiPart;
     final segments = multi ? _segments : [_item ?? _version.item];
@@ -131,10 +131,7 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
               ),
       );
     }
-    Future<void> handOff(
-      List<EmbyItem> segs, [
-      QuestPlayer player = QuestPlayer.deoVr,
-    ]) async {
+    Future<void> handOff(List<EmbyItem> segs, QuestPlayer player) async {
       await handOffVr(
         context,
         services: widget.services,
@@ -151,38 +148,31 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
       spacing: 8,
       runSpacing: 8,
       children: [
-        FilledButton.icon(
-          icon: const Icon(Icons.view_in_ar, size: 20),
-          label: const Text('在 DeoVR 播放'),
-          onPressed: ready ? () => handOff(segments) : null,
-        ),
+        _vrPlayerButton(ready ? segments : null, primary: true),
         for (final p in [QuestPlayer.fourXvr, QuestPlayer.skybox])
           OutlinedButton(
             onPressed: ready ? () => handOff(segments, p) : null,
             child: Text('用 ${p.label}'),
           ),
-        _vrPlayerButton(ready ? segments : null),
       ],
     );
   }
 
-  /// Quest 上的普通片：除了在 App 里直接播（有续播和进度上报），也能交给 DeoVR / Skybox 当大屏幕看
-  /// （用户 2026-10-29 定：只在 Quest 上出现；不标已看；多段片交给 DeoVR 时传整个片单）。
+  /// Quest 上的普通片：除了在 App 里直接播（有续播和进度上报），也能交给 EmbyJav VR / 4XVR / Skybox 当大屏幕看
+  /// （用户 2026-10-29 定：只在 Quest 上出现；交给 4XVR / Skybox 不标已看）。
   Widget _withQuestPlayers(Widget direct) {
     if (!AppPlatform.isQuest) return direct;
     final multi = _version.item.isMultiPart;
     final segments = multi ? _segments : [_item ?? _version.item];
     final ready = segments != null && segments.isNotEmpty;
-    Future<void> handOff([QuestPlayer player = QuestPlayer.deoVr]) async {
+    Future<void> handOff(QuestPlayer player) async {
       await handOffVr(
         context,
         services: widget.services,
         work: widget.work,
         version: _version,
         // Skybox、4XVR 一次只能放一段：多段片给它续播目标那段
-        segments: player != QuestPlayer.deoVr && multi
-            ? [_resumeSegment!]
-            : segments!,
+        segments: multi ? [_resumeSegment!] : segments!,
         player: player,
       );
       _refresh();
@@ -193,47 +183,49 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
       runSpacing: 8,
       children: [
         direct,
-        OutlinedButton.icon(
-          icon: const Icon(Icons.view_in_ar, size: 18),
-          label: const Text('在 DeoVR 播放'),
-          onPressed: ready ? () => handOff() : null,
-        ),
+        _vrPlayerButton(ready ? segments : null),
         for (final p in [QuestPlayer.fourXvr, QuestPlayer.skybox])
           OutlinedButton(
             onPressed: ready ? () => handOff(p) : null,
             child: Text('用 ${p.label}'),
           ),
-        _vrPlayerButton(ready ? segments : null),
       ],
     );
   }
 
-  /// 自己做的试验播放器（quest_player/，2026-10-29 用来和 4XVR、DeoVR 对比）：
-  /// 交全部分段，从续播位置接着播；它自己把进度报回 Emby，所以 VR 片也有续播了。
-  Widget _vrPlayerButton(List<EmbyItem>? segments) {
-    Future<void> play(List<EmbyItem> segs) async {
-      final target = segs.length > 1
-          ? (_resumeSegment ?? segs.first)
-          : segs.first;
-      final inProgress = target.positionTicks > 0 && !target.played;
-      await handOffVr(
-        context,
-        services: widget.services,
-        work: widget.work,
-        version: _version,
-        segments: segs,
-        player: QuestPlayer.embyJavVr,
-        startIndex: segs.indexOf(target).clamp(0, segs.length - 1),
-        start: inProgress ? target.resumePosition : Duration.zero,
-      );
-      _refresh();
-    }
-
-    return OutlinedButton.icon(
-      icon: const Icon(Icons.science_outlined, size: 18),
-      label: Text(QuestPlayer.embyJavVr.label),
-      onPressed: segments == null ? null : () => play(segments),
+  /// 交给 EmbyJav VR（quest_player/）：交全部分段，从 [target] 段（默认续播目标）的续播位置开始；
+  /// 它自己把进度报回 Emby，所以 VR 片也有续播了。
+  Future<void> _playInVrPlayer(List<EmbyItem> segs, [EmbyItem? target]) async {
+    target ??= segs.length > 1 ? (_resumeSegment ?? segs.first) : segs.first;
+    final inProgress = target.positionTicks > 0 && !target.played;
+    await handOffVr(
+      context,
+      services: widget.services,
+      work: widget.work,
+      version: _version,
+      segments: segs,
+      player: QuestPlayer.embyJavVr,
+      startIndex: segs.indexOf(target).clamp(0, segs.length - 1),
+      start: inProgress ? target.resumePosition : Duration.zero,
     );
+    _refresh();
+  }
+
+  /// VR 片上是主按钮（Quest 上看 VR 片主要靠它），普通片上是和 4XVR、Skybox 并列的次要按钮。
+  Widget _vrPlayerButton(List<EmbyItem>? segments, {bool primary = false}) {
+    final onPressed = segments == null ? null : () => _playInVrPlayer(segments);
+    final label = Text('在 ${QuestPlayer.embyJavVr.label} 播放');
+    return primary
+        ? FilledButton.icon(
+            icon: const Icon(Icons.view_in_ar, size: 20),
+            label: label,
+            onPressed: onPressed,
+          )
+        : OutlinedButton.icon(
+            icon: const Icon(Icons.view_in_ar, size: 18),
+            label: label,
+            onPressed: onPressed,
+          );
   }
 
   Widget _playButtons() {
@@ -411,9 +403,9 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
                 Expanded(
                   child: Text(
                     AppPlatform.isQuest
-                        ? '投影 ${projectionOf(work).label}。DeoVR 不记播放位置，每次从头播；'
-                              '点播放即在 Emby 里记为看过。DeoVR 已经开着时会被重新打开。'
-                        : 'VR 片请在 Quest 上用 DeoVR 观看；在这里播放只能看到左右两个平面画面。',
+                        ? '投影 ${projectionOf(work).label}。EmbyJav VR 会记住播放位置，下次接着播；'
+                              '交给 4XVR、Skybox 不记位置，点了就在 Emby 里记为看过。'
+                        : 'VR 片请在 Quest 上看；在这里播放只能看到左右两个平面画面。',
                     style: TextStyle(
                       fontSize: 12.5,
                       height: 1.5,
@@ -522,15 +514,9 @@ class _WorkDetailPageState extends State<WorkDetailPage> {
     return HoverSurface(
       radius: 0,
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
-      // Quest 上的 VR 片：点哪段就让 DeoVR 只播哪段
-      onTap: widget.work.isVr && AppPlatform.isQuest
-          ? () => handOffVr(
-              context,
-              services: widget.services,
-              work: widget.work,
-              version: _version,
-              segments: [s],
-            ).then((_) => _refresh())
+      // Quest 上的 VR 片：点哪段就让 EmbyJav VR 从哪段开始（后面的段接着播）
+      onTap: widget.work.isVr && AppPlatform.isQuest && _segments != null
+          ? () => _playInVrPlayer(_segments!, s)
           : () => _play(s, '${widget.work.code} ${_segmentName(s)}'),
       child: Row(
         children: [

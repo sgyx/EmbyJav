@@ -274,7 +274,7 @@ class EmbyClient {
   }
 
   /// 标记为已播放。多段片传剧集 ID，Emby 会把每一段都标上。
-  /// VR 交给 DeoVR 播放时用：DeoVR 不回报进度，跳转时就算看过（方案 v2.8）。
+  /// VR 片交给 4XVR / Skybox 播放时用：它们不回报进度，跳转时就算看过（方案 v2.8）。
   Future<void> markPlayed(String itemId) =>
       _post('/Users/$userId/PlayedItems/$itemId', {});
 

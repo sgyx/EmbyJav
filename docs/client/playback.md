@@ -1,6 +1,6 @@
 # 播放与进度上报
 
-> 类别：client · 更新：2026-10-29 · 状态：已实现并验证（2026-10-27：Mac、Android 播放、上报、Infuse 续播都通过）；2026-10-29 播放控制层改版，Windows 连真实 Emby 验证通过，安卓 / Quest 待实测；2026-10-29 加滑动手势（拖进度、亮度、音量），待安卓实测；普通片交给 DeoVR / Skybox 待 Quest 实测
+> 类别：client · 更新：2026-10-29 · 状态：已实现并验证（2026-10-27：Mac、Android 播放、上报、Infuse 续播都通过）；2026-10-29 播放控制层改版，Windows 连真实 Emby 验证通过，安卓 / Quest 待实测；2026-10-29 加滑动手势（拖进度、亮度、音量），待安卓实测；Quest 上 EmbyJav VR 为主、4XVR 兜底（2026-10-29 实测）
 
 核心目标：**在自研客户端看到一半，换到 Infuse 或 Emby 网页能接着看。** 观看记录只存在 Emby 里。
 
@@ -86,55 +86,36 @@ PlayerPage.initState
 - **延迟**：`PlaybackSession.setSubtitleDelay` 设 mpv 的 `sub-delay`（media_kit 没有这个接口，走 `NativePlayer.setProperty`）。
 - `-C` 版大多是字幕烧在画面里，没有字幕轨道，菜单会显示「这部片没有字幕轨道」，这是正常的。
 
-## Quest3 / VR（P3-3 已实现，待在 Quest 上实测）
+## Quest3 / VR
 
-- 2026-10-27 实测后定为 **DeoVR**，Skybox 作备选。测试记录见 `docs/Quest测试流程.md`。
-- **VR 不做续播**：每次从头播，跳转成功就把作品在 Emby 里标记为已播放（`EmbyClient.markPlayed`，多段片标剧集，Emby 会把每段都标上）。
+用户 2026-10-29 在 Quest 上实测后定：**EmbyJav VR（自做沉浸播放器 `quest_player/`）为主，4XVR 兜底，Skybox 备选，DeoVR 不用了**
+（2026-10-27 一度定为 DeoVR，见 `docs/方案.md` 第 15 节；调研和实测见 `docs/client/quest_players.md`）。
 
 ```
-详情页「在 DeoVR 播放」（只在 Quest 上出现）
-  → vr_actions.handOffVr：投影按标签判断（projectionOf，默认 180° 左右）
-  → VrHandoff.playInDeoVr（player/vr_handoff.dart）
-      ├─ 查 DeoVR 装没装（AppPlatform.isInstalled）
-      ├─ 每段取一次 PlaybackInfo：直传地址（带扩展名 stream.mp4）、编码、高度、时长
-      ├─ 在 127.0.0.1 的随机端口开 JSON 服务（只开一次，内容每次替换，路径前缀 /h{n} 每次不同）
-      │    单段：/h{n}/part1.json      多段：/h{n}/all.json 片单 → 各段 part{i}.json
-      ├─ AppPlatform.launch('deovr://http://127.0.0.1:{端口}/h{n}/…', package: DeoVR, clearTask: true)
-      └─ markPlayed(作品)
-分段列表里点某一段：只把那一段交给 DeoVR
-「用 Skybox」：把第一段的直传地址用 VIEW + video/mp4 交给 Skybox，投影要在 Skybox 里手动选
+详情页（只在 Quest 上出现这些按钮）
+  VR 片：  「在 EmbyJav VR 播放」（主按钮）  「用 4XVR」  「用 Skybox」
+  普通片：  「播放 / 继续播放」（App 里直接播） 「在 EmbyJav VR 播放」  「用 4XVR」  「用 Skybox」
+  VR 片的分段列表：点哪段，EmbyJav VR 就从哪段开始（后面的段接着播）
+
+EmbyJav VR → VrHandoff.playInVrPlayer：每段取 PlaybackInfo，连同服务器、令牌、投影、续播位置、外挂字幕
+             编成 embyjavvr://play?d=<base64url(JSON)> 交过去；它自己把进度报回 Emby（quest_player/…/EmbyReporter.kt）
+4XVR / Skybox → VrHandoff.playByView：一段直传地址，文件名换成「番号 + 投影标记」（hintedUrl，SIVR-003_180_LR.mp4），
+             VIEW + video/mp4 + 包名；它们不回报进度，VR 片交出去就在 Emby 里标已看，普通片不标
 ```
 
 | 设计点 | 为什么 |
 |---|---|
-| JSON 由客户端自己在本机回环地址上提供 | DeoVR 只认 `deovr://<JSON 地址>`；Quest 上没有别的服务，同一台设备上的应用都能访问 127.0.0.1 |
-| JSON 服务常开、内容替换 | DeoVR 被唤起后十几秒才读 JSON；片单切段时还会再读各段的 JSON |
-| `FLAG_ACTIVITY_CLEAR_TASK` | 实测 DeoVR 运行中不响应新的跳转；清掉它的任务栈让它重新启动 |
-| 视频地址直接指向 Emby | DeoVR 自己从 Emby 拉流，客户端不转发视频 |
+| EmbyJav VR 为主 | 只有它能把进度报回 Emby（硬约束 1），VR 片才有续播；用户实测「效果很不错」，控制照 Skybox 做（`docs/Quest播放器交接.md`） |
+| 4XVR / Skybox 的地址带投影标记 | 它们按文件名认投影；Emby 直传地址原来叫 `stream.mp4`，4XVR 把 180° 片显示成平面 3D（2026-10-29 实测），带 `_180_LR` 后正常。Emby 不管文件名这一段写什么 |
+| 交给 4XVR / Skybox 时 VR 片标已看、普通片不标 | 它们不回报进度：VR 片至少留个「看过」；普通片的续播靠 App 里直接播，标了已看会把 Infuse 的续播位置清零 |
+| 4XVR 自己连 Emby 是另一条路 | 2026-10-29 用户实测：4XVR 内置的 Emby 客户端**会把进度报回 Emby**。不经过 EmbyJav，找片在 4XVR 里 |
+| DeoVR 不用了 | 用户觉得除了多段片单都不好用；它的 `deovr://` + 本机 JSON 服务、片单代码 2026-10-30 删了 |
 
 - 系统能力在 `client/lib/platform.dart`（Dart）和 `client/android/app/src/main/kotlin/com/localemby/localemby/MainActivity.kt`（Kotlin，方法通道 `embyjav/platform`）：
-  `deviceInfo`（认 Quest）、`isInstalled`、`launch`。没引第三方插件。`AndroidManifest.xml` 的 `<queries>` 声明了两个播放器的包名（Android 11 起不声明就查不到）。
-- **还没在 Quest 上验证**的三点（`docs/QA_PENDING.md`）：客户端退到后台后 DeoVR 还能不能读到本机 JSON；`CLEAR_TASK` 能不能让运行中的 DeoVR 重新读新 JSON；Quest 识别是否准确。
+  `deviceInfo`（认 Quest）、`isInstalled`、`launch`。没引第三方插件。`AndroidManifest.xml` 的 `<queries>` 声明了三个播放器的包名（Android 11 起不声明就查不到）。
+- 实测过（2026-10-29）：EmbyJav VR 能播、进度报回 Emby；4XVR 冷启动能直接播、带标记后 180° 正常；普通片交给 Skybox 正常播放；
+  EmbyJav 自己的播放页在 Quest 上用手柄可以。没测：4XVR 的上下 / 360° 标记、交出去后普通片确实没被标已看。
 - 手机、电脑上播 VR 片会持续掉帧（8K HEVC），不作为主要场景：详情页只给「在本机播放（平面）」，并提示去 Quest 看。
-
-### 普通片交给 DeoVR / Skybox（2026-10-29，待在 Quest 上实测）
-
-用户 2026-10-29 定：Quest 上普通片的详情页同时有「直接播放（继续 / 从头）」「在 DeoVR 播放」「用 Skybox」，只在 Quest 上出现。
-同一天又加了「用 4XVR」（VR 片、普通片都有），做法和 Skybox 一样，只是地址的文件名带投影标记（`SIVR-003_180_LR.mp4`），4XVR 按文件名认投影；当晚实测 180° 左右认对了（`docs/client/quest_players.md`「实测结果和方向」）。
-
-| 规则 | 为什么 |
-|---|---|
-| 投影 `VrProjection.flat`：DeoVR JSON `is3d: false`、`screenType: flat`、`stereoMode: off` | `projectionOf` 对不是 VR 的作品返回平面。写法按 DeoVR JSON 格式推的，**要在 Quest 上看一眼是不是平面大屏** |
-| **不标已看**（`markPlayedId: null`） | 那边不回报进度；标了已看会把 Infuse 那边的续播位置清零。普通片的续播靠 App 里直接播放 |
-| 多段片交给 DeoVR 传整个片单；交给 Skybox 传续播目标那一段 | 和 VR 片一样；Skybox 一次只能放一段 |
-| Skybox 照旧用 `VIEW` + `video/mp4` | 普通片应该能直接放，**要实测它会不会按 VR 片显示** |
-
-代码：`work_detail_page.dart` 的 `_withQuestPlayers`、`vr_actions.dart` 的 `handOffVr`。
-
-### 其他 Quest 播放器、自己做 VR 播放
-
-调研结果（2026-10-29，没实测）在 `docs/client/quest_players.md`。概括：没有现成播放器能同时被我们拉起、多段连播、把位置报回 Emby；
-DeoVR 的 Remote Control API（TCP 23554）能拿回位置；自己做推荐 Meta Spatial SDK。
 
 ## 怎么改 / 怎么新增
 

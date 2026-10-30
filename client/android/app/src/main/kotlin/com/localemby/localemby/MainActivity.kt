@@ -13,7 +13,7 @@ import io.flutter.plugin.common.MethodChannel
 
 /**
  * 给 Dart 用的几个系统能力（lib/platform.dart）：
- * 认出是不是 Quest、查某个播放器装没装、带标志位唤起别的应用（DeoVR / Skybox）、播放页滑动调亮度。
+ * 认出是不是 Quest、查某个播放器装没装、带标志位唤起别的应用（EmbyJav VR / 4XVR / Skybox）、播放页滑动调亮度。
  * 不引第三方插件：只要这几件事，自己写比多一个依赖好维护。
  */
 class MainActivity : FlutterActivity() {
@@ -94,7 +94,7 @@ class MainActivity : FlutterActivity() {
         if (type != null) intent.setDataAndType(uri, type) else intent.data = uri
         if (pkg != null) intent.setPackage(pkg)
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        // DeoVR 运行中不响应新的 deovr:// 跳转（Quest 实测）。清掉它的任务栈，让它重新启动并读新的 JSON
+        // 当初给 DeoVR 用的（运行中不响应新的跳转，Quest 实测）；DeoVR 不用了，现在没人传 clearTask，留着这个开关
         if (clearTask) intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
         startActivity(intent)
     }

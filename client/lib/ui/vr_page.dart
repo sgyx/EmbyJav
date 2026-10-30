@@ -8,7 +8,7 @@ import 'library_browser_page.dart';
 import 'widgets.dart';
 
 /// VR 专区：只列 VR 作品，大横版封面。筛选只留演员、未看，排序默认最近入库（P3 设计）。
-/// Quest 上这是默认首页，点进详情后「在 DeoVR 播放」。
+/// Quest 上这是默认首页，点进详情后「在 EmbyJav VR 播放」。
 class VrPage extends StatefulWidget {
   const VrPage({super.key, required this.services});
 

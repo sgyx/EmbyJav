@@ -131,7 +131,7 @@ export ANDROID_HOME="D:\\Android\\Sdk" JAVA_HOME="D:\\Program Files\\Android\\An
 - adb 不在 PATH 里，用上面的完整路径。Git Bash 里 `adb shell` 带 `/sdcard/…` 这种路径要先 `export MSYS_NO_PATHCONV=1`，不然路径会被改坏。
 - 这台电脑的 `python` 是商店的空壳，跑脚本用 `py`。
 - **AI 能做的**：唤醒头显（`adb shell am broadcast -a com.oculus.vrpowermanager.prox_close`，用完 `… automation_disable` 还原）、截图（`adb shell am startservice -n com.oculus.metacam/.capture.CaptureService -a TAKE_SCREENSHOT`，图在 `/sdcard/Oculus/Screenshots`）、看日志、装包、启动应用。**不能模拟手柄**，菜单要用户点。用户戴头显时自己截图更方便（按住 Meta 键 + 扳机），AI 再 `adb pull` 下来看。注意没人戴时截到的是头显摄像头看到的房间。
-- 打开播放器：在 EmbyJav（Quest 上）作品详情页点「EmbyJav VR（试验）」；查进度用 `py tools/emby_progress.py --code <番号>`。
+- 打开播放器：在 EmbyJav（Quest 上）作品详情页点「在 EmbyJav VR 播放」（VR 片是主按钮；分段列表点哪段从哪段开始）；查进度用 `py tools/emby_progress.py --code <番号>`。
 
 代码在 `quest_player/app/src/main/java/com/localemby/vrplayer/`：
 

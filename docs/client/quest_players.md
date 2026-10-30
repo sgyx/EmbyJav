@@ -1,6 +1,7 @@
 # Quest 播放方案调研：第三方播放器与自做 VR 播放
 
 > 类别：client · 更新：2026-10-29 · 状态：调研结论，**没在 Quest 上实测**；用户定先验证 4XVR，不好再自己做
+> **2026-10-30 结论**：EmbyJav VR（`quest_player/`）为主，4XVR 兜底（4XVR 自己连 Emby 会报进度），Skybox 备选（普通片正常播放），**DeoVR 不用了**（代码已删）。下文 DeoVR 相关的是当时的调研记录。
 
 用户 2026-10-29 提出：DeoVR 除了多段片单都不好用，要把 Quest 上能用的播放器查一遍（不限于 4XVR、Moon VR、Pigasus、NEX 3D、HereSphere），
 如果确定没有合适的，评估自己做沉浸式播放的难度和工作量。本篇是三路网上调研加交叉核对的结果。
@@ -134,7 +135,7 @@ adb shell "nc -z 127.0.0.1 23554 && echo ok"    # DeoVR 打开 Remote control、
 | `…/ControllerInput.kt` | 每帧读手柄按键（`SystemBase`），翻译成 `PadAction` |
 | `…/PlayerPrefs.kt` | 本机偏好：平面屏幕距离和宽度、字幕字号、每部片换过的投影（按番号） |
 | `client/lib/player/vr_handoff.dart` 的 `vrPlayerUri` / `playInVrPlayer` | EmbyJav 这边：每段取 PlaybackInfo，连同服务器、令牌、投影、续播位置交过去（`vr_test.dart` 测了字段和 Kotlin 对得上） |
-| `client/lib/ui/work_detail_page.dart` 的 `_vrPlayerButton` | Quest 上详情页的「EmbyJav VR（试验）」，VR 片和普通片都有，从续播位置开始 |
+| `client/lib/ui/work_detail_page.dart` 的 `_vrPlayerButton` | Quest 上详情页的「在 EmbyJav VR 播放」（2026-10-30 起 VR 片上是主按钮，原来叫「EmbyJav VR（试验）」），VR 片和普通片都有，从续播位置开始 |
 
 | 设计点 | 为什么 |
 |---|---|

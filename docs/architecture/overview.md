@@ -52,12 +52,12 @@
 |------|------|------|
 | P0 | ① Emby 摸底 ② 设置检查 ③ 剧集层检查 | ✅ |
 | P0 | ④ Flutter + media_kit 播放验证（Mac / Android / Windows 播放 + 进度在 Infuse 可见） | ✅ Mac、Android 通过（2026-10-27）；字幕已实现待实测；Windows 白屏是远程桌面导致，本机正常 |
-| P0' | Quest：Skybox / DeoVR 唤起、投影、多段、流畅度 | ✅ 2026-10-27 定为 DeoVR；2026-10-29 改为自做沉浸播放器 `quest_player/`（进度报回 Emby），4XVR 兜底（`docs/方案.md` 第 15 节末尾、`docs/client/quest_players.md`） |
+| P0' | Quest：Skybox / DeoVR 唤起、投影、多段、流畅度 | ✅ 2026-10-27 定为 DeoVR；2026-10-29 改为自做沉浸播放器 `quest_player/`（进度报回 Emby），4XVR 兜底，DeoVR 不用了（`docs/方案.md` 第 15 节末尾、`docs/client/quest_players.md`） |
 | P1 | ① 关闭「视频」库 NFO 写回 ② 多段片补 `tvshow.nfo` | ✅ 220 部全部补齐 |
 | P1 | ③ 查清 `_Conflict.nfo` 冲突文件来源 ④ 清理 `.torrent`、`.db` 缩略图缓存等杂项 | 🟡 ④ 做成客户端「设置 → 片库体检」（`docs/backend/health.md`），代码完成待在 Windows 上跑；③ 待用户查群晖，冲突文件先只列出、默认不勾 |
 | P2 | 后台程序 + 一键导入（番号识别规则合并、预览 / 执行 / 撤回） | 🟡 代码完成（`docs/backend/import.md`），待在 Windows 上实测 |
 | P3 | 客户端 MVP。P3-1 导航、首页、片库、详情、搜索；P3-2 演员 / 厂牌 / 系列、标签映射；P3-3 VR 专区与 Quest 布局（`docs/P3界面设计.md`） | 🟡 P3-1、P3-2、P3-3 代码完成（标签整理待用户核对、补演员头像已搬进客户端设置、待实际补一次、DeoVR 跳转待在 Quest 上实测），连真实 Emby 的界面验证未完成 |
-| P4 | Quest 适配（VR 专区、跳转 DeoVR） | 🟡 代码随 P3-3 完成，待装到 Quest 上实测 |
+| P4 | Quest 适配（VR 专区、交给 EmbyJav VR / 4XVR / Skybox） | 🟡 Quest 上实测过；EmbyJav VR 的观看体验照 Skybox 微调中（`docs/Quest播放器交接.md`） |
 | P5 | 演员订阅 + 想要清单 + 红点提醒 | 🟡 代码完成（数据存在 Emby 里各设备共用，`docs/client/wants.md`）；检查新片用 r18.dev + jav321（Mac 上实测通过），存进真实 Emby 待实测 |
 
 ## 怎么改 / 怎么新增

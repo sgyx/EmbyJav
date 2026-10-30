@@ -49,7 +49,7 @@
 | `client/lib/player/` | 播放器层：media_kit 播放 + 上报节奏 | ✅ |
 | `client/lib/library/` | JAV 领域层：番号规范化、同番号合并、版本识别、本地筛选 / 排序 / 搜索、演员 / 厂牌 / 系列、标签整理、补演员头像（Gfriends）、想要清单与订阅 | ✅ |
 | `client/lib/ui/` | 浏览界面层：导航框架、首页、片库、详情、搜索、演员、厂牌、系列、VR 专区、标签整理、设置、播放页 | ✅ |
-| `client/lib/platform.dart` + `android/…/MainActivity.kt` | 认出 Quest、唤起 DeoVR / Skybox 的方法通道 | ✅ |
+| `client/lib/platform.dart` + `android/…/MainActivity.kt` | 认出 Quest、唤起 EmbyJav VR / 4XVR / Skybox 的方法通道 | ✅ |
 | `client/lib/session_store.dart` | 本地保存服务器地址、令牌、设备 ID、上次选的媒体库 | ✅ |
 | `tools/` | Windows 上运行的摸底与维护脚本 | ✅ |
 | `quest_player/` | Quest 上自己做的 VR 播放器（试验）：独立安卓工程，Kotlin + Meta Spatial SDK，EmbyJav 把片交给它播、它把进度报回 Emby | ✅（`build/` 不提交） |
@@ -108,7 +108,6 @@ cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假�
 | `client/lib/library/gfriends.dart` 的 `proxyRule` | 访问 GitHub 的 HttpClient 自己配代理。不要改成跟全局走（全局是直连，国内连不上 GitHub），也不要为它去掉全局直连 |
 | `tools/series_nfo.py` 的 `has_data` | 「有演员或番号才算有资料」。放宽判据会拿空壳 NFO 替换空壳，之前真的发生过（方案审查记录第 14 条） |
 | `quest_player/…/EmbyReporter.kt` | 试验播放器自己报进度，规则必须和 `_progressBody` / `PlaybackSession` 一样（tick、Playing → Progress → Stopped、Stopped 只报一次、直连不走代理） |
-| `client/lib/player/vr_handoff.dart` 的 JSON 服务 | 只绑 `127.0.0.1`，不要改成 `0.0.0.0`：JSON 里带着 Emby 令牌，绑到局域网就把令牌暴露给同网的设备 |
 | `backend/importer/health.py` 的 `_classify_file` / `CATEGORIES` | 决定哪些东西会被移出片库。任何视频都不能进能移的类（硬约束 4）；「没有视频的文件夹」遇到不认识的文件必须不算 |
 | `client/lib/library/wants.dart` 的 `WantsStore.update` | 想要清单整份存在 Emby 里，必须「读最新的 → 改 → 写回」；直接拿内存里的旧数据写回会冲掉别的设备刚加的 |
 | `backend/importer/backups.py` 的 `delete_batch` | 真的删除（不进回收站）。类型、批次名的检查和路径校验不能放宽；导入的备份里是旧版本视频 |
@@ -124,10 +123,10 @@ cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假�
 - ✅ P0 ①②③ Emby 摸底、设置检查、剧集层检查（结论在 `docs/方案.md` 第 11、12 节）
 - ✅ P1 ① 关闭「视频」库 NFO 写回 ② 220 部多段片补 `tvshow.nfo`，演员 / 番号覆盖 100%
 - ✅ P0 ④ 客户端播放验证：Mac、Android 播放、上报、Infuse 续播通过；字幕已实现待实测；Windows 白屏是远程桌面导致的，本机运行正常
-- ✅ P0' Quest 播放器：2026-10-29 改为自做沉浸播放器 `quest_player/`（能播、进度报回 Emby，界面照 Skybox 微调中，`docs/Quest播放器交接.md`），4XVR 兜底，DeoVR 退为备选
+- ✅ P0' Quest 播放器：2026-10-29 改为自做沉浸播放器 `quest_player/`（能播、进度报回 Emby，界面照 Skybox 微调中，`docs/Quest播放器交接.md`），4XVR 兜底（4XVR 自己连 Emby 也会报进度），DeoVR 不用了（代码已删）
 - 🟡 P3-1 导航、首页、片库、详情、搜索：代码完成、测试通过，连真实 Emby 的界面验证未完成
 - 🟡 P3-2 演员、厂牌、系列、标签整理：代码完成、测试通过；映射表待用户核对；补演员头像已搬进客户端（设置 → 演员头像），待实际补一次
-- 🟡 P3-3 / P4 VR 专区、Quest 布局、DeoVR 跳转：代码完成、测试通过、安卓包能编译；待装到 Quest 上实测
+- 🟡 P3-3 / P4 VR 专区、Quest 布局、交给 EmbyJav VR / 4XVR / Skybox：Quest 上实测过（侧栏布局、各播放器能拉起）；EmbyJav VR 的观看体验照 Skybox 微调中
 - 🟡 P2 一键导入 + JavSP 并入：代码完成（导入工具 35 条单测；打包后的工具在 Mac 上真实刮削、导入通过；设置都在客户端里）；待 GitHub Actions 出 Windows 安装包、在 Windows 上试一部
 - 🟡 P1 ④ 杂项清理：做成客户端「设置 → 片库体检」，代码完成待在 Windows 上跑；③ 冲突文件来源待用户查群晖（体检里先只列出、默认不勾）
 - 🟡 P5 想要清单 + 演员订阅：代码完成，数据存在 Emby 的 DisplayPreferences 里各设备共用；检查新片用 r18.dev + jav321（公开接口，Mac 上实测通过，只覆盖 DMM 收录的片）；存进真实 Emby 待实测

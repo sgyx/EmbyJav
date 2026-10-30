@@ -9,31 +9,12 @@
 
 ## 待确认
 
-### [2026-10-29] Quest：宽屏布局、普通片交给 DeoVR / Skybox 待实测
-
-2026-10-29 Quest 3 实测反馈后改的，都没在 Quest 上跑过（Mac 上只连着一台安卓手机）：
-1. 打开 App 是不是侧栏布局；用 `adb shell dumpsys activity top` 看窗口的 `w…dp`，记下 Quest 平面窗口的实际宽度，
-   确认 `AndroidManifest.xml` 里 `<layout android:defaultWidth="1024dp" …>` 有没有生效（`docs/client/structure.md`「Quest 布局」）。
-2. 普通片「在 DeoVR 播放」是不是平面大屏（JSON `screenType: flat`、`stereoMode: off` 是按 DeoVR 格式推的）；多段片片单能切段。
-3. 普通片「用 Skybox」会不会被当成 VR 片显示。
-4. 交给 DeoVR / Skybox 后 Emby 里**不应**标成已看，Infuse 的续播位置不变。
-
-### [2026-10-29] Quest 播放方向：继续用 DeoVR，还是自己做 VR 播放
-
-用户觉得 DeoVR 除了多段片单都不好用。调研（`docs/client/quest_players.md`）结论：没有现成播放器能同时被拉起、多段连播、把位置报回 Emby。
-**用户 2026-10-29 晚实测后定：以自己做的播放器为主，控制体验对齐 Skybox / 4XVR 后完全替代，4XVR 兜底**（结果见 `quest_players.md`「实测结果和方向」）。用户要了全部 7 项（屏幕距离和大小、手柄快进 / 音量、字幕、面板自动隐藏、倍速、躺着看、记住投影），当晚做了第一版并试过：「基本没问题，还有很多细节问题」，细节待逐条记下来改。
-观看体验对齐后，片库也搬进沉浸式（用户定），还没设计。
-原先：**用户 2026-10-29 定：先验证 4XVR，体验还不好再自己做。** App 里已加「用 4XVR」，验证步骤见 `quest_players.md`「先验证 4XVR」。
-同一天又按用户要求做了自己的最小可用播放器 `quest_player/`（只编译过，没在 Quest 上跑过），当晚和 4XVR 一起测（`docs/Quest4XVR测试.md` 第 5.6 节）。下面几条等 4XVR 的结果出来再看：
-1. 先做「阶段 0」（1 天）：在 Quest 上装 Meta Spatial SDK 官方示例，换成一部 8K 片的 Emby 直传地址，看流不流畅；顺利就自己做（最小可用版估计 5–8 天）。
-2. 要不要先给 DeoVR 接 Remote Control API 做过渡（估计 1–2 天，能报进度、能续播，但还是 DeoVR）。
-3. 在 Quest 上跑 `quest_players.md` 末尾的命令，确认 SKYBOX、4XVR 的实际拉起方式。
-
-### [2026-10-29] 新播放页还没在安卓手机、Quest 上试
+### [2026-10-29] 新播放页还没在安卓手机上试
 
 播放控制层改版（`docs/client/playback.md`「播放页」）在 Windows 上连真实 Emby 验证过：鼠标、键盘、倍速、字幕面板与样式、
 信息面板、自动隐藏、多段接着播；手机竖屏 / 横屏的布局和双击快进是在 Windows 上按手机尺寸、模拟触屏跑的。
-**没在真机上试**：安卓手机的触屏手势（双击、长按 2 倍速）、横屏全屏沉浸；Quest 手柄射线点画面会被当成触屏还是鼠标（决定单击是暂停还是显示控制栏）。
+**没在真机上试**：安卓手机的触屏手势（双击、长按 2 倍速）、横屏全屏沉浸。
+Quest 上用手柄的体验用户 2026-10-29 试过：「可以」。
 
 ### [2026-10-28] P3-1 还没连真实 Emby 验证界面
 
@@ -76,15 +57,6 @@ r18.dev 哪天停了：现在会自动退回 jav321 演员页（慢）；长期�
 
 用户给了 `config.yml`（含个人翻译密钥，未进仓库）：`move_files: false`、字幕已开、`custom_tags_fields` 仍会拼脏标签。后台程序沿用它，只用命令行覆盖导入需要的几项，脏标签在写 NFO 时拆开。
 
-### [2026-10-28] Quest 上的 DeoVR 跳转待实测
-
-P3-3 代码完成（`docs/client/playback.md`「Quest3 / VR」），安卓包能编译，但没在 Quest 上跑过。要验证：
-1. Quest 识别：装到 Quest 后默认页应是 VR 专区、字变大。
-2. **客户端退到后台后 DeoVR 还能不能读到本机 127.0.0.1 上的 JSON**。系统可能冻结后台应用；读不到时考虑前台服务，或等 P2 后台程序在 Windows 上提供 JSON。
-3. **`FLAG_ACTIVITY_CLEAR_TASK` 能不能让运行中的 DeoVR 读新 JSON**（实测过 DeoVR 运行中不响应跳转）。不行的话界面上提示先退出 DeoVR。
-4. 多段片在 DeoVR 片单里切到第 2 段时（又要读本机 JSON）是否正常。
-5. 跳转后 Emby 里是否标成已看。
-
 ### [2026-10-28] 标签映射表待核对
 
 `client/lib/library/tag_map.dart` 按摸底样本和 JavSP 常见标签写的，还没在全部 388 个标签上核对过。
@@ -121,6 +93,23 @@ P3-3 代码完成（`docs/client/playback.md`「Quest3 / VR」），安卓包能
 ---
 
 ## 已解决
+
+### [已解决 2026-10-30] Quest 播放方向：EmbyJav VR 为主，4XVR 兜底，DeoVR 不用了
+
+用户 2026-10-29 晚在 Quest 上实测后定（`docs/client/quest_players.md`「实测结果和方向」、`docs/方案.md` 第 15 节末尾）：
+自做的 EmbyJav VR（`quest_player/`）能播、进度报回 Emby，控制体验照 Skybox 继续微调（`docs/Quest播放器交接.md`）；
+4XVR 从 EmbyJav 交过去体验好但不报进度，**4XVR 自己连 Emby 会报进度**（2026-10-30 用户确认）；DeoVR 不考虑了，代码 2026-10-30 删掉。
+观看体验对齐后把片库也搬进沉浸式（用户定），还没设计。
+
+### [已解决 2026-10-30] Quest：宽屏布局、普通片交给别的播放器
+
+宽屏：Quest 上是侧栏布局，窗口 `w1024dp h640dp`，清单里的默认窗口生效了（2026-10-29 实测）。
+普通片交给 Skybox 正常播放（用户 2026-10-30 确认）。交给 DeoVR 那条作废（DeoVR 不用了）。
+交出去后普通片没被标已看：没专门验证（代码里普通片不调 `markPlayed`）。
+
+### [已解决 2026-10-30] Quest 上的 DeoVR 跳转待实测
+
+作废：DeoVR 不用了（见上），本机 JSON 服务、`deovr://` 跳转的代码已删。
 
 ### [已解决 2026-10-30] Emby 网页端搜索搜不到「视频」库
 

@@ -118,7 +118,7 @@ class _PlayerPageState extends State<PlayerPage> {
         title: const Text('这台电脑放不了这部片'),
         content: Text(
           '画面是 ${e.width}×${e.height}（约 ${k}K），在这台电脑上播放会把显存用光、'
-          '导致程序直接退出。\n\nVR 片请在 Quest 上用 DeoVR 看。',
+          '导致程序直接退出。\n\nVR 片请在 Quest 上看。',
         ),
         actions: [
           FilledButton(
