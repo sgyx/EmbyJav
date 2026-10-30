@@ -41,6 +41,7 @@ AppShell（ui/app_shell.dart）
 |------|------|
 | `client/lib/main.dart` | `StartupPage`：先显示启动页再初始化 media_kit、读登录状态；初始化失败时显示错误和调用栈（远程桌面下 Windows 会白屏，本机正常；这个改动留着排查启动问题）。启动时读回深浅色偏好；`MaterialApp` 用 `theme.dart` 的深浅两套主题，监听 `themeModeSetting` |
 | `client/lib/platform.dart` | `AppPlatform`：`isQuest`（Mac 上可用 `--dart-define=QUEST=true` 假装）、`isInstalled`、`launch`、`openWeb`（浏览器打开网页）。安卓实现在 `MainActivity.kt`，Mac 的 `openWeb` 在 `MainFlutterWindow.swift`，Windows 用 rundll32 |
+| `client/lib/ui/window_chrome.dart` | 桌面版窗口标题栏跟着界面配色（用户 2026-10-30 嫌系统标题栏不搭）：Windows 把 DWM 标题栏改成界面底色（`windows/runner/flutter_window.cpp`，Windows 11 才能改色）；Mac 标题栏透明、界面铺满，顶部留 28 点同色条给红黄绿按钮（`MainFlutterWindow.swift`），全屏时收起；播放页打开时换成黑色（`windowChromeOverride`） |
 | `client/lib/data_dir_migration.dart` | Windows 上程序改名（ProductName localemby → EmbyJav）后数据目录变了：启动时把旧目录里新目录没有的东西搬过去，见 `conventions/pitfalls.md` |
 | `client/lib/session_store.dart` | `shared_preferences` 存服务器地址、`userId`、令牌、设备 ID、上次选的媒体库 ID、深浅色偏好和播放器偏好（退出登录时保留）、用户名、最近用过的服务器地址。**不存密码** |
 | `client/lib/emby/emby_client.dart` | 全部 Emby 请求，见 `docs/emby/api_usage.md` |

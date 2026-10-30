@@ -10,6 +10,7 @@ import 'player_controls.dart';
 import 'player_prefs.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'window_chrome.dart';
 
 /// 播放列表里的一项：单段片只有一项；多段片是各段（Emby 剧集的集），按顺序播。
 class PlayerPart {
@@ -66,6 +67,11 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void initState() {
     super.initState();
+    // 桌面版标题栏换成黑色，和播放页的黑底连成一片（ui/window_chrome.dart）。
+    // 放到下一帧：在 build 过程里改它会让标题栏那边在同一帧里重建，Flutter 会报错
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => windowChromeOverride.value = Colors.black,
+    );
     _start();
   }
 
@@ -172,6 +178,9 @@ class _PlayerPageState extends State<PlayerPage> {
     _countdownTimer?.cancel();
     _session?.dispose();
     if (_fullscreen) defaultExitNativeFullscreen();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => windowChromeOverride.value = null,
+    );
     super.dispose();
   }
 

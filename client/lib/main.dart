@@ -10,6 +10,7 @@ import 'session_store.dart';
 import 'ui/app_shell.dart';
 import 'ui/login_page.dart';
 import 'ui/widgets.dart';
+import 'ui/window_chrome.dart';
 import 'ui/theme.dart';
 
 /// 先把界面画出来，再初始化播放器和读取登录状态。
@@ -47,14 +48,15 @@ class LocalEmbyApp extends StatelessWidget {
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: mode,
-        // Quest 的平面窗口离眼睛远、用手柄射线点选，字和控件整体放大一档
-        builder: AppPlatform.isQuest
-            ? (context, child) => MediaQuery(
+        // Quest 的平面窗口离眼睛远、用手柄射线点选，字和控件整体放大一档；
+        // 桌面版的窗口标题栏跟着界面配色（ui/window_chrome.dart）
+        builder: (context, child) => AppPlatform.isQuest
+            ? MediaQuery(
                 data: MediaQuery.of(context)
                     .copyWith(textScaler: const TextScaler.linear(1.15)),
                 child: child!,
               )
-            : null,
+            : WindowChrome(child: child!),
         home: home,
       ),
       child: const StartupPage(),

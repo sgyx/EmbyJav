@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// 系统能力：认出 Quest、查播放器装没装、唤起别的应用、用浏览器打开网页。
@@ -11,7 +12,19 @@ class AppPlatform {
   /// 在 Mac 上调 Quest 布局时可以用 `--dart-define=QUEST=true` 假装是 Quest。
   static bool isQuest = const bool.fromEnvironment('QUEST');
 
+  /// Mac 窗口是不是全屏（`MainFlutterWindow.swift` 进出全屏时通知过来）。全屏时系统标题栏藏起来，
+  /// 顶部给红黄绿按钮留的条也要收起（`ui/window_chrome.dart`）。
+  static final windowFullscreen = ValueNotifier<bool>(false);
+
   static Future<void> init() async {
+    if (Platform.isMacOS) {
+      _channel.setMethodCallHandler((call) async {
+        if (call.method == 'fullscreenChanged') {
+          windowFullscreen.value = call.arguments == true;
+        }
+      });
+      return;
+    }
     if (!Platform.isAndroid) return;
     try {
       final info = await _channel.invokeMapMethod<String, String>('deviceInfo');
@@ -98,5 +111,32 @@ class AppPlatform {
       return false;
     }
     return false;
+  }
+
+  /// 桌面版把窗口标题栏换成界面的颜色（`ui/window_chrome.dart`）。Windows 改 DWM 标题栏颜色
+  /// （`windows/runner/flutter_window.cpp`），Mac 设窗口底色和深浅外观（`MainFlutterWindow.swift`）。
+  /// 颜色拆成 0–255 的整数传：完整的 ARGB 超过 32 位整数，Windows 那边要多判断一种类型。
+  static Future<void> setTitleBarColor(
+    Color background,
+    Color text,
+    bool dark,
+  ) async {
+    if (!Platform.isWindows && !Platform.isMacOS) return;
+    int c(double v) => (v * 255).round().clamp(0, 255);
+    try {
+      await _channel.invokeMethod('setTitleBarColor', {
+        'r': c(background.r),
+        'g': c(background.g),
+        'b': c(background.b),
+        'tr': c(text.r),
+        'tg': c(text.g),
+        'tb': c(text.b),
+        'dark': dark,
+      });
+    } on MissingPluginException {
+      // 测试环境、旧版原生代码：标题栏保持系统默认，不影响使用
+    } on PlatformException {
+      // 同上
+    }
   }
 }

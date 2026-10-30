@@ -1,0 +1,46 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>EmbyJav 图标草图</title>
+<!-- 用浏览器直接打开：每个方向的大图、Mac 圆角方形、安卓圆形裁切、各种小尺寸，深色和浅色背景各一行。说明见 docs/图标设计背景说明.md 第九节 -->
+<style>
+  body { margin: 0; font: 14px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #1d1d1f; color: #f4f0e8; }
+  h1 { font-size: 20px; margin: 24px 28px 4px; }
+  p.note { margin: 0 28px 16px; color: #9a948b; }
+  .row { display: flex; align-items: center; gap: 28px; padding: 22px 28px; border-top: 1px solid #333; }
+  .row.light { background: #ececec; color: #1a1714; }
+  .name { width: 190px; flex: none; }
+  .name b { display: block; font-size: 15px; }
+  .name span { color: #8b8479; font-size: 12.5px; }
+  img { display: block; }
+  .mac { width: 180px; height: 180px; border-radius: 22.5%; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  .circle { width: 120px; height: 120px; border-radius: 50%; }
+  .sizes { display: flex; align-items: flex-end; gap: 18px; }
+  .sizes img { border-radius: 22.5%; }
+  .pair { display: flex; gap: 14px; align-items: center; }
+</style>
+<h1>EmbyJav 图标草图</h1>
+<p class="note">只是把方向画出来看看效果，不是定稿。每行：Mac 圆角方形（180）· 安卓圆形裁切（120）· 64 / 32 / 16 · 和 VR 版并排（Quest 应用库里两个图标挨着）。</p>
+<div id="rows"></div>
+<script>
+  const drafts = [
+    ['a_monogram', 'A 字标精修', 'E 的竖笔延伸成 J 的弯钩', 'a_monogram_vr'],
+    ['b_frame_glow', 'B 画框里的光', '竖版画框里一团暖光', 'b_frame_glow_vr'],
+    ['c_darkroom_light', 'C 暗房安全灯', '地平线上升起半个金色圆', 'c_darkroom_light_vr'],
+    ['d_masthead', 'D 番号刊头', '纸白底大字 EJ + 金点', null],
+  ];
+  const rows = document.getElementById('rows');
+  for (const light of [false, true]) {
+    for (const [file, title, about, vr] of drafts) {
+      const src = `${file}.svg`;
+      const row = document.createElement('div');
+      row.className = 'row' + (light ? ' light' : '');
+      row.innerHTML = `
+        <div class="name"><b>${title}</b><span>${about}${light ? ' · 浅色背景' : ''}</span></div>
+        <img class="mac" src="${src}">
+        <img class="circle" src="${src}">
+        <div class="sizes">${[64, 32, 16].map(s => `<img src="${src}" width="${s}" height="${s}">`).join('')}</div>
+        <div class="pair">${vr ? `<img class="mac" style="width:96px;height:96px" src="${src}"><img class="mac" style="width:96px;height:96px" src="${vr}.svg"><span style="font-size:12px;color:#8b8479">EmbyJav · EmbyJav VR</span>` : ''}</div>`;
+      rows.appendChild(row);
+    }
+  }
+</script>
