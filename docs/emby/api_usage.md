@@ -109,7 +109,7 @@ Fields=ProviderIds,OriginalTitle,People,Studios,TagItems,Genres,UserData,DateCre
 
 - ❌ 禁止改用 API 密钥访问。原因：见「鉴权头」。
 - ❌ 禁止去掉 `IOClient(HttpClient()..findProxy = (_) => 'DIRECT')`。原因：本机代理转发不了 Tailscale 地址，返回空的 502。图片（`Image.network`）不走这个 client，靠 `main.dart` 的 `HttpOverrides.global` 直连，也不准去掉。
-- ❌ 禁止依赖 Emby 的搜索接口找片。原因：Emby 搜索只看显示名称，名称被 NFO 改掉或索引没更新时会搜不到（`dsvr-047` 就搜不到但按路径能查到）。
+- ❌ 禁止依赖 Emby 的搜索接口找片。原因：搜索结果受媒体库设置影响，「视频」库曾因「从全局搜索中排除」（`ExcludeFromSearch`）整个搜不到（2026-10-30 用户关掉后恢复）；Emby 4.9.5 的 `Search/Hints` 返回空、`Items?SearchTerm=` 的 `TotalRecordCount` 恒为 0（`tools/emby_search_check.py`）。客户端按片库数据本地搜索。
 - ✅ 接口层不区分内容类型，JAV 专属的逻辑（番号合并、VR 判断、标签映射）放在 `client/lib/library/`。
   原因：以后要加「普通影视」浏览界面时，接口层和播放器层要能直接复用。
 

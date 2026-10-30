@@ -35,17 +35,6 @@
 信息面板、自动隐藏、多段接着播；手机竖屏 / 横屏的布局和双击快进是在 Windows 上按手机尺寸、模拟触屏跑的。
 **没在真机上试**：安卓手机的触屏手势（双击、长按 2 倍速）、横屏全屏沉浸；Quest 手柄射线点画面会被当成触屏还是鼠标（决定单击是暂停还是显示控制栏）。
 
-### [2026-10-28] Emby 网页端搜索搜不到「视频」库
-
-用户反馈：「视频」库关闭元数据存储方式（P1 ①）以后，Emby 网页端搜索失效。
-接口实测（只读）：`SearchTerm=pred` / `PRED-792` / `葵つかさ` 都是 0 条，`NameStartsWith=pred` 有 71 条；
-电影库 `1917`、`Strong` 能搜到，中文部分匹配（`勇士`）搜不到。
-「视频」库 `MetadataSavers: []`、`SaveLocalMetadata: false`。原因未确认，详见 `docs/Windows夜间测试.md` 第 8 节「用户反馈」4。
-2026-10-29 加了只读排查脚本 `tools/emby_search_check.py`，放进当晚的 `docs/Quest4XVR测试.md` 第 5.5 节跑；会改东西的试验等结果出来、用户同意后再做。
-**2026-10-29 晚排查结果**（`docs/Quest4XVR测试.md` 第 7 节）：「视频」库的库选项 **`ExcludeFromSearch=True`**（电影、剧集、合集库都是 False），
-不限定库的搜法全是 0、限定在视频库里能搜到，和这个设置对得上；和 NFO 写回（`MetadataSavers`）无关的可能性大。
-**待用户决定**：在 Emby 网页端「媒体库 → 视频 → 编辑」里把排除搜索的选项关掉试一下（只改搜索范围，不碰 NAS 上的文件、不开 NFO 写回）。改了能搜到就结案。
-
 ### [2026-10-28] P3-1 还没连真实 Emby 验证界面
 
 代码完成、`flutter test` 通过，但 2026-10-28 在 Mac 上测试时连不上 Emby：Tailscale 显示 NAS 在线（`tailscale ping` 经旧金山中转约 350ms 能通），
@@ -132,6 +121,12 @@ P3-3 代码完成（`docs/client/playback.md`「Quest3 / VR」），安卓包能
 ---
 
 ## 已解决
+
+### [已解决 2026-10-30] Emby 网页端搜索搜不到「视频」库
+
+原因是「视频」库的库选项「从全局搜索中排除」（`ExcludeFromSearch=True`），和关掉 NFO 写回（P1 ①）无关。
+2026-10-29 晚 `tools/emby_search_check.py` 对比各库设置时发现，用户 2026-10-30 在 Emby 网页端关掉后，网页端能搜到了。
+排查过程见 `docs/Quest4XVR测试.md` 第 7 节；`dsvr-047` 搜不到（`docs/conventions/pitfalls.md` 2026-10-26）也是同一个原因。
 
 ### [2026-10-29] Windows 上平面播放 8K HEVC 的 VR 片会让程序崩溃
 

@@ -109,6 +109,7 @@ Android Studio 里运行到小米 15 Pro（Android 16），`Gradle task assemble
 **根因**
 
 推测是搜索索引还没更新（按路径能查到条目，名称也是 `DSVR-047`）。
+**2026-10-30 更正**：不是索引，是「视频」库开着「从全局搜索中排除」（`ExcludeFromSearch=True`），用户在 Emby 网页端关掉后能搜到了。
 
 **结论**
 
