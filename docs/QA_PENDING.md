@@ -9,6 +9,18 @@
 
 ## 待确认
 
+### [2026-10-30] EmbyJav VR 做成完整沉浸应用：要实测的
+
+方案在 `docs/client/quest_vr_app.md`，用户 2026-10-30 已定的写在它第 7 节（Kotlin 重写片库、头显里自己登录、主页打开进片库等）。
+要在 Quest 上实测才能定的（第 5 节「实测步骤」、第 2.3 节）：
+
+- 清单 `headtracking` 改成 `required="false"` 后，侧载包在关追踪时能不能启动（网上说法矛盾，2026-04 有人说新系统仍强制要追踪）。
+- 3DoF 下长按 Meta 键能不能把画面拉回来；「躺着使用应用」和 3DoF 能不能一起用；全黑时手柄射线准不准。
+- Quest 3 上应用的堆上限（缓冲字节上限按它定）；8K 片的关键帧间隔、moov 位置。
+- 沉浸应用里弹系统键盘要不要加回 `VIRTUAL_KEYBOARD` 清单项；系统键盘有没有中文、日文。
+- 没有 Premiere 的 Emby 能不能生成 BIF 缩略图（拖进度条预览用），NAS 生成 8K 的要多久；生成的 `.bif` 放在视频旁边时，片库体检（`backend/importer/health.py`）会不会把它当杂项。
+- `SceneLayer.setColorScaleBias` 能不能给视频层调亮度 / 对比度。
+
 ### [2026-10-29] 新播放页还没在安卓手机上试
 
 播放控制层改版（`docs/client/playback.md`「播放页」）在 Windows 上连真实 Emby 验证过：鼠标、键盘、倍速、字幕面板与样式、

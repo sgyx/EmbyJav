@@ -33,8 +33,8 @@
       "name": "Flutter 客户端",
       "path": "docs/client/_index.json",
       "about": "四层结构（emby / player / library / ui）、导航框架与页面、同番号合并与版本识别、本地筛选搜索、本地存储；media_kit 播放、续播起点、进度上报、字幕",
-      "doc_count": 4,
-      "when_to_read": "改或新增客户端页面、动本地存储时读 structure.md；动播放器、上报逻辑、续播时读 playback.md；做想要清单、演员订阅、检查新片时读 wants.md",
+      "doc_count": 5,
+      "when_to_read": "改或新增客户端页面、动本地存储时读 structure.md；动播放器、上报逻辑、续播时读 playback.md；做想要清单、演员订阅、检查新片时读 wants.md；做 Quest 沉浸应用（片库搬进头显、关灯无追踪、EmbyJav VR 微调）时读 quest_vr_app.md",
       "status": "P3-1、P3-2 已实现（导航、首页、片库、详情、搜索、演员、厂牌、系列、标签整理），待连真实 Emby 验证"
     },
     {

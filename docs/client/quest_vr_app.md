@@ -1,0 +1,290 @@
+# EmbyJav VR 做成完整的 Quest 沉浸应用：方案
+
+> 类别：client · 更新：2026-10-30 · 状态：**方案已和用户对过（第 7 节），待用户点头后按第 6 节开工**
+> 现状和踩过的坑见 `docs/Quest播放器交接.md`；第三方播放器调研和试验播放器的设计见 `docs/client/quest_players.md`。本篇只写「接下来怎么做、为什么」。
+> 调研原始笔记（四份，带全部链接）在本机会话笔记目录，没进仓库；本篇第 8 节列了主要来源。
+
+目标（用户 2026-10-29 / 30 定）：
+
+1. **观看体验对齐 Skybox / 4XVR**，替代它们，4XVR 兜底。
+2. **片库搬进头显**：在沉浸应用里直接找片、看详情、播放、回片库，不用在 2D 的 EmbyJav 和播放器之间来回切。
+3. **关灯躺床上也能用**：头显没有追踪时不卡、不黑屏，面板和画面能摆到躺着的视线前方。
+
+---
+
+## 1. 一图流：做完是什么样
+
+```
+Quest 主页点「EmbyJav VR」（或在 2D 的 EmbyJav 里点「在 EmbyJav VR 播放」）
+        ↓
+沉浸场景（纯黑背景，关灯友好）
+  ├─ 片库面板（一块大面板，内部切页）：首页 / VR / 全部 / 演员 / 搜索 / 详情
+  │     点作品 → 详情 → 「继续播放」「从头播放」「分段」
+  ├─ 播放：视频画面（合成层）+ 控制条 + 圆钮 + 弹出卡片 + 字幕层（现在这套）
+  │     控制条圆钮「片库」或 X 键 → 视频暂停、片库出现在视线前方；关掉片库接着播
+  └─ 进度照旧只报给 Emby（Sessions/Playing*），Emby 是唯一数据源
+```
+
+**和 2D 的 EmbyJav 的关系**：两个应用都留着。EmbyJav（Flutter 安卓版，平面窗口）负责整理类的事（标签整理、补头像、想要清单；导入是 Windows 版的事）；EmbyJav VR 负责「在头显里找片和看片」，自己登录 Emby。EmbyJav 详情页的「在 EmbyJav VR 播放」照旧能用。
+
+---
+
+## 2. 调研学到的要点（决定方案的那些）
+
+### 2.1 Meta 官方（Spatial SDK 文档、官方示例）
+
+| 要点 | 对我们意味着什么 |
+|---|---|
+| Spatial SDK 最新就是 0.14.0（2026-09），官方示例的工具链和 `quest_player` 一样 | **不用升级 SDK** |
+| 官方 **PremiumMediaSample** 就是「一个沉浸 Activity 管到底」：状态机（片库 / 电视 / 180°）切换片库面板和视频面板；整个应用一个 ExoPlayer，每次播放运行时注册视频面板、退出时注销；处理了摘头显、Meta 键、recenter。它的片库只有写死的 3 张海报 | **结构照它做**；片库网格版式参考 UISetSample 的 `HorizonPatternOne`（左侧导航 + 顶部筛选 + 自适应网格） |
+| 面板开销：同进程的 Compose 面板（`ComposeViewPanelRegistration`）能开 15–40 块；Activity 面板 2 块就开始掉帧。合成层每帧最多 16 层，超了不显示；单块面板不要超过 2064×2208 像素 | **片库做成一块 Compose 大面板，里面自己切页**，不能每张海报一块面板 |
+| 设计规范：窗口默认 1024×640 dp、最大 1440×1000；字号至少 14、舒适 18 以上；可点区域至少 48 dp；菜单放约 1 米、略低于视线；射线舒适距离 0.8–3 米，避开 0.5–0.8 米 | 片库面板尺寸、字号按这个定（第 4.4 节） |
+| 生命周期回调：`onSessionStateChanged`（按 Meta 键开系统菜单时立刻变 VISIBLE）、`onHMDUnmounted / Mounted`（摘下 / 戴上）、`onVRPause / Ready`、**`onRecenter`**（长按 Meta 键） | **现在的 `PlayerActivity` 一个都没接**：开系统菜单、摘下头显时视频还在播、进度还在报；长按 Meta 键重置只靠参考空间，画面不一定回到正前方 |
+| 头的位置第一帧以后才有：官方用 `HeadCheckerSystem` 每帧看，有了再摆 | 替换现在「开播 0.8 秒后再摆一次」 |
+| 射线指着哪个实体：PremiumMediaSample 每帧 `scene.lineSegmentIntersect` | 替换现在「扳机按下后 180 毫秒内面板有没有按下事件」的判断；也用来决定摇杆是滚片库还是快进 |
+| 面板上滚动：官方规范是「射线指着，摇杆滚，或按住扳机拖」；ISDK（默认开着）会把它翻译成触摸事件 | 片库打开时我们自己读摇杆的逻辑（快进、缩放）要让出来，不然两边一起动 |
+| 搜索框：Compose `TextField` / UI Set 的 `SpatialSearchBar` 聚焦时弹系统键盘；官方示例清单都有 `VIRTUAL_KEYBOARD`、`overlay_keyboard` 两条，我们的清单删了 | 做搜索时加回去；系统键盘有没有中文 / 日文要实测 |
+| 视频层：180° 是 OpenXR 的 equirect 层，平面是 quad 层（反编译 0.14.0 看的）；`layerFilters` 默认没开超采样 / 锐化；`StereoMode.MonoLeft` 就是「单眼模式」；`SceneLayer.setColorScaleBias` 可能能做亮度 / 对比度（只有接口，没实测） | 几个零成本的微调项（第 3 节） |
+| `Followable`（跟随）、`Grabbable`（可抓着挪）组件现成 | 片库面板可抓着挪；不做一直跟头 |
+
+### 2.2 成熟播放器（Skybox、HereSphere、DeoVR、4XVR、Moon、Pigasus、JellyTheatre、CloudDrive VR、JellyQuest）
+
+**用户反复骂的**（按出现频率）：
+
+1. **躺着时菜单 / 片库钉在原地，看不到**——Skybox 论坛从 2018 骂到 2026，开发者一直没改。
+2. 2D 屏幕太高、只能倾斜不能上下平移；影院座位太近。
+3. 找片难：没搜索（Skybox 2.0 才加）、只能按文件夹、没中文输入。
+4. 海报慢、加载不出来、**被强制裁成竖版**（Skybox 连 Emby 时；JAV 封面是横版）。
+5. 8K 卡（VP9、倍速、SMB）；**预览小视频抢了 8K 解码**（HereSphere 吃过亏，Skybox 干脆播片时不加载缩略图）。
+6. 快进卡、要跳两次、按住连发太慢。
+7. 误触：双击判定、面板自己弹出。
+8. 进度、多段（CD1 / CD2）不和服务器打通——**Skybox 2.0.2 能直连 Emby，但多段只播第一段、进度不回写**。
+9. 关灯不能用（Skybox 2.0.1 强制要追踪，被骂后用户只能退回旧版）；暗部全黑。
+
+**口碑好的、我们借鉴的**：
+
+| 借谁 | 借什么 |
+|---|---|
+| JellyTheatre（Jellyfin 的 VR 客户端） | 首页第一行「继续观看」、第二行「最近加入」；卡片上标画质角标；看完弹「下一个」可取消；控制条显示「几点看完」；面板握持就能挪；**躺着重新居中时菜单跟着视线走** |
+| HereSphere + XBVR / stash | 标签当筛选条件：点一下「只看这个」，条件排成一行、每个带 ×、有「清空」 |
+| Skybox | 现在这套控制条和卡片；握持 + 摇杆左右 = 上一个 / 下一个（用户说「这正是我要的」） |
+| DeoVR | 「界面居中」键；网格里调每行几张 |
+| CloudDrive VR | 快进按住越久越快 |
+| JellyQuest（和我们同一套技术：Spatial SDK + Compose + ExoPlayer） | X 键开关片库面板；代码结构可以对照 |
+
+### 2.3 8K 播放
+
+- **现在的缓冲设置其实没起作用**：没设字节上限时 ExoPlayer 默认约 144 MB，100 Mbps 的片只够 11 秒左右，代码里配的 15–40 秒到不了（看 media3 1.4.1 源码确认的）。要加 `largeHeap`、设 `targetBufferBytes`（起点 256 MB，约 20 秒），数值要实测。
+- media3 可以从 1.4.1 升到 1.11（要把 `compileSdk` 改成 36，`targetSdk` 不动）：跳转更快（H.265 GOP 解析）、有专门的拖进度模式（scrubbing mode）、缓冲按时间优先时不会撑爆内存。官方示例还停在 1.4.1，所以升级要实测。
+- 解码不是主要风险，**网络才是**：Tailscale 走中转时 8K 必卡（群晖的 Tailscale 默认 userspace 模式也会限速）。
+- **拖进度条看缩略图**：Emby 有 BIF 缩略图接口（`/Items/{id}/ThumbnailSet`、`/Videos/{id}/index.bif`），没有 Premiere 能不能生成、NAS 生成 8K 的缩略图要多久，都要确认。放到最后做。
+- 播放流改用 OkHttp 并明确不走代理（硬约束 5），和海报图片共用连接。
+
+### 2.4 关灯、没有追踪
+
+- **关灯后 Quest 3 的 6DoF 一定会丢**：Quest 3 没有红外补光（3S 有）。系统弹「追踪丢失」，可选「不用追踪继续」（切到 3DoF：只认转头、不认走动）或「旅行模式」（旅行模式还是靠摄像头，黑暗里没用）。也可以事先在「设置 → 动作追踪 → 头显追踪」里关掉追踪（[Meta 帮助](https://www.meta.com/help/quest/598701621088668/)）。
+- **应用能不能在 3DoF 下跑，看清单**：`android.hardware.vr.headtracking` 写 `required="false" version="1"` 就是声明「没追踪也能跑，比如暗光」（Meta 的 Unity 文档原话，[链接](https://developers.meta.com/horizon/documentation/unity/unity-ovrcamerarig/)）。我们现在写的是 `true`。上架商店才要求写 `true`，我们是侧载自用，不受影响。这一条不能删，删了系统可能按老应用的兼容模式处理。
+- **有风险，必须实测**：开发者的说法互相矛盾——有人说侧载的包关追踪能启动，有人说只有商店装的行；2026-04 有人在 Quest 3 上报告清单写了 `false` 启动时仍被要求打开追踪（[Meta 论坛](https://communityforums.atmeta.com/discussions/Questions_Discussions/quest-3-v203-forces-6dof-headset-tracking-when-launching-an-app-but-i-need-to-us/1373300)，没有官方答复）。
+- **Skybox 证明这件事由应用决定，而且容易被一次升级搞坏**：2019 年专门支持关灯 3DoF；2023-05 升级后变成必须开追踪，几天后修好；2025-09 的 v2.0.1 又坏了，用户「没法睡前看片」，官方让回滚（[Skybox 论坛](https://forum.skybox.xyz/d/2861)）。
+- **躺着用是另一个系统功能**：「躺着使用应用」（Quest 3 从 v64 起，原在实验功能，新版移到「辅助功能」）。开了以后躺着长按 Meta 键，整个虚拟空间转 90°，天花板变成「前方」（[UploadVR](https://www.uploadvr.com/quest-v63-lying-down/)）。4XVR 说的「系统自带躺平模式」就是它。它管姿势、不管黑暗，和 3DoF 应该能一起用（推断，要实测）。应用可以声明退出这个模式，我们不加。
+- **系统在丢追踪时的行为**（OpenXR 规范 + 旧帖实测）：会话不结束，头的位置变成「最后已知位置 / 颈部模型」；弹窗期间应用失去焦点（`onSessionStateChanged` → VISIBLE），手柄输入进不来。Spatial SDK 不告诉应用「位置有没有被追踪」。
+- **手柄**：Touch Plus 靠红外灯，原理上全黑也能被看到；但头显是 3DoF 时手柄还有没有位置没查到。推断射线方向还准、起点会偏；按键、摇杆不受影响。所以**关灯时的操作尽量靠按键**，面板按钮做大。
+- 不改代码的兜底：几十块钱的红外补光灯，关灯后 6DoF 也不丢。
+
+---
+
+## 3. 观看体验：要改什么
+
+### 3.1 先修的（不用用户拍板，属于缺陷）
+
+| 项 | 怎么改 | 依据 |
+|---|---|---|
+| 开系统菜单、摘下头显时视频还在播 | 接 `onSessionStateChanged`（VISIBLE 暂停、FOCUSED 恢复）、`onHMDUnmounted / Mounted`、`onVRPause / Ready`。暂停期间照常报 Progress（`IsPaused`）；应用退到后台报 Stopped（规则和 `PlaybackSession` 对齐，改完同步 `docs/client/playback.md`） | 官方 MediaPlayerSample / PremiumMediaSample |
+| 长按 Meta 键重置后画面、面板不一定回到眼前 | 接 `onRecenter`，调现在的 `recenter()`；设置卡片里的「重置视角」走同一个函数 | 官方生命周期文档 |
+| 开播后靠「0.8 秒后再摆一次」 | 换成等头的位置有了再摆（`HeadCheckerSystem` 写法） | PremiumMediaSample |
+| 缓冲上限没起作用 | 加 `largeHeap`，设字节上限，数值实测后定 | media3 源码 |
+| 扳机「收起面板还是点面板」靠 180 毫秒计时 | 改成每帧看射线指着哪块面板 | PremiumMediaSample |
+
+### 3.2 交接文档第 3 节的 7 条待微调
+
+都要用户在头显里试了才知道，第 6 步实测时逐条问（面板大小位置、缩放速度、快进顺滑、扳机误收、VR 片大小、摇杆回弹过滤、调试日志）。其中「面板每米 850 dp」比 Meta 默认的 500 密，字会偏细，片库面板不照这个数。
+
+### 3.3 可以加的（用户 2026-10-30 挑了前 6 行里的：上下平移、单眼、几点看完、握持 + 摇杆换段、快进加速、亮度对比度锐化）
+
+| 功能 | 谁有 | 成本 |
+|---|---|---|
+| 2D 屏幕**上下平移**（不只是倾斜） | Skybox 被骂最久的一条 | 小 |
+| 握持 + 摇杆左右 = 上一段 / 下一段（握持时手柄不动才算，避免和拖画面冲突） | Skybox | 小 |
+| 快进按住越久越快，跳时画面中间浮出「+30 秒 → 12:34」 | CloudDrive、HereSphere 用户建议 | 小 |
+| 单眼模式（3D 片当 2D 看，`StereoMode.MonoLeft`） | Skybox、4XVR | 小 |
+| 亮度 / 对比度 / 暗部提亮（`setColorScaleBias`，要先试能不能用） | Skybox、4XVR | 小，不确定 |
+| 画面锐化 / 超采样（`layerFilters`） | 4XVR 的「清晰」口碑 | 小，要实测效果 |
+| 控制条显示「几点看完」 | JellyTheatre | 小 |
+| 拖进度条看缩略图（Emby BIF） | DeoVR、JellyTheatre | 中。**用户定不要**（要在 Emby 里开缩略图生成，NAS 跑 8K 太久） |
+| 场景（影院、虚空以外的环境） | Skybox、JellyTheatre | 中，关灯看用处不大 |
+| AB 循环、曲面屏、瞳距、字幕延时 | 4XVR | 小～中 |
+
+---
+
+## 4. 片库搬进头显
+
+### 4.1 结构：一个沉浸 Activity 管到底
+
+照 PremiumMediaSample：`PlayerActivity` 改名（或拆出）成整个应用的沉浸 Activity，状态机三种状态：
+
+| 状态 | 显示什么 | 摇杆归谁 |
+|---|---|---|
+| 片库（含详情） | 片库大面板；视频面板不存在或暂停隐藏 | 面板（滚动） |
+| 播放 | 视频 + 控制条那一套（现在的） | 我们（快进、缩放） |
+| 播放中开片库 | 视频暂停变暗，片库面板摆到视线前方 | 射线指着面板时归面板，否则归我们 |
+
+- 一个 ExoPlayer 全程复用；视频面板每次播放运行时注册、换片或回片库时注销（PremiumMediaSample 的写法，换投影本来就要重建）。
+- 从 2D 的 EmbyJav 交过来（`embyjavvr://play?d=…`）时直接进「播放」；从 Quest 主页打开时进「片库」。
+
+### 4.2 数据从哪来
+
+- **Kotlin 直接连 Emby**，照 `client/lib/emby/emby_client.dart` 手写十来个接口：全部作品（分页 500）、继续观看、剧集分段、单部详情、PlaybackInfo、图片地址、上报（已有 `EmbyReporter`）。不用 Jellyfin 的 Kotlin SDK：它只认 Jellyfin 10.11+，认证头和字段都和 Emby 分叉了。
+- 所有请求（接口、图片、视频流）走一个 OkHttp，**明确不走代理**（硬约束 5）。
+- **片库只放内存，不存盘**（和 EmbyJav 一样，`docs/client/structure.md`「片库为什么一次读完」；硬约束 1）。图片存盘缓存，缓存键规则照 `client/lib/emby/image_cache.dart`（不含服务器地址、带图片 tag、宽度用固定几档）。
+- **登录**（用户 2026-10-30 定：**头显里自己登录**）：登录页输入服务器地址、用户名、密码，用系统键盘（清单加回 `VIRTUAL_KEYBOARD`、`overlay_keyboard`）；记住最近用过的服务器地址，免得每次重输。令牌、用户 ID、设备 ID、选的媒体库存在自己的私有存储里，**不存密码**（和 EmbyJav 的 `client/lib/session_store.dart` 一样）。登录后选媒体库（只有一个视频库时自动选）。从 EmbyJav 交片过来时照旧用交过来的令牌播那一部，不影响自己的登录。
+
+### 4.3 Dart 里的片库规则怎么在 Kotlin 这边用
+
+三条路：
+
+| 做法 | 好处 | 问题 |
+|---|---|---|
+| **A. Kotlin 重写需要的那部分规则（推荐）** | 界面能专门为头显设计（大字、射线、摇杆、躺着）；技术上没有未知数；需要重写的规则不多（`client/lib/library/work.dart` 178 行：番号规范化、同番号合并、版本后缀、主版本、VR、中文字幕、看过 / 看到一半；`client/lib/ui/vr_actions.dart` 的 `projectionOf`；继续观看的归并；演员统计） | 两份规则会不会走样 → 用一份**共用的测试样例**（JSON：输入 Emby 条目 → 期望的作品合并、版本、VR、投影），Dart 和 Kotlin 的单测都跑它，哪边改了规则另一边的测试就红 |
+| B. 把 EmbyJav 的 Flutter 界面整个放进头显的面板（Meta 有「给现成 2D 应用加沉浸场景」的教程） | 一份界面、一份规则 | 要把两个工程合成一个 APK（之前就是因为 AGP / Kotlin 版本和 `libossdk` 清单要求合不到一起才拆的）；Flutter 只能当 Activity 面板（最贵的一档，2 块就掉帧）；界面是为平板触屏设计的，射线点小按钮、躺着看都不合适；Flutter 在 Spatial 面板里跑没人做过。要先花 1–2 天做技术验证 |
+| C. 在播放器里嵌 Flutter 模块（add-to-app） | 同 B | 同 B，外加两份 Flutter 引擎 |
+
+**推荐 A**。第一版只重写片库浏览要用的规则；标签整理（`tag_map.dart`）、想要清单、补头像这些「整理类」的继续只在 EmbyJav 里做。
+
+### 4.4 界面
+
+- **一块大面板**，Compose 画，内部自己切页（不用 Activity 面板）。起点：约 1280×800 dp、每米 600 dp（约 2.1 × 1.3 米）、放 1.8 米远、视线略下方，占视野约 60°；可以握持抓着挪、摇杆推拉远近；字号不小于 18。数值实测后调。
+- 版式参考 UISetSample 的 `HorizonPatternOne`；配色用 EmbyJav 的「暗房画廊」（墨黑底、香槟金 `#D9B98A` 强调），**控制条也从 Skybox 的黄色改成香槟金**，整个应用一个调性（用户定）。
+- 面板摆放（用户定）：每次打开摆到当前视线前方（躺着也是），之后固定不动；握持键能抓着挪、摇杆推拉远近。不做一直跟头。
+- **左侧导航**（用户定）：首页、VR、全部、演员、搜索（第一版）；厂牌、系列、标签筛选以后再做。
+- **首页**：第一行「继续观看」（Emby 的 Resume，多段片归到作品），第二行「最近加入的 VR」，第三行「最近加入」。
+- **作品卡片**：**横版封面**（不裁竖版）、番号大字、第一位演员、角标（VR / 多段 N 段 / 中文字幕 / 4K）、底部进度条。一行 4 张，握持 + 摇杆上下改成 3 / 5 张。
+- **详情**：大封面、番号、标题、演员头像（点了进演员页）、厂牌 / 系列 / 标签（点了就是筛选）、分段列表（每段看到哪）、版本、「继续播放」「从头播放」两个大按钮。从详情返回回到刚才的滚动位置。
+- **搜索**：番号用专用小键盘（字母 + 数字 + 片库里最常见的几个前缀），边打边出结果；演员用头像墙。系统键盘只给全文搜索兜底。
+- 不做悬停播预览视频（8K 播放时会抢解码）；悬停只放大卡片、显示完整标题。
+
+### 4.5 播放和片库之间
+
+- 控制条上方圆钮加「片库」；**X 键**（左手）在任何时候开关片库。B 键不变（先收卡片、再收面板、面板藏着时连按两次退出）。
+- 开片库：视频暂停（报 Progress，`IsPaused`），画面变暗，片库摆到**当前视线方向**（躺着也是）。关片库：接着播。在片库里选了别的片：先给当前片报 Stopped，再开新片。
+- 多段片自动接下一段（现在就是）。整部看完：显示「看完了」卡片，列同演员 / 同系列的几部 +「回片库」，不自动播下一部。
+- 退出应用：报 Stopped；从 EmbyJav 交过来的才回 EmbyJav，从主页打开的直接退出。
+
+---
+
+## 5. 关灯、躺着看
+
+**用法上推荐**（写进给用户的说明）：关灯看之前，在系统里开「躺着使用应用」；关灯后弹「追踪丢失」时选「不用追踪继续」；躺下后长按 Meta 键把画面拉到眼前。
+
+**应用要做的**：
+
+| 项 | 做法 | 为什么 |
+|---|---|---|
+| 清单 | `android.hardware.vr.headtracking` 改成 `required="false" android:version="1"`，注释写原因 | 声明没追踪也能跑（第 2.4 节） |
+| 系统重置（长按 Meta 键） | 接 `onRecenter`，按当前状态重摆画面、片库、控制条 | 3DoF 下画面会慢慢漂，用户只能靠长按 Meta 键拉回来 |
+| 面板叫出来摆在哪 | 片库、控制条每次叫出来都摆到**当前视线方向（含抬头 / 低头角度）**，不是只取水平朝向 | 躺着时最重要的一条（Skybox 被骂 8 年的地方）；没开系统躺着模式时也能用 |
+| 画面「上」是哪 | 继续用参考空间的 +Y | 系统躺着模式转过坐标系后它就是对的 |
+| 弹窗失焦 | `onSessionStateChanged` 变 VISIBLE 时暂停，FOCUSED 时恢复（第 3.1 节同一处） | 「追踪丢失」弹窗期间手柄进不来，视频不该自己往下播 |
+| 关灯时的操作 | 常用操作都有按键（A 暂停、X 片库、B 返回、摇杆快进）；面板按钮不小于 60 dp | 射线起点在 3DoF 下可能偏 |
+| 外观 | 背景纯黑、面板不刺眼 | 关灯看不晃眼 |
+
+**实测步骤**（第 0 步，在 Windows 上交给那边的 AI，菜单要用户点）：
+
+1. 用现在的包（`true`）：播放中关灯，看弹窗、视频停不停、选「继续」后应用还在不在、手柄能不能用；先在设置里关追踪，再从 EmbyJav 拉起，看会不会被要求打开追踪或被关掉。
+2. 改成 `false` 重编，重做第 1 步。**关键是侧载包在关追踪时能不能启动**。
+3. 对照 Skybox、4XVR 关追踪时能不能启动；`aapt2 dump badging` 看它们清单里 headtracking 写的什么。
+4. 3DoF 下长按 Meta 键：画面能不能回到前方，漂得快不快。
+5. 「躺着使用应用」+ 3DoF 一起开，躺下后画面能不能到天花板方向。
+6. 全黑时手柄射线准不准、能不能点中按钮。
+7. `adb logcat -s EmbyJavVr` 看会话状态变化顺序（先加日志）；弹窗期间 Emby 的进度对不对。
+
+如果侧载包写了 `false` 还是被要求打开追踪：先查有没有别的办法（比如换启动方式），实在不行，用法上只能先关追踪再开应用，或者买红外补光灯。这种情况要回来和用户商量。
+
+---
+
+## 6. 分几步做
+
+每步做完在 Windows 上编译、装到 Quest 上请用户试，确认了再做下一步。步骤按「先修观看，再搭片库骨架，再补片库功能」排。
+
+| 步 | 内容 | 用户在头显里要试什么 |
+|---|---|---|
+| 0 | 关灯 / 无追踪实测（只改清单，编一个包）；量 Quest 堆上限、解码器能力、Wi-Fi 吞吐（adb 命令，Windows 上的 AI 能做） | 关灯开播、播放中关灯、躺着长按 Meta 键 |
+| 1 | 第 3.1 节的缺陷全部修掉；缓冲字节上限；躺着时面板跟视线俯仰角 | 开系统菜单 / 摘头显会不会暂停，Emby 里状态对不对；长按 Meta 键画面回不回来；8K 快进 |
+| 2 | 第 3.3 节用户挑中的微调项；控制条改香槟金；交接第 3 节 7 条按用户反馈调 | 逐条 |
+| 3 | 片库骨架：Kotlin Emby 接口、作品合并规则 + 共用测试样例、头显里登录、片库大面板（首页 + VR + 全部 + 详情）、主页打开直接进片库、播放 ↔ 片库切换 | 登录（系统键盘能不能输）；选片播放、X 键回片库、换片；进度在 Emby / Infuse 里对不对 |
+| 4 | 搜索番号（小键盘）、演员（头像墙、演员页）、排序 | 找片顺不顺 |
+| 5 | 以后再做：厂牌、系列、标签筛选；「看完了」推荐 | |
+| 6 | 收尾：发布签名、放进 GitHub Actions 安装包、文档 | |
+
+估计：第 1–2 步约 2–3 天，第 3 步约 4–6 天，第 4–5 步约 4–6 天（都是估计，按一个人加 AI、每步要等晚上实测算）。
+
+### 第 0、1 步的实测清单（2026-10-30 代码已写、Mac 上编译通过，待 Quest 实测）
+
+改了什么（都在 `quest_player/`）：清单 `headtracking` 改成 `required="false"`、加 `largeHeap`；`PlayerActivity` 接了系统菜单 / 弹窗（`onSessionStateChanged`）、摘戴头显、退到后台 / 回前台、长按 Meta 键（`onRecenter`）；开播等头的位置读到了再摆（`HeadReady`）；摆正和叫出面板时，抬头 / 低头超过 25° 就照视线摆（躺着）；缓冲加字节上限（256 MB 或堆的一半）；扳机改成射线检测判断点没点在面板上（`ControllerInput.onTrigger`）。
+
+在 Windows 上交给那边的 AI（编译、安装、看日志的命令见 `docs/Quest播放器交接.md` 第 7 节；菜单和手柄要用户操作）：
+
+1. 先开日志：`adb logcat -s EmbyJavVr EmbyReporter AndroidRuntime`。开播时第一行应有「堆上限 … MB，缓冲上限 … MB」，记下来。
+2. **系统菜单**：播放中按一下 Meta 键 → 日志「会话状态 VISIBLE」、视频停；关菜单 →「会话状态 FOCUSED」、接着播。原来就暂停着的，关菜单后还是暂停。
+3. **摘头显**：播放中摘下 →「摘下头显」、视频停；戴回 →「戴上头显」，面板亮出「已暂停，按 A 继续」，不自动播。
+4. **退到后台**：播放中回 Quest 主页 →「退到后台」，`EmbyReporter` 报 `/Sessions/Playing/Stopped`；`py tools/emby_progress.py --code <番号>` 看位置存上了；再从任务栏切回来 →「回到前台」，报 `/Sessions/Playing` 和一次暂停的 Progress，按 A 能接着播。
+5. **长按 Meta 键**：转个身再长按 →「系统重置视角（用户长按 Meta 键）」，画面和面板回到眼前。
+6. **扳机**：面板开着时点各个按钮、卡片里的小按钮，面板不该被收起（日志「扳机（点在面板上）」）；指着画面空白处按扳机，面板收起（「扳机（指着别的）」或「没指着东西」）。
+7. **躺着**：躺下看天花板，按设置卡片里的「重置视角」→ 日志「摆正：倾角 60–90°」，画面到头顶上方、上沿朝头顶方向；扳机叫出面板也在视线前方。坐着平视按「重置视角」倾角应是 0°。
+8. **关灯**（第 0 步）：播放中关灯 → 记下系统弹什么、选「不用追踪继续」后能不能接着看、手柄能不能用、射线准不准；再在系统设置里先关掉头显追踪，从 EmbyJav 点「在 EmbyJav VR 播放」→ 能不能启动。对照 Skybox、4XVR 同样操作；`aapt2 dump badging <它们的 apk>` 看清单里 headtracking 写的什么。
+9. **8K 快进**：一部 8K 片摇杆连推快进，和以前比卡不卡；日志里有没有内存不足（`OutOfMemoryError`）。
+10. 顺手量：`adb shell getprop dalvik.vm.heapgrowthlimit`、`adb shell getprop dalvik.vm.heapsize`。
+
+---
+
+## 7. 用户定的（2026-10-30）
+
+| 问题 | 定了什么 |
+|---|---|
+| 片库做法 | **Kotlin 重写头显专用片库**（第 4.3 节做法 A） |
+| 第一版片库 | 首页、VR、全部、详情 + **搜索番号、演员**；厂牌、系列、标签筛选以后再做 |
+| 登录 | **头显里自己登录**（第 4.2 节） |
+| 从 Quest 主页打开 | **直接进片库**；从 EmbyJav 交片过来的照旧直接播 |
+| 可选观看功能 | 2D 屏幕上下平移、单眼模式、几点看完、握持 + 摇杆换段、快进越按越快、亮度对比度锐化（第 3.3 节） |
+| 拖进度条缩略图 | **不要** |
+| 配色 | **全部统一成香槟金**（控制条也改） |
+| 片库面板摆放 | 叫出来摆到眼前、可抓着挪，不一直跟头 |
+
+还没定、要实测的在 `docs/QA_PENDING.md`。
+
+---
+
+## 8. 主要来源
+
+Meta 官方：
+- Spatial SDK 文档索引：https://developers.meta.com/horizon/llmstxt/documentation/spatial-sdk/llms.txt/
+- 媒体播放：https://developers.meta.com/horizon/documentation/spatial-sdk/spatial-sdk-media-playback/
+- 运行时性能指南（面板开销表）：https://developers.meta.com/horizon/documentation/spatial-sdk/spatial-sdk-runtime-guidelines/
+- 合成层（16 层上限）：https://developers.meta.com/horizon/documentation/spatial-sdk/os-compositor-layers/
+- 生命周期：https://developers.meta.com/horizon/documentation/spatial-sdk/spatial-sdk-activity-lifecycle/
+- 面板分辨率：https://developers.meta.com/horizon/documentation/spatial-sdk/spatial-sdk-2dpanel-resolution/
+- 输入组件（搜索框弹键盘）：https://developers.meta.com/horizon/documentation/spatial-sdk/spatial-sdk-ui-input/
+- 混合应用：https://developers.meta.com/horizon/documentation/spatial-sdk/hybrid-apps-overview/
+- 给现成 2D 应用加沉浸场景：https://developers.meta.com/horizon/documentation/spatial-sdk/add-spatial-sdk-to-app
+- 设计规范：位置距离 https://developers.meta.com/horizon/design/mr-design-guideline/ 、字体 https://developers.meta.com/horizon/design/styles_typography/ 、点击目标 https://developers.meta.com/horizon/design/styles_inputs_hit_targets/ 、面板 https://developers.meta.com/horizon/design/panels/
+- 官方示例（本机 `_ref/Meta-Spatial-SDK-Samples`）：PremiumMediaSample（结构）、MediaPlayerSample（`onSessionStateChanged`）、UISetSample（片库版式）、HybridSample
+
+播放器和用户评价：
+- Skybox 论坛：躺着菜单不跟随 https://forum.skybox.xyz/d/2085 、Emby 直连的评价 https://forum.skybox.xyz/d/3015 、关灯不能用 https://forum.skybox.xyz/d/2861 、键位 https://forum.skybox.xyz/d/952 、屏幕太高 https://forum.skybox.xyz/d/999
+- JellyTheatre：https://github.com/valentinp72/JellyTheatre
+- JellyQuest：https://github.com/JoeCotellese/JellyQuest
+- HereSphere 更新日志：https://heresphere.itch.io/heresphere-vr-video-player-quest-2/devlog
+- 躺着用应用（Quest 系统实验功能）：https://www.uploadvr.com/quest-v63-lying-down/
+
+8K 播放：
+- media3 版本说明：https://github.com/androidx/media/blob/release/RELEASENOTES.md
+- Meta 媒体规格：https://developers.meta.com/horizon/documentation/android-apps/media-requirements/
