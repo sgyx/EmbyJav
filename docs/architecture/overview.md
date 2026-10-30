@@ -52,7 +52,7 @@
 |------|------|------|
 | P0 | ① Emby 摸底 ② 设置检查 ③ 剧集层检查 | ✅ |
 | P0 | ④ Flutter + media_kit 播放验证（Mac / Android / Windows 播放 + 进度在 Infuse 可见） | ✅ Mac、Android 通过（2026-10-27）；字幕已实现待实测；Windows 白屏是远程桌面导致，本机正常 |
-| P0' | Quest：Skybox / DeoVR 唤起、投影、多段、流畅度 | ✅ 定为 DeoVR（2026-10-27，`docs/Quest测试流程.md`） |
+| P0' | Quest：Skybox / DeoVR 唤起、投影、多段、流畅度 | ✅ 2026-10-27 定为 DeoVR；2026-10-29 改为自做沉浸播放器 `quest_player/`（进度报回 Emby），4XVR 兜底（`docs/方案.md` 第 15 节末尾、`docs/client/quest_players.md`） |
 | P1 | ① 关闭「视频」库 NFO 写回 ② 多段片补 `tvshow.nfo` | ✅ 220 部全部补齐 |
 | P1 | ③ 查清 `_Conflict.nfo` 冲突文件来源 ④ 清理 `.torrent`、`.db` 缩略图缓存等杂项 | 🟡 ④ 做成客户端「设置 → 片库体检」（`docs/backend/health.md`），代码完成待在 Windows 上跑；③ 待用户查群晖，冲突文件先只列出、默认不勾 |
 | P2 | 后台程序 + 一键导入（番号识别规则合并、预览 / 执行 / 撤回） | 🟡 代码完成（`docs/backend/import.md`），待在 Windows 上实测 |

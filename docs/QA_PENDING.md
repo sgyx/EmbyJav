@@ -42,6 +42,9 @@
 电影库 `1917`、`Strong` 能搜到，中文部分匹配（`勇士`）搜不到。
 「视频」库 `MetadataSavers: []`、`SaveLocalMetadata: false`。原因未确认，详见 `docs/Windows夜间测试.md` 第 8 节「用户反馈」4。
 2026-10-29 加了只读排查脚本 `tools/emby_search_check.py`，放进当晚的 `docs/Quest4XVR测试.md` 第 5.5 节跑；会改东西的试验等结果出来、用户同意后再做。
+**2026-10-29 晚排查结果**（`docs/Quest4XVR测试.md` 第 7 节）：「视频」库的库选项 **`ExcludeFromSearch=True`**（电影、剧集、合集库都是 False），
+不限定库的搜法全是 0、限定在视频库里能搜到，和这个设置对得上；和 NFO 写回（`MetadataSavers`）无关的可能性大。
+**待用户决定**：在 Emby 网页端「媒体库 → 视频 → 编辑」里把排除搜索的选项关掉试一下（只改搜索范围，不碰 NAS 上的文件、不开 NFO 写回）。改了能搜到就结案。
 
 ### [2026-10-28] P3-1 还没连真实 Emby 验证界面
 

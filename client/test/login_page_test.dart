@@ -53,4 +53,36 @@ void main() {
     await tester.pump();
     expect(find.widgetWithText(TextField, '100.64.0.1:8096'), findsOneWidget);
   });
+
+  testWidgets('从「更换地址」进来能返回', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'server': 'http://192.168.1.10:8096',
+      'userId': 'u',
+      'token': 'tk',
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => LoginPage(store: SessionStore()),
+                ),
+              ),
+              child: const Text('更换地址'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('更换地址'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginPage), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginPage), findsNothing);
+    expect(find.text('更换地址'), findsOneWidget);
+  });
 }

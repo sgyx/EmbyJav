@@ -105,7 +105,7 @@ flutter build apk --release --target-platform android-arm64
    cd ..
    ```
 
-   编好的包在 `quest_player\app\build\outputs\apk\release\app-release.apk`（30 多 MB，大部分是 Meta 的 SDK）。
+   编好的包在 `quest_player\app\build\outputs\apk\release\app-release.apk`（约 80 MB，大部分是 Meta 的 SDK）。
    在 Mac 上 2026-10-29 编过（第一次约 4 分钟）。Windows 上编不过时把报错最后几十行记进第 7 节；能看懂的小问题（路径、版本）可以修，修了什么记下来。
 
 ### 3.3 装到 Quest
@@ -614,6 +614,13 @@ Emby 4.9.5.0
 4. **`releases` 命令要给片库里的番号**：`codes` 为空时报「库里没有这位演员的片，没法确认是哪一位」，`since` 为空时返回 0 部。命令行单独测时要从 Emby 取这位演员的番号塞进去（客户端本来就这样传）。
 5. **单测在 Windows 上没跑完**：`flutter test` 十几分钟没输出、没有 `flutter_tester` 进程。机器上有几个 10-27、10-28 起就在跑的 `dart` 进程（可能是编辑器的），怀疑占着 Flutter 的锁，没去关。导入工具单测排在它后面，也没跑。
 6. **试验播放器 Windows 上编出来 80 MB**，文档写 Mac 上 30 多 MB，没查原因。
+   （2026-10-30 Mac 端补：是文档写错了。Mac 上编出来也是 80 MB，`libMetaSpatialSDK.so` 一个就 47 MB，两边一样。）
+
+**2026-10-30 Mac 端处理**：
+- 5.8 W6 的 `4SONE141` 重复：4K 版 `dvd_id` 不带横杠，`releases._r18_code` 原来要求带横杠才认。改成横杠、前导零都不计较，加了单测。
+- 5.8 W8「更换地址」回不去：改成压在设置页上打开，左上角有返回按钮；登录成功时才清掉底下的页面。
+- 5.5 Emby 搜索：`ExcludeFromSearch=True` 记进 `docs/QA_PENDING.md`，等用户决定要不要在 Emby 里关掉。
+- 其他发现 6（80 MB）：文档写错了，已更正。
 
 **用户的结论**（4XVR 要不要用、用在哪）：
 

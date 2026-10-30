@@ -103,15 +103,19 @@ def cid_to_code(cid: str) -> str | None:
 
 
 def _r18_code(dvd_id: str | None, content_id: str) -> str | None:
-    """r18.dev 一条记录的番号。通贩的蓝光、アウトレット版 dvd_id 本身就带 DMM 的数字前缀
-    （`88SSIS-063`、`9OFJE-588`，站点数据就是这样，2026-10-28 查过），直接用会和 `SSIS-063` 成了两部。
+    """r18.dev 一条记录的番号。通贩的蓝光、アウトレット版、4K 版 dvd_id 本身就带 DMM 的数字前缀
+    （`88SSIS-063`、`9OFJE-588`、`4SONE141`，站点数据就是这样），直接用会和 `SSIS-063` 成了两部。
     这种前缀去掉后和内部编号推出来的番号一样，就用推出来的；其他情况（比如 `MKD-S123` 这类推不准的）还是信 dvd_id。"""
     from_cid = cid_to_code(content_id)
     dvd = (dvd_id or "").strip().upper()
     if not dvd or dvd == "NONE":
         return from_cid
-    if from_cid and re.fullmatch(r"\d+" + re.escape(from_cid), dvd):
-        return from_cid
+    m = re.fullmatch(r"(.+)-(\d+)", from_cid or "")
+    if m:
+        # 4K 版的 dvd_id 连横杠都没有（`4SONE141`，2026-10-29 Windows 实测），所以横杠、前导零都不计较
+        prefix, number = m.group(1).replace("-", ""), m.group(2).lstrip("0") or "0"
+        if re.fullmatch(r"\d*" + re.escape(prefix) + r"-?0*" + number, dvd):
+            return from_cid
     return dvd
 
 

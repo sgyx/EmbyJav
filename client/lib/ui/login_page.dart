@@ -105,10 +105,12 @@ class _LoginPageState extends State<LoginPage> {
         await store.save(client, userName: _user.text.trim());
       }
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
+      // 清掉整个页面栈：从「更换地址」进来时底下还压着用旧地址的界面
+      Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(
           builder: (_) => AppShell(store: widget.store, client: client),
         ),
+        (_) => false,
       );
     } on StateError catch (e) {
       setState(() => _error = e.message);
@@ -322,6 +324,15 @@ class _LoginPageState extends State<LoginPage> {
       ),
     );
     // 登录页是最底层页面时（启动就要登录、连不上被送回来）也要二次确认退出
-    return Navigator.of(context).canPop() ? page : ExitGuard(child: page);
+    if (!Navigator.of(context).canPop()) return ExitGuard(child: page);
+    // 从设置「更换地址」进来：左上角能返回，不换地址就回去
+    return Stack(
+      children: [
+        page,
+        const SafeArea(
+          child: Padding(padding: EdgeInsets.all(12), child: BackGlassButton()),
+        ),
+      ],
+    );
   }
 }

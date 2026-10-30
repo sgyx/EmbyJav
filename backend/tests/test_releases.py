@@ -55,6 +55,9 @@ class Releases(unittest.TestCase):
         self.assertEqual(releases._r18_code("SSIS-063", "ssis00063"), "SSIS-063")
         self.assertEqual(releases._r18_code(None, "ssis00063"), "SSIS-063")
         self.assertEqual(releases._r18_code("300MIUM-800", "300mium00800"), "300MIUM-800")
+        # 4K 版：数字前缀、没有横杠（2026-10-29 Windows 实测葵つかさ的库外作品里有 40 部这样的）
+        self.assertEqual(releases._r18_code("4SONE141", "4sone141"), "SONE-141")
+        self.assertEqual(releases._r18_code("4OFJE562", "4ofje00562"), "OFJE-562")
         # 推不准的（编号里有字母）还是信 dvd_id
         self.assertEqual(releases._r18_code("MKD-S123", "mkds00123"), "MKD-S123")
 

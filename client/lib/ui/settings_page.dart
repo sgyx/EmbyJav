@@ -54,14 +54,15 @@ class SettingsPage extends StatelessWidget {
                         // 在家 / 在外面切换地址：不退出登录，令牌留着，换地址时不用重输密码
                         trailing: TextButton(
                           onPressed:
-                              () => Navigator.of(context).pushAndRemoveUntil(
+                              // 压在当前页面上打开：不换了能返回（2026-10-29 Windows 实测原来回不去）；
+                              // 登录成功时登录页自己清掉底下的旧界面
+                              () => Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => LoginPage(
                                     store: services.store,
                                     notice: '换一个地址：在家用内网地址，在外面用 Tailscale 地址。密码可以不填。',
                                   ),
                                 ),
-                                (_) => false,
                               ),
                           child: const Text('更换地址'),
                         ),
