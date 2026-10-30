@@ -34,6 +34,34 @@ class PlayerPrefs(context: Context) {
     get() = sp.getFloat("subtitleSize", DEFAULT_SUBTITLE_SIZE)
     set(v) = sp.edit().putFloat("subtitleSize", v).apply()
 
+  /**
+   * 平面屏幕上下平移（米，正数往上）。Skybox 只能倾斜不能平移，「屏幕太高」被用户抱怨了好几年（docs/client/quest_vr_app.md 第 2.2 节）。
+   */
+  var screenHeight: Float
+    get() = sp.getFloat("screenHeight", 0f)
+    set(v) = sp.edit().putFloat("screenHeight", v).apply()
+
+  /** 亮度（-0.3–0.3，加在画面上）和对比度（0.6–1.6，1 = 原样）：暗部看不清时调（Skybox 用户抱怨暗部全黑）。每台头显一份。 */
+  var brightness: Float
+    get() = sp.getFloat("brightness", 0f)
+    set(v) = sp.edit().putFloat("brightness", v).apply()
+
+  var contrast: Float
+    get() = sp.getFloat("contrast", 1f)
+    set(v) = sp.edit().putFloat("contrast", v).apply()
+
+  /** 画面锐化（合成层自带的滤镜）。 */
+  var sharpen: Boolean
+    get() = sp.getBoolean("sharpen", false)
+    set(v) = sp.edit().putBoolean("sharpen", v).apply()
+
+  /** 这部片用不用单眼看（3D 片只取一只眼的画面给两只眼）。按番号存，和投影一样：Skybox 用户抱怨每部都要重新选。 */
+  fun monoOf(title: String): Boolean = sp.getBoolean("mono:$title", false)
+
+  fun saveMono(title: String, on: Boolean) {
+    if (title.isNotEmpty()) sp.edit().putBoolean("mono:$title", on).apply()
+  }
+
   /** 这部片换过的投影；没换过返回 null，用 EmbyJav 按标签判断的。按番号存：多段片各段同一个投影。 */
   fun projectionOf(title: String): Projection? =
       sp.getString("projection:$title", null)?.let { name -> Projection.entries.find { it.name == name } }

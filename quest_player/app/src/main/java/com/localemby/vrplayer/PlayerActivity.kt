@@ -29,6 +29,9 @@ import com.meta.spatial.core.Quaternion
 import com.meta.spatial.core.Query
 import com.meta.spatial.core.SpatialFeature
 import com.meta.spatial.core.Vector3
+import com.meta.spatial.core.Vector4
+import com.meta.spatial.runtime.LayerFilters
+import com.meta.spatial.runtime.PanelSceneObject
 import com.meta.spatial.core.SystemBase
 import com.meta.spatial.runtime.ReferenceSpace
 import com.meta.spatial.runtime.SessionState
@@ -38,6 +41,8 @@ import com.meta.spatial.toolkit.AvatarAttachment
 import com.meta.spatial.toolkit.DpPerMeterDisplayOptions
 import com.meta.spatial.toolkit.Equirect180ShapeOptions
 import com.meta.spatial.toolkit.Equirect360ShapeOptions
+import com.meta.spatial.toolkit.Grabbable
+import com.meta.spatial.toolkit.GrabbableType
 import com.meta.spatial.toolkit.Hittable
 import com.meta.spatial.toolkit.MediaPanelRenderOptions
 import com.meta.spatial.toolkit.MediaPanelSettings
@@ -47,12 +52,17 @@ import com.meta.spatial.toolkit.PanelRegistration
 import com.meta.spatial.toolkit.PixelDisplayOptions
 import com.meta.spatial.toolkit.QuadShapeOptions
 import com.meta.spatial.toolkit.Scale
+import com.meta.spatial.toolkit.SceneObjectSystem
 import com.meta.spatial.toolkit.Transform
 import com.meta.spatial.toolkit.UIPanelSettings
 import com.meta.spatial.toolkit.VideoSurfacePanelRegistration
 import com.meta.spatial.toolkit.Visible
 import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
+import com.localemby.vrplayer.library.LIBRARY_HEIGHT_DP
+import com.localemby.vrplayer.library.LIBRARY_WIDTH_DP
+import com.localemby.vrplayer.library.LibraryController
+import com.localemby.vrplayer.library.LibraryPanel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -116,12 +126,39 @@ class PlayerActivity : AppSystemActivity() {
   /** 摇杆快进还没真的跳过去的目标位置（ms）；有它时进度条显示它，不显示播放器的位置。 */
   private var pendingSeek: Long? = null
 
+  /** 这一串快进从哪开始、什么时候开始按的、上一下的时间和方向（按得越久步子越大）。 */
+  private var seekOrigin = 0L
+  private var seekHoldStart = 0L
+  private var lastSeekAt = 0L
+  private var lastSeekSign = 0
+
   /** 画面摆放的基准：摆正那一刻头的位置和水平朝向。上下转、拉近推远、拖动都相对它，不再读头（不然一转头画面就跟着跑）。 */
   private var anchor: Vector3? = null
   private var anchorForward = Vector3(0f, 0f, -1f)
   private var tiltDeg = 0f
 
   private var controlsVisible = true
+
+  /**
+   * 头显里的片库（docs/client/quest_vr_app.md 第 4 节）。从 Quest 主页打开时一进来就是它；播放中按 X 叫出来，视频暂停变暗。
+   * lazy：要等 Activity 有了 Context 才能建。
+   */
+  private val library by lazy {
+    LibraryController(this, scope) { req ->
+      fromEmbyJav = false
+      startRequest(req)
+    }
+  }
+  private var libraryEntity: Entity? = null
+
+  /** 片库开着：帧循环里的手柄读它，摇杆和握持让给面板。 */
+  @Volatile private var libraryVisible = false
+
+  /** 开片库时暂停的：关片库接着播。 */
+  private var pausedByLibrary = false
+
+  /** 这部片是 2D 的 EmbyJav 交过来的：关闭时回 EmbyJav；从片库选的关闭时回片库。 */
+  private var fromEmbyJav = false
   private var lastActivity = 0L
 
   /** 面板藏着时按一次 B 提示、两秒内再按才退出，免得误按就退出。 */
@@ -141,6 +178,10 @@ class PlayerActivity : AppSystemActivity() {
     ui.screenWidth.value = prefs.screenWidth
     ui.vrZoom.value = prefs.vrZoom
     ui.subtitleSize.value = prefs.subtitleSize
+    ui.screenHeight.value = prefs.screenHeight
+    ui.brightness.value = prefs.brightness
+    ui.contrast.value = prefs.contrast
+    ui.sharpen.value = prefs.sharpen
     refreshVolume()
     val bufferBytes = bufferBytes()
     // 只记大小，方便实测时对照（docs/client/quest_vr_app.md 第 2.3 节）
@@ -197,6 +238,7 @@ class PlayerActivity : AppSystemActivity() {
         ControllerInput(
             onAction = { action -> main.post { onPad(action) } },
             onTrigger = { hit -> main.post { onTrigger(hit) } },
+            libraryOpen = { libraryVisible },
             onDrag =
                 object : PadDrag {
                   override fun dragStart() {
@@ -238,10 +280,15 @@ class PlayerActivity : AppSystemActivity() {
           Log.w(TAG, "读不懂交过来的参数：${e.javaClass.simpleName}")
           null
         }
-    if (req == null || req.segments.isEmpty()) {
-      if (request == null) ui.message.value = "请在 EmbyJav 的作品详情页点「EmbyJav VR（试验）」打开"
-      return
-    }
+    // 从 Quest 主页直接打开（没带片）：进片库（onSceneReady 里打开）
+    if (req == null || req.segments.isEmpty()) return
+    fromEmbyJav = true
+    startRequest(req)
+  }
+
+  /** 开始播一部（EmbyJav 交过来的，或片库里选的）：先给正在播的报 Stopped，再换成新的。 */
+  private fun startRequest(req: PlayRequest) {
+    if (request != null) library.markStale()
     reporter?.stop(player.currentPosition)
     request = req
     reporter = EmbyReporter(req)
@@ -250,6 +297,7 @@ class PlayerActivity : AppSystemActivity() {
     heldByUnmount = false
     // 这部片以前在这里换过投影，就用换过的（标签判断不准的片不用每次再换）
     projection = prefs.projectionOf(req.title) ?: req.projection
+    ui.mono.value = prefs.monoOf(req.title)
     subtitlesOff = false
     player.setPlaybackSpeed(1f)
     ui.speed.value = 1f
@@ -257,9 +305,13 @@ class PlayerActivity : AppSystemActivity() {
     ui.message.value = ""
     ui.segments.value =
         if (req.segments.size > 1) List(req.segments.size) { "第 ${it + 1} 段" } else listOf(req.title)
+    library.ui.playingTitle.value = req.title
     if (sceneReady) {
+      hideLibrary(resume = false)
       showVideo()
       loadSegment(req.startIndex.coerceIn(0, req.segments.lastIndex), req.startTicks / 10_000)
+      controlsVisible = false
+      showControls()
     }
   }
 
@@ -281,12 +333,21 @@ class PlayerActivity : AppSystemActivity() {
     // 字幕层不接射线，不然点画面时会点到它
     overlayEntity = Entity.create(Panel(OVERLAY_PANEL), Transform(), Visible(true), Scale(Vector3(1f)),
         Hittable(MeshCollision.NoCollision))
+    // 片库面板：握持键能抓着挪（Grabbable，FACE = 挪完自动转向人，躺着时也对着脸）
+    libraryEntity =
+        Entity.create(Panel(LIBRARY_PANEL), Transform(), Visible(false), Grabbable(true, GrabbableType.FACE))
     sceneReady = true
     val req = request
     if (req != null) {
       showVideo()
       loadSegment(req.startIndex.coerceIn(0, req.segments.lastIndex), req.startTicks / 10_000)
+    } else {
+      // 从 Quest 主页打开：直接进片库（用户 2026-10-30 定），控制条先藏着
+      hideControls()
+      libraryVisible = true
+      libraryEntity?.setComponent(Visible(true))
     }
+    library.start()
     // 头的位置第一帧以后才有：等读到了再摆（PremiumMediaSample 的 HeadCheckerSystem 写法），
     // 以前是固定等 0.8 秒，慢的时候摆在原点。读不到（没追踪时也许一直是 0）就 3 秒后照摆
     var placed = false
@@ -294,6 +355,7 @@ class PlayerActivity : AppSystemActivity() {
       if (!placed) {
         placed = true
         recenter()
+        if (libraryVisible) placeLibrary()
       }
     }
     systemManager.registerSystem(HeadReady { main.post(placeOnce) })
@@ -306,6 +368,21 @@ class PlayerActivity : AppSystemActivity() {
           uiPanel(BAR_PANEL, BAR_WIDTH_DP, BAR_HEIGHT_DP) { ControlBar(ui, controls) },
           uiPanel(BUTTONS_PANEL, BUTTONS_WIDTH_DP, BUTTONS_HEIGHT_DP) { RoundButtons(ui, controls) },
           uiPanel(CARD_PANEL, CARD_WIDTH_DP, CARD_HEIGHT_DP) { PopupCard(ui, controls) },
+          ComposeViewPanelRegistration(
+              LIBRARY_PANEL,
+              composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { LibraryPanel(library) } } },
+              settingsCreator = {
+                UIPanelSettings(
+                    shape =
+                        QuadShapeOptions(
+                            width = LIBRARY_WIDTH_DP / LIBRARY_DP_PER_METER,
+                            height = LIBRARY_HEIGHT_DP / LIBRARY_DP_PER_METER),
+                    // 贴图像素 = dp × 288 × 缩放 / 160：1280 dp 按 1.0 是 2304 像素，超过官方建议的单块上限 2064，
+                    // 按 0.85 是 1958（文字仍比头显像素密，看得清）
+                    display = DpPerMeterDisplayOptions(dpPerMeter = LIBRARY_DP_PER_METER, resolutionScale = 0.85f),
+                )
+              },
+          ),
           ComposeViewPanelRegistration(
               OVERLAY_PANEL,
               composeViewCreator = { _, ctx -> ComposeView(ctx).apply { setContent { SubtitleOverlay(ui) } } },
@@ -420,6 +497,42 @@ class PlayerActivity : AppSystemActivity() {
           layout()
         }
 
+        override fun setScreenHeight(meters: Float) {
+          touch()
+          prefs.screenHeight = meters
+          ui.screenHeight.value = meters
+          layout()
+        }
+
+        override fun setMono(on: Boolean) {
+          touch()
+          ui.mono.value = on
+          request?.let { prefs.saveMono(it.title, on) }
+          // 立体模式在注册画面时定，换了要重建（和换投影一样）
+          showVideo()
+        }
+
+        override fun setBrightness(v: Float) {
+          touch()
+          prefs.brightness = v
+          ui.brightness.value = v
+          applyPicture()
+        }
+
+        override fun setContrast(v: Float) {
+          touch()
+          prefs.contrast = v
+          ui.contrast.value = v
+          applyPicture()
+        }
+
+        override fun setSharpen(on: Boolean) {
+          touch()
+          prefs.sharpen = on
+          ui.sharpen.value = on
+          applyPicture()
+        }
+
         override fun setVrZoom(zoom: Float) {
           touch()
           prefs.vrZoom = zoom.coerceIn(VR_ZOOM_MIN, VR_ZOOM_MAX)
@@ -432,12 +545,14 @@ class PlayerActivity : AppSystemActivity() {
           touch()
           Log.i(TAG, "重置视角")
           recenter()
+          if (libraryVisible) placeLibrary()
           hint("视角已重置")
         }
 
         override fun resetScreen() {
           setScreenDistance(PlayerPrefs.DEFAULT_DISTANCE)
           setScreenWidth(PlayerPrefs.DEFAULT_WIDTH)
+          setScreenHeight(0f)
           setVrZoom(0f)
           recenter()
         }
@@ -448,7 +563,10 @@ class PlayerActivity : AppSystemActivity() {
           placeCard()
         }
 
-        override fun exit() = exitToEmbyJav()
+        // 关闭：EmbyJav 交过来的回 EmbyJav（和以前一样），片库里选的回片库
+        override fun exit() = if (fromEmbyJav) exitToEmbyJav() else closePlayback()
+
+        override fun openLibrary() = showLibrary()
 
         override fun onPress() {
           touch()
@@ -505,7 +623,7 @@ class PlayerActivity : AppSystemActivity() {
       if (!heldByUnmount) return@post
       heldByUnmount = false
       pausedBySystem = false
-      if (request != null) {
+      if (request != null && !libraryVisible) {
         showControls()
         hint("已暂停，按 A 继续")
       }
@@ -545,7 +663,14 @@ class PlayerActivity : AppSystemActivity() {
     super.onRecenter(isUserInitiated)
     Log.i(TAG, "系统重置视角（${if (isUserInitiated) "用户长按 Meta 键" else "系统自己"}）")
     // 系统先换参考空间，头的新位置下一帧才读得到，稍等一下再摆
-    main.postDelayed({ if (sceneReady) recenter() }, 150)
+    main.postDelayed(
+        {
+          if (sceneReady) {
+            recenter()
+            if (libraryVisible) placeLibrary()
+          }
+        },
+        150)
   }
 
   // ── 手柄 ────────────────────────────────────────────────────
@@ -553,6 +678,14 @@ class PlayerActivity : AppSystemActivity() {
   private fun onPad(action: PadAction) {
     // 查手柄问题用（「放大闪一下」这类，要知道到底触发了什么），不含令牌和地址
     Log.i(TAG, "手柄 $action")
+    if (libraryVisible) {
+      when (action) {
+        PadAction.Back -> libraryBack()
+        PadAction.Library -> toggleLibrary()
+        else -> {}
+      }
+      return
+    }
     when (action) {
       PadAction.PlayPause -> {
         controls.togglePlay()
@@ -560,6 +693,103 @@ class PlayerActivity : AppSystemActivity() {
       }
       PadAction.Back -> back()
       PadAction.SeekBack, PadAction.SeekForward -> stickSeek(if (action == PadAction.SeekBack) -1 else 1)
+      PadAction.PrevSegment, PadAction.NextSegment -> stepSegment(if (action == PadAction.PrevSegment) -1 else 1)
+      PadAction.Library -> toggleLibrary()
+    }
+  }
+
+  // ── 片库面板 ──────────────────────────────────────────
+
+  private fun toggleLibrary() {
+    if (!libraryVisible) showLibrary()
+    else if (request != null) hideLibrary()
+  }
+
+  /** 叫出片库：视频暂停变暗，片库摆到现在看的方向（躺着也是）。 */
+  private fun showLibrary() {
+    if (request != null && player.playWhenReady) {
+      pausedByLibrary = true
+      player.pause()
+    }
+    hideControls()
+    libraryVisible = true
+    placeLibrary()
+    libraryEntity?.setComponent(Visible(true))
+    library.onShown()
+    applyPicture()
+  }
+
+  /** 收起片库；[resume] = 开片库时在播的就接着播。 */
+  private fun hideLibrary(resume: Boolean = true) {
+    if (!libraryVisible) return
+    libraryVisible = false
+    libraryEntity?.setComponent(Visible(false))
+    applyPicture()
+    if (resume && pausedByLibrary) player.play()
+    pausedByLibrary = false
+  }
+
+  /** 片库在视线前 [LIBRARY_DISTANCE] 米、略往下：和控制条一个摆法（坐着只取水平朝向，躺着照视线）。 */
+  private fun placeLibrary() {
+    val head = headPose() ?: return
+    val (f, tilt) = gaze(head)
+    val (dir, up) = frame(f, tilt - LIBRARY_DROP_DEG)
+    libraryEntity?.setComponent(Transform(Pose(head.t + dir * LIBRARY_DISTANCE, Quaternion.lookRotation(dir, up))))
+  }
+
+  /** 片库里按 B：先退一层页；已在首页这类根页时，有片在播就收起片库，没有就连按两次退出应用。 */
+  private fun libraryBack() {
+    if (library.back()) return
+    when {
+      request != null -> hideLibrary()
+      SystemClock.uptimeMillis() < backArmedUntil -> finishApp()
+      else -> {
+        backArmedUntil = SystemClock.uptimeMillis() + 2000
+        hint("再按一次 B 退出")
+      }
+    }
+  }
+
+  /** 关掉正在播的片回到片库（从片库选的片点「关闭」、或在播放中连按两次 B）。 */
+  private fun closePlayback() {
+    player.pause()
+    reporter?.stop(player.currentPosition)
+    library.markStale()
+    request = null
+    reporter = null
+    player.stop()
+    player.clearMediaItems()
+    videoEntity?.destroy()
+    videoEntity = null
+    ui.title.value = ""
+    ui.segment.value = ""
+    ui.message.value = ""
+    ui.cue.value = ""
+    ui.finishAt.value = ""
+    library.ui.playingTitle.value = ""
+    showLibrary()
+  }
+
+  /** 不是 EmbyJav 交过来的：直接退出应用（报 Stopped，等它发出去）。 */
+  private fun finishApp() {
+    player.pause()
+    reporter?.stop(player.currentPosition)
+    reporter?.flush()
+    finishAndRemoveTask()
+  }
+
+  /** 握持 + 摇杆左右换段。没有那一段时只提示，不动。 */
+  private fun stepSegment(delta: Int) {
+    val req = request ?: return
+    val target = segmentIndex + delta
+    when {
+      req.segments.size <= 1 -> hint("这部只有一段")
+      target < 0 -> hint("已经是第一段")
+      target > req.segments.lastIndex -> hint("已经是最后一段")
+      else -> {
+        controls.playSegment(target)
+        hint("第 ${target + 1} / ${req.segments.size} 段")
+      }
     }
   }
 
@@ -571,6 +801,8 @@ class PlayerActivity : AppSystemActivity() {
     val onPanel = hit != null && (hit == barEntity || hit == buttonsEntity || hit == cardEntity)
     Log.i(TAG, "手柄 扳机（${if (onPanel) "点在面板上" else if (hit == null) "没指着东西" else "指着别的"}）")
     when {
+      // 片库开着：扳机只用来点片库，不叫出 / 收起控制条
+      libraryVisible -> {}
       !controlsVisible -> showControls()
       !onPanel -> hideControls()
       else -> touch()
@@ -583,11 +815,26 @@ class PlayerActivity : AppSystemActivity() {
    */
   private fun stickSeek(sign: Int) {
     touch()
+    val now = SystemClock.uptimeMillis()
+    // 连着推、按住连发（两下间隔不到 0.4 秒、方向不变）算同一次：按得越久步子越大（CloudDrive VR 的做法，
+    // 用户 2026-10-30 要的）。前 1.5 秒 10 秒一步，到 4 秒 30 秒一步，再往后 60 秒一步
+    if (pendingSeek == null || now - lastSeekAt > 400 || sign != lastSeekSign) {
+      seekHoldStart = now
+      seekOrigin = pendingSeek ?: player.currentPosition
+    }
+    lastSeekAt = now
+    lastSeekSign = sign
+    val held = now - seekHoldStart
+    val step = if (held < 1_500) 10_000L else if (held < 4_000) 30_000L else 60_000L
     val dur = player.duration.coerceAtLeast(0)
-    val target = ((pendingSeek ?: player.currentPosition) + sign * 10_000L).coerceIn(0, dur)
+    val target = ((pendingSeek ?: player.currentPosition) + sign * step).coerceIn(0, dur)
     pendingSeek = target
     ui.positionMs.value = target
-    if (!controlsVisible) hint("${if (sign < 0) "快退" else "快进"}  ·  ${clock(target)}")
+    // 画面中间浮出「快进 +1:30 → 00:12:34」：面板开着也显示，知道一共跳了多少
+    val delta = (target - seekOrigin) / 1000
+    val sign2 = if (delta < 0) "-" else "+"
+    val abs = kotlin.math.abs(delta)
+    hint("${if (sign < 0) "快退" else "快进"} $sign2${abs / 60}:%02d → ${clock(target)}".format(abs % 60))
     seekJob?.cancel()
     seekJob =
         scope.launch {
@@ -630,10 +877,10 @@ class PlayerActivity : AppSystemActivity() {
         touch()
       }
       controlsVisible -> hideControls()
-      SystemClock.uptimeMillis() < backArmedUntil -> exitToEmbyJav()
+      SystemClock.uptimeMillis() < backArmedUntil -> if (fromEmbyJav) exitToEmbyJav() else closePlayback()
       else -> {
         backArmedUntil = SystemClock.uptimeMillis() + 2000
-        hint("再按一次 B 退出")
+        hint(if (fromEmbyJav) "再按一次 B 回 EmbyJav" else "再按一次 B 回片库")
       }
     }
   }
@@ -810,10 +1057,12 @@ class PlayerActivity : AppSystemActivity() {
           Projection.Flat ->
               QuadShapeOptions(width = PlayerPrefs.DEFAULT_WIDTH, height = PlayerPrefs.DEFAULT_WIDTH / aspectOf(seg))
         }
+    // 单眼：两只眼都看左（上）半边，3D 片当 2D 看（Skybox、4XVR 都有；看着累或者片子左右眼对不齐时用）
+    val mono = ui.mono.value
     val stereo =
         when (projection) {
-          Projection.Dome180Sbs, Projection.Sphere360Sbs -> StereoMode.LeftRight
-          Projection.Dome180Tb, Projection.Sphere360Tb -> StereoMode.UpDown
+          Projection.Dome180Sbs, Projection.Sphere360Sbs -> if (mono) StereoMode.MonoLeft else StereoMode.LeftRight
+          Projection.Dome180Tb, Projection.Sphere360Tb -> if (mono) StereoMode.MonoUp else StereoMode.UpDown
           Projection.Flat -> StereoMode.None
         }
     registerPanel(
@@ -840,6 +1089,37 @@ class PlayerActivity : AppSystemActivity() {
         Entity.create(Panel(id), Transform(), Visible(true), Scale(Vector3(1f)), Hittable(MeshCollision.NoCollision))
     ui.projection.value = projection
     if (anchor == null) recenter() else layout()
+    // 画面层建好要一点时间：现在试一次，一秒后再补一次
+    applyPicture()
+    main.postDelayed({ applyPicture() }, 1_000)
+  }
+
+  /**
+   * 亮度、对比度、锐化：直接改画面那一层合成层的颜色缩放 / 偏移和滤镜，不用重建画面、不耗解码。
+   * 对比度绕 0.5 灰缩放（out = (in - 0.5) × 对比度 + 0.5 + 亮度）。SDK 只给了接口没写文档，效果待 Quest 实测。
+   */
+  private fun applyPicture() {
+    val entity = videoEntity ?: return
+    // 开着片库时画面压暗到三成，片库看得清、也知道片还在后面
+    val dim = if (libraryVisible) 0.3f else 1f
+    val scale = ui.contrast.value * dim
+    val bias = (0.5f * (1f - ui.contrast.value) + ui.brightness.value) * dim
+    val filters = if (ui.sharpen.value) LayerFilters.NORMAL_SHARPENING else 0
+    try {
+      systemManager.findSystem<SceneObjectSystem>().getSceneObject(entity)?.thenAccept { obj ->
+        main.post {
+          try {
+            val layer = (obj as? PanelSceneObject)?.getLayer() ?: return@post
+            layer.setColorScaleBias(Vector4(scale, scale, scale, 1f), Vector4(bias, bias, bias, 0f))
+            layer.setFilters(filters)
+          } catch (e: Exception) {
+            Log.w(TAG, "调画面失败：${e.javaClass.simpleName}")
+          }
+        }
+      }
+    } catch (e: Exception) {
+      Log.w(TAG, "找不到画面层：${e.javaClass.simpleName}")
+    }
   }
 
   private fun aspectOf(seg: PlayRequest.Segment): Float =
@@ -901,11 +1181,13 @@ class PlayerActivity : AppSystemActivity() {
       val width = ui.screenWidth.value
       val seg = request?.segments?.getOrNull(segmentIndex)
       val height = width / (seg?.let { aspectOf(it) } ?: (16f / 9f))
-      videoEntity?.setComponent(Transform(Pose(center + dir * distance, rot)))
+      // 上下平移：沿画面自己的「上」挪，倾斜过的屏幕也是顺着屏幕面挪
+      val lift = up * ui.screenHeight.value
+      videoEntity?.setComponent(Transform(Pose(center + dir * distance + lift, rot)))
       videoEntity?.setComponent(Scale(Vector3(width / PlayerPrefs.DEFAULT_WIDTH)))
       // 字幕贴在屏幕下部、略靠前；跟着距离缩放，看起来大小不变
       val d = distance - 0.05f
-      overlayEntity?.setComponent(Transform(Pose(center + dir * d - up * (height * 0.36f), rot)))
+      overlayEntity?.setComponent(Transform(Pose(center + dir * d + lift - up * (height * 0.36f), rot)))
       overlayEntity?.setComponent(Scale(Vector3(d / OVERLAY_DISTANCE)))
     } else {
       // 球面以头为中心；放大缩小时沿视线方向前后挪（见 PlayerPrefs.vrZoom）
@@ -957,6 +1239,7 @@ class PlayerActivity : AppSystemActivity() {
   private fun onSegmentEnded() {
     val req = request ?: return
     reporter?.stop(player.duration.coerceAtLeast(0))
+    library.markStale()
     if (segmentIndex < req.segments.lastIndex) {
       loadSegment(segmentIndex + 1, 0)
     } else {
@@ -976,6 +1259,7 @@ class PlayerActivity : AppSystemActivity() {
           while (isActive) {
             if (pendingSeek == null) ui.positionMs.value = player.currentPosition
             ui.durationMs.value = player.duration.coerceAtLeast(0)
+            ui.finishAt.value = finishAt(clockFormat)
             if (++n % 20 == 0) {
               if (player.isPlaying) reporter?.progress(player.currentPosition, paused = false)
               ui.clock.value = clockFormat.format(Date())
@@ -996,6 +1280,16 @@ class PlayerActivity : AppSystemActivity() {
   }
 
   private fun headPose(): Pose? = localHeadPose()
+
+  /** 照现在的速度看完整部（这一段剩下的 + 后面各段）是几点；时长还不知道时返回空。 */
+  private fun finishAt(format: SimpleDateFormat): String {
+    val req = request ?: return ""
+    val dur = player.duration
+    if (dur <= 0) return ""
+    val later = req.segments.drop(segmentIndex + 1).sumOf { it.runTimeTicks / 10_000 }
+    val remaining = ((dur - player.currentPosition).coerceAtLeast(0) + later) / player.playbackParameters.speed
+    return format.format(Date(System.currentTimeMillis() + remaining.toLong()))
+  }
 
   /** 退出：报 Stopped，回到 EmbyJav。EmbyJav 回来后会重新从 Emby 读进度（Emby 是唯一数据源）。 */
   private fun exitToEmbyJav() {
@@ -1021,6 +1315,12 @@ class PlayerActivity : AppSystemActivity() {
     private const val OVERLAY_PANEL = 2
     private const val BUTTONS_PANEL = 3
     private const val CARD_PANEL = 4
+    private const val LIBRARY_PANEL = 5
+
+    /** 片库面板：每米 600 dp（比控制条的 850 稀，字更大），1.8 米外、视线下方 5°，约占视野 60°。数值要在头显里调。 */
+    private const val LIBRARY_DP_PER_METER = 600f
+    private const val LIBRARY_DISTANCE = 1.8f
+    private const val LIBRARY_DROP_DEG = 5f
     private const val OVERLAY_WIDTH = 1.6f
 
     /**

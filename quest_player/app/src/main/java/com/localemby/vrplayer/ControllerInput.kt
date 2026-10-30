@@ -12,7 +12,7 @@ import kotlin.math.asin
 import kotlin.math.atan2
 
 /** 手柄能触发的操作。扳机单独走 `onTrigger`（要带上射线指着什么）。 */
-enum class PadAction { PlayPause, Back, SeekBack, SeekForward }
+enum class PadAction { PlayPause, Back, SeekBack, SeekForward, PrevSegment, NextSegment, Library }
 
 /**
  * 摇杆上下的无级缩放：按住期间每帧报一次「这一帧按住了多少秒」（往上为正），松手报结束。
@@ -35,7 +35,7 @@ interface PadDrag {
 
 /**
  * 每帧读一次手柄，翻译成播放操作。键位照 4XVR（它安装包里的操作引导和设置项，2026-10-29 看的）：
- * 扳机叫出 / 收起面板（面板上是点按钮），A / X 暂停继续，B / Y 返回，握持键按住移动手柄拖画面，
+ * 扳机叫出 / 收起面板（面板上是点按钮），A 暂停继续，X 开关片库，B / Y 返回，握持键按住移动手柄拖画面（握持 + 摇杆左右换段），
  * 摇杆前后：放大缩小（平面片、VR 片都是，Skybox 一样）。
  * 不做 4XVR 的「按下摇杆重置缩放」：Quest 上摇杆推到底会同时报「按下」（2026-10-29 日志：每次 StickUp 后
  * 20 毫秒左右跟一个摇杆按下），一推就被重置回去，看起来是放大闪一下。恢复大小用设置卡片里的「重置」。
@@ -51,6 +51,11 @@ class ControllerInput(
      * 照 PremiumMediaSample 的 PointerInfoSystem 直接做射线检测。
      */
     private val onTrigger: (Entity?) -> Unit,
+    /**
+     * 片库面板开着：摇杆归面板滚动（ISDK 把它翻译成触摸滚动），握持归面板抓着挪（Grabbable），
+     * 我们这边不再快进、缩放、拖画面，免得两边一起动（docs/client/quest_vr_app.md 第 2.1 节）。按键照常报。
+     */
+    private val libraryOpen: () -> Boolean,
     private val onDrag: PadDrag,
     private val onZoom: PadZoom,
 ) : SystemBase() {
@@ -65,6 +70,9 @@ class ControllerInput(
    * 左右的位也会亮，不锁的话往上推会顺带快进（2026-10-29 用户实测）。0 = 回中，1 = 左右，2 = 上下。
    */
   private var stickAxis = 0
+
+  /** 这次握持里推过摇杆（换段）：到松开握持前都不拖画面。 */
+  private var stickDuringGrip = false
 
   /**
    * 摇杆回弹：松手时摇杆弹回中间会冲过头，往上推松手的那一下会短暂亮「下」（左右也一样）。
@@ -101,10 +109,23 @@ class ControllerInput(
     }
     fun pressed(bits: Int) = state and changed and bits != 0
 
-    if (pressed(b.ButtonA or b.ButtonX)) onAction(PadAction.PlayPause)
+    // A 暂停继续；X（左手）开关片库（JellyQuest 也是 X 开关片库）。以前 A、X 都是暂停
+    if (pressed(b.ButtonA)) onAction(PadAction.PlayPause)
+    if (pressed(b.ButtonX)) onAction(PadAction.Library)
     if (pressed(b.ButtonB or b.ButtonY)) onAction(PadAction.Back)
 
     val now = SystemClock.uptimeMillis()
+    if (libraryOpen()) {
+      nextRepeat.clear()
+      if (zooming) {
+        zooming = false
+        onZoom.zoomEnd()
+      }
+      drag(null)
+      prevThumb = 0
+      stickAxis = 0
+      return
+    }
     val horizontal = b.ButtonThumbRL or b.ButtonThumbLL or b.ButtonThumbRR or b.ButtonThumbLR
     val vertical = b.ButtonThumbRU or b.ButtonThumbLU or b.ButtonThumbRD or b.ButtonThumbLD
     val thumb = state and (horizontal or vertical)
@@ -124,14 +145,24 @@ class ControllerInput(
     // 没锁到的那个方向当作没推（state 里清掉），按住连发的计时也跟着重置
     val h = if (stickAxis == 1) state else state and horizontal.inv()
     val v = if (stickAxis == 2) state else state and vertical.inv()
-    repeatable(PadAction.SeekBack, b.ButtonThumbRL or b.ButtonThumbLL, h, changed, now)
-    repeatable(PadAction.SeekForward, b.ButtonThumbRR or b.ButtonThumbLR, h, changed, now)
+    if (squeezing != null) {
+      // 握持 + 摇杆左右 = 上一段 / 下一段（照 Skybox，用户 2026-10-30 要的）。只认刚推下去的那一下，不连发；
+      // 这次握持里推过摇杆就不再拖画面，免得换段时手一抖画面也跟着转
+      if (h and changed and (b.ButtonThumbRL or b.ButtonThumbLL) != 0) onAction(PadAction.PrevSegment)
+      if (h and changed and (b.ButtonThumbRR or b.ButtonThumbLR) != 0) onAction(PadAction.NextSegment)
+      if (state and (horizontal or vertical) != 0) stickDuringGrip = true
+      nextRepeat.clear()
+    } else {
+      stickDuringGrip = false
+      repeatable(PadAction.SeekBack, b.ButtonThumbRL or b.ButtonThumbLL, h, changed, now)
+      repeatable(PadAction.SeekForward, b.ButtonThumbRR or b.ButtonThumbLR, h, changed, now)
+    }
     // 帧间隔封顶 0.1 秒：卡了一下也不会一下缩放一大截
     val dt = (now - lastFrameMs).coerceIn(0L, 100L) / 1000f
     lastFrameMs = now
     val up = v and (b.ButtonThumbRU or b.ButtonThumbLU) != 0
     val down = v and (b.ButtonThumbRD or b.ButtonThumbLD) != 0
-    if (up != down) {
+    if (up != down && squeezing == null) {
       zooming = true
       onZoom.zoom(if (up) dt else -dt)
     } else if (zooming) {
@@ -139,7 +170,7 @@ class ControllerInput(
       onZoom.zoomEnd()
     }
 
-    drag(squeezing)
+    drag(if (stickDuringGrip) null else squeezing)
   }
 
   /** 这只手柄的射线指着哪个实体（画面、字幕层不接射线，指着它们算没指着东西）。 */

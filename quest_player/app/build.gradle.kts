@@ -20,7 +20,10 @@ android {
   }
 
   buildTypes {
+    // 清单里 libossdk 是不是必须（见 AndroidManifest.xml）：调试包要能装进普通安卓模拟器
+    debug { manifestPlaceholders["ossdkRequired"] = "false" }
     release {
+      manifestPlaceholders["ossdkRequired"] = "true"
       isMinifyEnabled = false
       // 试验版：用调试签名，`adb install` 就能装。正式做时再接 _secrets 里的发布签名
       signingConfig = signingConfigs.getByName("debug")
@@ -33,6 +36,8 @@ android {
     targetCompatibility = JavaVersion.VERSION_17
   }
   kotlinOptions { jvmTarget = "17" }
+  // 单测读仓库里 client/test/fixtures 下的共用样例
+  testOptions { unitTests.all { it.systemProperty("repoRoot", rootDir.parentFile.absolutePath) } }
   lint {
     abortOnError = false
     checkReleaseBuilds = false
@@ -50,4 +55,8 @@ dependencies {
   implementation(libs.androidx.ui)
   implementation(libs.androidx.compose.material)
   implementation(libs.media3.exoplayer)
+  // 只在 Mac 上跑单测用（作品规则和 EmbyJav 共用的测试样例），assembleRelease 不解析它们，Windows 编包不用多下载东西。
+  // org.json：安卓自带的那份在 JVM 单测里是空壳，换成真的
+  testImplementation("junit:junit:4.13.2")
+  testImplementation("org.json:json:20240303")
 }

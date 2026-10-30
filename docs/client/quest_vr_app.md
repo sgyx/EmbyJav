@@ -1,6 +1,6 @@
 # EmbyJav VR 做成完整的 Quest 沉浸应用：方案
 
-> 类别：client · 更新：2026-10-30 · 状态：**方案已和用户对过（第 7 节），待用户点头后按第 6 节开工**
+> 类别：client · 更新：2026-10-30 · 状态：**用户确认后按第 6 节开工，第 0–4 步代码已写完（Mac 上编译、单测、模拟器里看过片库面板），待 Quest 实测**（`docs/Quest沉浸应用实测.md`）
 > 现状和踩过的坑见 `docs/Quest播放器交接.md`；第三方播放器调研和试验播放器的设计见 `docs/client/quest_players.md`。本篇只写「接下来怎么做、为什么」。
 > 调研原始笔记（四份，带全部链接）在本机会话笔记目录，没进仓库；本篇第 8 节列了主要来源。
 
@@ -78,7 +78,7 @@ Quest 主页点「EmbyJav VR」（或在 2D 的 EmbyJav 里点「在 EmbyJav VR 
 - media3 可以从 1.4.1 升到 1.11（要把 `compileSdk` 改成 36，`targetSdk` 不动）：跳转更快（H.265 GOP 解析）、有专门的拖进度模式（scrubbing mode）、缓冲按时间优先时不会撑爆内存。官方示例还停在 1.4.1，所以升级要实测。
 - 解码不是主要风险，**网络才是**：Tailscale 走中转时 8K 必卡（群晖的 Tailscale 默认 userspace 模式也会限速）。
 - **拖进度条看缩略图**：Emby 有 BIF 缩略图接口（`/Items/{id}/ThumbnailSet`、`/Videos/{id}/index.bif`），没有 Premiere 能不能生成、NAS 生成 8K 的缩略图要多久，都要确认。放到最后做。
-- 播放流改用 OkHttp 并明确不走代理（硬约束 5），和海报图片共用连接。
+- 播放流原打算改用 OkHttp 并明确不走代理（硬约束 5）。**没做**：不加新依赖（Windows 那台编译要多下载），ExoPlayer 仍用默认数据源；Quest 上没有系统代理，暂时不影响。
 
 ### 2.4 关灯、没有追踪
 
@@ -144,9 +144,9 @@ Quest 主页点「EmbyJav VR」（或在 2D 的 EmbyJav 里点「在 EmbyJav VR 
 ### 4.2 数据从哪来
 
 - **Kotlin 直接连 Emby**，照 `client/lib/emby/emby_client.dart` 手写十来个接口：全部作品（分页 500）、继续观看、剧集分段、单部详情、PlaybackInfo、图片地址、上报（已有 `EmbyReporter`）。不用 Jellyfin 的 Kotlin SDK：它只认 Jellyfin 10.11+，认证头和字段都和 Emby 分叉了。
-- 所有请求（接口、图片、视频流）走一个 OkHttp，**明确不走代理**（硬约束 5）。
+- 接口、图片用系统自带的 `HttpURLConnection`，一律 `Proxy.NO_PROXY`（硬约束 5）。原打算用 OkHttp，实现时改了：不加依赖，Windows 那台编译不用多下载东西。
 - **片库只放内存，不存盘**（和 EmbyJav 一样，`docs/client/structure.md`「片库为什么一次读完」；硬约束 1）。图片存盘缓存，缓存键规则照 `client/lib/emby/image_cache.dart`（不含服务器地址、带图片 tag、宽度用固定几档）。
-- **登录**（用户 2026-10-30 定：**头显里自己登录**）：登录页输入服务器地址、用户名、密码，用系统键盘（清单加回 `VIRTUAL_KEYBOARD`、`overlay_keyboard`）；记住最近用过的服务器地址，免得每次重输。令牌、用户 ID、设备 ID、选的媒体库存在自己的私有存储里，**不存密码**（和 EmbyJav 的 `client/lib/session_store.dart` 一样）。登录后选媒体库（只有一个视频库时自动选）。从 EmbyJav 交片过来时照旧用交过来的令牌播那一部，不影响自己的登录。
+- **登录**（用户 2026-10-30 定：**头显里自己登录**）：登录页输入服务器地址、用户名、密码，用系统键盘（清单加回 `VIRTUAL_KEYBOARD`、`overlay_keyboard`）；记住最近用过的服务器地址，免得每次重输。令牌、用户 ID、设备 ID、选的媒体库存在自己的私有存储里，**不存密码**（和 EmbyJav 的 `client/lib/session_store.dart` 一样）。选媒体库的规则和 EmbyJav 一样：上次选的 →「视频」→ 第一个（合集、播放列表不算），不另做选择页。从 EmbyJav 交片过来时照旧用交过来的令牌播那一部，不影响自己的登录。
 
 ### 4.3 Dart 里的片库规则怎么在 Kotlin 这边用
 
@@ -227,22 +227,42 @@ Quest 主页点「EmbyJav VR」（或在 2D 的 EmbyJav 里点「在 EmbyJav VR 
 
 估计：第 1–2 步约 2–3 天，第 3 步约 4–6 天，第 4–5 步约 4–6 天（都是估计，按一个人加 AI、每步要等晚上实测算）。
 
-### 第 0、1 步的实测清单（2026-10-30 代码已写、Mac 上编译通过，待 Quest 实测）
+### 进度（2026-10-30）
 
-改了什么（都在 `quest_player/`）：清单 `headtracking` 改成 `required="false"`、加 `largeHeap`；`PlayerActivity` 接了系统菜单 / 弹窗（`onSessionStateChanged`）、摘戴头显、退到后台 / 回前台、长按 Meta 键（`onRecenter`）；开播等头的位置读到了再摆（`HeadReady`）；摆正和叫出面板时，抬头 / 低头超过 25° 就照视线摆（躺着）；缓冲加字节上限（256 MB 或堆的一半）；扳机改成射线检测判断点没点在面板上（`ControllerInput.onTrigger`）。
+第 0–4 步代码都写完了，**全部待 Quest 实测**：今晚在 Windows 上照 `docs/Quest沉浸应用实测.md` 测（准备、按键、A–E 五组测试项、结果表、出问题怎么查）。
 
-在 Windows 上交给那边的 AI（编译、安装、看日志的命令见 `docs/Quest播放器交接.md` 第 7 节；菜单和手柄要用户操作）：
+| 步 | 状态 |
+|---|---|
+| 0、1 | 清单无追踪、`largeHeap`；接了系统菜单 / 弹窗、摘戴头显、后台 / 前台、长按 Meta 键；等头的位置读到再摆；躺着照视线摆；缓冲字节上限；扳机射线检测 |
+| 2 | 2D 屏幕上下平移、单眼、几点看完、握持 + 摇杆换段、快进按住加速并浮出累计、亮度 / 对比度 / 锐化（合成层接口，最不确定）、香槟金配色 |
+| 3、4 | 头显里登录、片库面板（首页、VR、全部、详情、演员、搜索番号小键盘 + 系统键盘）、X 键开关片库（播放中暂停变暗）、片库选片播放、关闭回片库、主页打开直接进片库 |
 
-1. 先开日志：`adb logcat -s EmbyJavVr EmbyReporter AndroidRuntime`。开播时第一行应有「堆上限 … MB，缓冲上限 … MB」，记下来。
-2. **系统菜单**：播放中按一下 Meta 键 → 日志「会话状态 VISIBLE」、视频停；关菜单 →「会话状态 FOCUSED」、接着播。原来就暂停着的，关菜单后还是暂停。
-3. **摘头显**：播放中摘下 →「摘下头显」、视频停；戴回 →「戴上头显」，面板亮出「已暂停，按 A 继续」，不自动播。
-4. **退到后台**：播放中回 Quest 主页 →「退到后台」，`EmbyReporter` 报 `/Sessions/Playing/Stopped`；`py tools/emby_progress.py --code <番号>` 看位置存上了；再从任务栏切回来 →「回到前台」，报 `/Sessions/Playing` 和一次暂停的 Progress，按 A 能接着播。
-5. **长按 Meta 键**：转个身再长按 →「系统重置视角（用户长按 Meta 键）」，画面和面板回到眼前。
-6. **扳机**：面板开着时点各个按钮、卡片里的小按钮，面板不该被收起（日志「扳机（点在面板上）」）；指着画面空白处按扳机，面板收起（「扳机（指着别的）」或「没指着东西」）。
-7. **躺着**：躺下看天花板，按设置卡片里的「重置视角」→ 日志「摆正：倾角 60–90°」，画面到头顶上方、上沿朝头顶方向；扳机叫出面板也在视线前方。坐着平视按「重置视角」倾角应是 0°。
-8. **关灯**（第 0 步）：播放中关灯 → 记下系统弹什么、选「不用追踪继续」后能不能接着看、手柄能不能用、射线准不准；再在系统设置里先关掉头显追踪，从 EmbyJav 点「在 EmbyJav VR 播放」→ 能不能启动。对照 Skybox、4XVR 同样操作；`aapt2 dump badging <它们的 apk>` 看清单里 headtracking 写的什么。
-9. **8K 快进**：一部 8K 片摇杆连推快进，和以前比卡不卡；日志里有没有内存不足（`OutOfMemoryError`）。
-10. 顺手量：`adb shell getprop dalvik.vm.heapgrowthlimit`、`adb shell getprop dalvik.vm.heapsize`。
+### 代码在哪
+
+都在 `quest_player/app/src/main/java/com/localemby/vrplayer/` 下：
+
+| 文件 | 管什么 |
+|---|---|
+| `PlayerActivity.kt` | 整个应用唯一的沉浸 Activity：播放、画面摆放、控制条显隐、系统事件、片库面板的显隐和摆放（「片库面板」一节）、从 EmbyJav 交片 / 片库选片都走 `startRequest` |
+| `ControlsPanel.kt` | 控制条、圆钮（关闭、片库、分段）、弹出卡片、字幕层；配色常量（片库也用） |
+| `ControllerInput.kt` | 手柄：A 暂停、X 片库、B 返回、扳机（带射线检测）、摇杆、握持；片库开着时让出摇杆和握持 |
+| `emby/EmbyApi.kt`、`EmbyModels.kt`、`VrSession.kt` | 连 Emby（照 `client/lib/emby/emby_client.dart`）、条目和播放信息、本机登录信息（不存密码） |
+| `library/Work.kt`、`Library.kt` | 作品规则（照 `client/lib/library/work.dart`）、内存里的片库、续播从哪段开始、组装播放请求 |
+| `library/LibraryController.kt`、`LibraryPanel.kt` | 片库的状态和操作、片库面板的界面（Compose） |
+| `library/EmbyImages.kt` | 封面、头像的内存 + 磁盘缓存（键规则照 `client/lib/emby/image_cache.dart`） |
+
+**作品规则两份要一致**：Dart（`client/lib/library/work.dart`、`client/lib/ui/vr_actions.dart` 的 `projectionOf`）和 Kotlin（`library/Work.kt`）共用 `client/test/fixtures/work_rules.json`。改任何一边的规则，先改样例，再让两边的测试都过：`client/` 下 `~/flutter-sdks/flutter/bin/flutter test test/work_rules_fixture_test.dart`，`quest_player/` 下 `./gradlew testReleaseUnitTest`。
+
+### 在 Mac 上看片库面板
+
+Quest 没有能跑沉浸应用的模拟器（Meta Spatial Simulator 只支持 2D 应用）。片库面板是纯 Compose，调试包里有一个平面预览入口（`app/src/debug/…/PanelPreviewActivity.kt`，调试包的清单不强制要 Quest 的系统库）：
+
+1. 起假 Emby：`python3 client/integration_test/demo_emby.py 8798`。
+2. 开一个 API 34 以上的 arm64 模拟器（数据分区要有 1 GB 空余，包 86 MB），把屏幕调成横向大屏：`adb shell wm size 2700x1700`、`adb shell wm density 320`（用完 `wm size reset`、`wm density reset` 还原）。
+3. `./gradlew assembleDebug`，`adb install -r app/build/outputs/apk/debug/app-debug.apk`，`adb shell am start -n com.localemby.vrplayer/.PanelPreviewActivity`。
+4. 地址填 `http://10.0.2.2:8798`，用户名密码随便填。模拟器的返回键当 B 键；选片后不播放，只在日志里打「预览：要播 …」。
+
+2026-10-30 在模拟器里看过：登录、首页、VR、详情（多段、续播按钮、分段进度）、演员、搜索小键盘、返回后滚动位置保留。顺带查出并修了：海报缓存目录没建好导致图片全不显示；多段片详情的时长只算了一段；返回后列表跳回顶上。
 
 ---
 

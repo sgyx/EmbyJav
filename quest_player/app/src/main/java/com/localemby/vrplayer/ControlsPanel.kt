@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Slider
@@ -85,6 +87,16 @@ class PlayerUiState {
   val screenWidth: MutableState<Float> = mutableStateOf(PlayerPrefs.DEFAULT_WIDTH)
   val vrZoom: MutableState<Float> = mutableStateOf(0f)
   val tilt: MutableState<Float> = mutableStateOf(0f)
+  val screenHeight: MutableState<Float> = mutableStateOf(0f)
+
+  /** 单眼看（3D 片两只眼看同一半画面）、亮度、对比度、锐化。 */
+  val mono: MutableState<Boolean> = mutableStateOf(false)
+  val brightness: MutableState<Float> = mutableStateOf(0f)
+  val contrast: MutableState<Float> = mutableStateOf(1f)
+  val sharpen: MutableState<Boolean> = mutableStateOf(false)
+
+  /** 照现在的速度播完整部（含后面的分段）是几点，例如「23:41」；不知道时长时是空的（JellyTheatre 控制条上有）。 */
+  val finishAt: MutableState<String> = mutableStateOf("")
 
   /** 当前这句字幕（多行用换行连起来）；空就是没有。 */
   val cue: MutableState<String> = mutableStateOf("")
@@ -123,6 +135,17 @@ interface PlayerControls {
   /** 画面整体上下转（倾角）：正数往上。 */
   fun setTilt(degrees: Float)
 
+  /** 平面屏幕上下平移（米）。 */
+  fun setScreenHeight(meters: Float)
+
+  fun setMono(on: Boolean)
+
+  fun setBrightness(v: Float)
+
+  fun setContrast(v: Float)
+
+  fun setSharpen(on: Boolean)
+
   /**
    * 重置视角：画面摆回现在看的正前方、倾角归零，大小不动。握持键拖歪了、长按 Meta 键又不管用时用
    * （网上 HereSphere 用户也反映拖动 / 缩放后要「reset view」，有的应用长按 Meta 不生效，另放了按钮）。
@@ -137,19 +160,26 @@ interface PlayerControls {
 
   fun exit()
 
+  /** 叫出片库（圆钮；手柄上是 X 键）。 */
+  fun openLibrary()
+
   /** 射线在面板上按下：算一次操作，推迟自动隐藏。点没点在面板上由 PlayerActivity.onTrigger 用射线检测判断。 */
   fun onPress()
 }
 
-// 颜色照 Skybox：深灰半透明底，选中和进度是黄色，未选中的图标浅灰
-private val Accent = Color(0xFFF2C14E)
-private val Ink = Color(0xFFF1F1F1)
-private val Muted = Color(0xFFA5A5A8)
-private val Dim = Color(0xFF6E6E72)
-private val BarBg = Color(0xF0262628)
-private val CardBg = Color(0xF22A2A2C)
-private val CellBg = Color(0xFF333336)
-private val Line = Color(0x1FFFFFFF)
+// 排布照 Skybox，颜色照 EmbyJav 的「暗房画廊」（docs/client/structure.md）：暖调墨黑底、香槟金强调，
+// 片库面板也用这一套，整个应用一个调性（用户 2026-10-30 定，以前是 Skybox 的黄色）。片库面板（LibraryPanel）共用这些颜色
+internal val Accent = Color(0xFFD9B98A)
+internal val Ink = Color(0xFFF2EEE7)
+internal val Muted = Color(0xFFA7A199)
+internal val Dim = Color(0xFF6C6862)
+internal val BarBg = Color(0xF01B1A19)
+internal val CardBg = Color(0xF21F1E1C)
+internal val CellBg = Color(0xFF2E2C29)
+internal val Line = Color(0x1FFFFFFF)
+
+/** 金色底上的字：深色。 */
+internal val OnAccent = Color(0xFF1A1714)
 
 // 各块面板的 dp 大小。PlayerActivity 按同一个每米 dp 数换成米、摆位置，改了这里那边自动跟着变。
 const val BAR_WIDTH_DP = 720
@@ -157,7 +187,7 @@ const val BAR_HEIGHT_DP = 200 // 控制条 150 + 下面的时间电量小条
 const val BUTTONS_WIDTH_DP = 300
 const val BUTTONS_HEIGHT_DP = 72
 const val CARD_WIDTH_DP = 340
-const val CARD_HEIGHT_DP = 440
+const val CARD_HEIGHT_DP = 520
 
 /** 每块面板的根：射线按下时告诉 PlayerActivity（推迟自动隐藏）。只看不拦。 */
 private fun Modifier.reportPress(c: PlayerControls): Modifier =
@@ -253,11 +283,15 @@ fun ControlBar(ui: PlayerUiState, c: PlayerControls) {
         Spacer(Modifier.width(10.dp))
       }
       Text(ui.clock.value, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+      if (ui.finishAt.value.isNotEmpty()) {
+        Spacer(Modifier.width(10.dp))
+        Text("${ui.finishAt.value} 看完", color = Muted, fontSize = 12.sp)
+      }
     }
   }
 }
 
-/** 控制条上方的一排圆钮（Skybox：关闭、播放列表、场景）。我们没有场景，多段片才有「分段」。 */
+/** 控制条上方的一排圆钮（Skybox：关闭、播放列表、场景）。我们是关闭、片库、分段（多段片才有）。 */
 @Composable
 fun RoundButtons(ui: PlayerUiState, c: PlayerControls) {
   Row(
@@ -266,6 +300,7 @@ fun RoundButtons(ui: PlayerUiState, c: PlayerControls) {
       verticalAlignment = Alignment.CenterVertically,
   ) {
     RoundIcon(Glyph.Close) { c.exit() }
+    RoundIcon(Glyph.Library) { c.openLibrary() }
     if (ui.segments.value.size > 1) {
       RoundIcon(Glyph.List, active = ui.sub.value == SubPanel.Segments) { c.openSub(SubPanel.Segments) }
     }
@@ -281,6 +316,8 @@ fun PopupCard(ui: PlayerUiState, c: PlayerControls) {
     Column(
         Modifier.then(if (sub == SubPanel.Volume) Modifier.width(96.dp) else Modifier.fillMaxWidth())
             .reportPress(c)
+            // 内容比卡片高时（设置、格式卡片项目多）能拖着滚，不会被截掉
+            .verticalScroll(rememberScrollState())
             .background(CardBg, RoundedCornerShape(20.dp))
             .border(1.dp, Line, RoundedCornerShape(20.dp))
             .padding(16.dp),
@@ -392,6 +429,9 @@ private fun SettingsCard(ui: PlayerUiState, c: PlayerControls) {
     Stepper("距离", "%.1f".format(ui.screenDistance.value), ui.screenDistance.value, 1f..8f, 0.2f) {
       c.setScreenDistance(it)
     }
+    Stepper("高度", "%+.1f".format(ui.screenHeight.value), ui.screenHeight.value, -2f..2f, 0.1f) {
+      c.setScreenHeight(it)
+    }
   }
   Divider()
   Title("播放速度")
@@ -419,11 +459,39 @@ private fun FormatCard(ui: PlayerUiState, c: PlayerControls) {
       FormatCell("3D 左右", stereo == 1, Modifier.weight(1f)) { c.setProjection(Projection.of(deg, false)) }
       FormatCell("3D 上下", stereo == 2, Modifier.weight(1f)) { c.setProjection(Projection.of(deg, true)) }
     }
+    Spacer(Modifier.height(8.dp))
+    Toggle("单眼看（3D 当 2D）", ui.mono.value) { c.setMono(!ui.mono.value) }
   } else {
     Note("平面片只有 2D")
   }
-  Spacer(Modifier.height(8.dp))
   Note("按标签判断的格式不对时在这里换，这部片下次直接用换过的。")
+  Divider()
+  Title("画面调节")
+  Stepper("亮度", "%+.0f".format(ui.brightness.value * 100), ui.brightness.value, -0.3f..0.3f, 0.02f) {
+    c.setBrightness(it)
+  }
+  Stepper("对比度", "%.0f%%".format(ui.contrast.value * 100), ui.contrast.value, 0.6f..1.6f, 0.05f) {
+    c.setContrast(it)
+  }
+  Toggle("锐化", ui.sharpen.value) { c.setSharpen(!ui.sharpen.value) }
+}
+
+/** 开关行：名字在左，右边一个金色 / 灰色的小胶囊。 */
+@Composable
+private fun Toggle(label: String, on: Boolean, onClick: () -> Unit) {
+  Row(
+      Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(label, color = Ink, fontSize = 14.sp)
+    Spacer(Modifier.weight(1f))
+    Box(
+        Modifier.width(44.dp).height(24.dp).background(if (on) Accent else CellBg, RoundedCornerShape(12.dp)),
+        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+      Box(Modifier.padding(3.dp).size(18.dp).background(if (on) OnAccent else Muted, CircleShape))
+    }
+  }
 }
 
 @Composable
@@ -474,7 +542,7 @@ private fun Segment(label: String, selected: Boolean, onClick: () -> Unit) {
           .padding(horizontal = 9.dp, vertical = 6.dp),
       contentAlignment = Alignment.Center,
   ) {
-    Text(label, color = if (selected) Color(0xFF1A1A1A) else Ink, fontSize = 13.sp)
+    Text(label, color = if (selected) OnAccent else Ink, fontSize = 13.sp)
   }
 }
 
@@ -536,12 +604,12 @@ private fun SmallSquare(label: String, onClick: () -> Unit) {
 private fun RoundIcon(glyph: Glyph, active: Boolean = false, onClick: () -> Unit) {
   Box(
       Modifier.size(60.dp)
-          .background(if (active) Accent else Color(0xF0202022), CircleShape)
-          .border(2.dp, Color(0xFF3A3A3C), CircleShape)
+          .background(if (active) Accent else BarBg, CircleShape)
+          .border(2.dp, Color(0xFF3A3733), CircleShape)
           .clickable(onClick = onClick),
       contentAlignment = Alignment.Center,
   ) {
-    GlyphIcon(glyph, 26.dp, if (active) Color(0xFF1A1A1A) else Color.White)
+    GlyphIcon(glyph, 26.dp, if (active) OnAccent else Color.White)
   }
 }
 
@@ -563,7 +631,7 @@ private fun IconTap(
   }
 }
 
-enum class Glyph { Play, Pause, Previous, Next, Volume, Subtitle, Settings, Format, Close, List }
+enum class Glyph { Play, Pause, Previous, Next, Volume, Subtitle, Settings, Format, Close, List, Library }
 
 /** 图标自己画：material-icons-core 里没有暂停、上一个 / 下一个、字幕这些。 */
 @Composable
@@ -620,7 +688,7 @@ private fun DrawScope.drawGlyph(glyph: Glyph, color: Color) {
     }
     Glyph.Subtitle -> {
       drawRoundRect(color, Offset(w * 0.08f, h * 0.18f), Size(w * 0.84f, h * 0.64f), CornerRadius(w * 0.1f))
-      val bg = Color(0xFF262628)
+      val bg = Color(0xFF1B1A19)
       drawRect(bg, Offset(w * 0.2f, h * 0.42f), Size(w * 0.18f, h * 0.08f))
       drawRect(bg, Offset(w * 0.44f, h * 0.42f), Size(w * 0.36f, h * 0.08f))
       drawRect(bg, Offset(w * 0.2f, h * 0.6f), Size(w * 0.42f, h * 0.08f))
@@ -640,7 +708,7 @@ private fun DrawScope.drawGlyph(glyph: Glyph, color: Color) {
             cap = StrokeCap.Round)
       }
       drawCircle(color, w * 0.32f, c)
-      drawCircle(Color(0xFF262628), w * 0.13f, c)
+      drawCircle(Color(0xFF1B1A19), w * 0.13f, c)
     }
     Glyph.Format -> {
       // 立方体：六边形外框 + 中间三条线
@@ -672,6 +740,18 @@ private fun DrawScope.drawGlyph(glyph: Glyph, color: Color) {
       val s = Stroke(width = w * 0.13f, cap = StrokeCap.Round)
       drawLine(color, Offset(w * 0.22f, h * 0.22f), Offset(w * 0.78f, h * 0.78f), strokeWidth = s.width, cap = StrokeCap.Round)
       drawLine(color, Offset(w * 0.78f, h * 0.22f), Offset(w * 0.22f, h * 0.78f), strokeWidth = s.width, cap = StrokeCap.Round)
+    }
+    Glyph.Library -> {
+      // 片库：2 × 2 的小方块（海报墙）
+      val g = w * 0.1f
+      val cell = (w * 0.76f - g) / 2
+      for (r in 0..1) for (col in 0..1) {
+        drawRoundRect(
+            color,
+            Offset(w * 0.12f + col * (cell + g), h * 0.12f + r * (cell + g)),
+            Size(cell, cell),
+            CornerRadius(w * 0.05f))
+      }
     }
     Glyph.List -> {
       for (i in 0..2) {

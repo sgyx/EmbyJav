@@ -1,0 +1,450 @@
+{
+  "_说明": "片库规则的共用测试样例：EmbyJav（client/test/work_rules_fixture_test.dart）和 EmbyJav VR（quest_player/app/src/test/.../WorkRulesFixtureTest.kt）都跑它，防止两份规则走样。改了 client/lib/library/work.dart 或 quest_player/.../library/Work.kt 的规则，先改这里，两边测试都要过。条目用 Emby 原始字段名；数据全部虚构。marks 用 Dart 的枚举名（chineseSub / uncensored / fourK），projection 用投影名（和 EmbyJav 交给 EmbyJav VR 的一样）。works 按 groupWorks 的输出顺序，versions 按主版本在前的顺序。matches 的 keys 是命中作品的 key，按作品顺序。",
+  "codeKey": [
+    { "in": "prdvr-44", "out": "PRDVR-44" },
+    { "in": "PRDVR-044", "out": "PRDVR-44" },
+    { "in": "PRDVR_044", "out": "PRDVR-44" },
+    { "in": " prdvr 044 ", "out": "PRDVR-44" },
+    { "in": "PRDVR044", "out": "PRDVR-44" },
+    { "in": "SIVR00004", "out": "SIVR-4" },
+    { "in": "HEYZO-0123", "out": "HEYZO-123" },
+    { "in": "ABC-000", "out": "ABC-0" },
+    { "in": "ABF-007-C", "out": "ABF-007-C" },
+    { "in": "cawd-186-4K", "out": "CAWD-186-4K" },
+    { "in": "FC2-PPV-1234567", "out": "FC2-PPV-1234567" },
+    { "in": "120115_001", "out": "120115-001" },
+    { "in": "abf\u3000007", "out": "ABF-7" },
+    { "in": "", "out": "" }
+  ],
+  "searchKey": [
+    { "in": "PRDVR-44", "out": "PRDVR44" },
+    { "in": "prdvr_044", "out": "PRDVR44" },
+    { "in": "FC2-PPV-1234567", "out": "FC2PPV1234567" },
+    { "in": "演员 B", "out": "B" },
+    { "in": "120115_001", "out": "120115001" }
+  ],
+  "cases": [
+    {
+      "name": "ABF-007 和 ABF-007-C 合并，中文字幕版当主版本",
+      "items": [
+        {
+          "Id": "a1", "Name": "ABF-007 测试标题甲", "Type": "Movie",
+          "Path": "/media/test/ABF-007/ABF-007.mp4",
+          "ProviderIds": { "num": "ABF-007" },
+          "OriginalTitle": "测试标题甲",
+          "People": [
+            { "Name": "演员甲", "Id": "p1", "Type": "Actor", "PrimaryImageTag": "pt1" },
+            { "Name": "导演乙", "Id": "p9", "Type": "Director" }
+          ],
+          "Studios": [{ "Name": "测试厂牌" }],
+          "Genres": ["剧情"],
+          "RunTimeTicks": 72000000000,
+          "UserData": { "Played": false, "PlaybackPositionTicks": 0, "PlayCount": 0 },
+          "DateCreated": "2025-01-02T03:04:05.0000000Z"
+        },
+        {
+          "Id": "a2", "Name": "ABF-007 测试标题甲", "Type": "Movie",
+          "Path": "/media/test/ABF-007-C/ABF-007-C.mp4",
+          "ProviderIds": { "num": "ABF-007" },
+          "OriginalTitle": "测试标题甲",
+          "People": [{ "Name": "演员甲", "Id": "p1", "Type": "Actor", "PrimaryImageTag": "pt1" }],
+          "Studios": [{ "Name": "测试厂牌" }],
+          "RunTimeTicks": 72000000000,
+          "UserData": { "Played": true, "PlaybackPositionTicks": 0, "PlayCount": 1 },
+          "DateCreated": "2025-02-02T03:04:05.0000000Z"
+        }
+      ],
+      "works": [
+        {
+          "key": "ABF-7", "code": "ABF-007", "primaryId": "a2",
+          "versions": [
+            { "id": "a2", "marks": ["chineseSub"], "label": "中文字幕" },
+            { "id": "a1", "marks": [], "label": "原版" }
+          ],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": true, "is4K": false,
+          "watched": true, "inProgress": false, "progress": 0.0, "projection": "flat",
+          "tags": ["剧情"]
+        }
+      ],
+      "matches": [
+        { "query": "abf7", "keys": ["ABF-7"] },
+        { "query": "ABF-0007", "keys": ["ABF-7"] },
+        { "query": "演员甲", "keys": ["ABF-7"] },
+        { "query": "测试标题", "keys": ["ABF-7"] },
+        { "query": "测试厂牌", "keys": ["ABF-7"] },
+        { "query": "导演乙", "keys": [] },
+        { "query": "abf8", "keys": [] }
+      ]
+    },
+    {
+      "name": "PRDVR-44 / PRDVR-044 / PRDVR_044 是同一部；VR 前缀；Windows 路径；文件名里番号少了横杠",
+      "items": [
+        {
+          "Id": "b1", "Name": "PRDVR-44", "Type": "Movie",
+          "Path": "/media/test/PRDVR-044/PRDVR-044.mp4",
+          "ProviderIds": { "num": "PRDVR-44" },
+          "RunTimeTicks": 12000000000,
+          "UserData": { "Played": false }
+        },
+        {
+          "Id": "b2", "Name": "PRDVR-044", "Type": "Movie",
+          "Path": "D:\\test\\PRDVR_044-4K\\PRDVR_044-4K.mkv",
+          "ProviderIds": { "num": "PRDVR-044" },
+          "People": [{ "Name": "演员丙", "Id": "p3", "Type": "Actor" }],
+          "RunTimeTicks": 12000000000,
+          "UserData": { "Played": false, "PlaybackPositionTicks": 3000000000 }
+        },
+        {
+          "Id": "b3", "Name": "prdvr044", "Type": "Movie",
+          "Path": "/media/test/prdvr044ch.mp4",
+          "ProviderIds": { "num": "prdvr_044" },
+          "UserData": { "Played": false }
+        }
+      ],
+      "works": [
+        {
+          "key": "PRDVR-44", "code": "PRDVR-044", "primaryId": "b2",
+          "versions": [
+            { "id": "b2", "marks": ["fourK"], "label": "4K" },
+            { "id": "b3", "marks": ["chineseSub"], "label": "中文字幕" },
+            { "id": "b1", "marks": [], "label": "原版" }
+          ],
+          "isMultiPart": false, "isVr": true, "hasChineseSub": true, "is4K": true,
+          "watched": false, "inProgress": true, "progress": 0.25, "projection": "dome180Sbs"
+        }
+      ],
+      "matches": [
+        { "query": "prdvr44", "keys": ["PRDVR-44"] },
+        { "query": "PRDVR-0044", "keys": ["PRDVR-44"] },
+        { "query": "prdvr 44", "keys": ["PRDVR-44"] },
+        { "query": "dvr4", "keys": ["PRDVR-44"] }
+      ]
+    },
+    {
+      "name": "cawd-186-4K 是 4K 版，和原版合并（都有演员时原版优先）；2160p 也算 4K",
+      "items": [
+        {
+          "Id": "c1", "Name": "cawd-186-4K", "Type": "Movie",
+          "Path": "/media/test/cawd-186-4K.mp4",
+          "ProviderIds": { "num": "CAWD-186" },
+          "People": [{ "Name": "演员丁", "Id": "p4", "Type": "Actor" }],
+          "UserData": { "Played": false }
+        },
+        {
+          "Id": "c2", "Name": "CAWD-186", "Type": "Movie",
+          "Path": "/media/test/CAWD-186.mp4",
+          "ProviderIds": { "num": "CAWD-186" },
+          "People": [{ "Name": "演员丁", "Id": "p4", "Type": "Actor", "PrimaryImageTag": "pt4" }],
+          "UserData": { "Played": false }
+        },
+        {
+          "Id": "c3", "Name": "IPZ-500", "Type": "Movie",
+          "Path": "/media/test/IPZ-500 2160p.mp4",
+          "ProviderIds": { "num": "IPZ-500" },
+          "UserData": { "Played": false }
+        }
+      ],
+      "works": [
+        {
+          "key": "CAWD-186", "code": "CAWD-186", "primaryId": "c2",
+          "versions": [
+            { "id": "c2", "marks": [], "label": "原版" },
+            { "id": "c1", "marks": ["fourK"], "label": "4K" }
+          ],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": false, "is4K": true,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat"
+        },
+        {
+          "key": "IPZ-500", "code": "IPZ-500", "primaryId": "c3",
+          "versions": [{ "id": "c3", "marks": ["fourK"], "label": "4K" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": false, "is4K": true,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat"
+        }
+      ],
+      "matches": []
+    },
+    {
+      "name": "无码 -UC / -U，和中文字幕一起",
+      "items": [
+        {
+          "Id": "d1", "Name": "SSIS-001", "Type": "Movie",
+          "Path": "/media/test/SSIS-001-UC/SSIS-001-UC.mp4",
+          "ProviderIds": { "num": "SSIS-001" }
+        },
+        {
+          "Id": "d2", "Name": "FSDSS-010", "Type": "Movie",
+          "Path": "/media/test/FSDSS-010-C-UC.mkv",
+          "ProviderIds": { "num": "FSDSS-010" }
+        },
+        {
+          "Id": "d3", "Name": "SSIS-002", "Type": "Movie",
+          "Path": "/media/test/SSIS-002-U.mp4",
+          "ProviderIds": { "num": "SSIS-002" }
+        }
+      ],
+      "works": [
+        {
+          "key": "SSIS-1", "code": "SSIS-001", "primaryId": "d1",
+          "versions": [{ "id": "d1", "marks": ["uncensored"], "label": "无码" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat"
+        },
+        {
+          "key": "FSDSS-10", "code": "FSDSS-010", "primaryId": "d2",
+          "versions": [{ "id": "d2", "marks": ["chineseSub", "uncensored"], "label": "中文字幕 无码" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": true, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat"
+        },
+        {
+          "key": "SSIS-2", "code": "SSIS-002", "primaryId": "d3",
+          "versions": [{ "id": "d3", "marks": ["uncensored"], "label": "无码" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat"
+        }
+      ],
+      "matches": [
+        { "query": "ssis", "keys": ["SSIS-1", "SSIS-2"] },
+        { "query": "ssis1", "keys": ["SSIS-1"] }
+      ]
+    },
+    {
+      "name": "没有 num 时用名称；外部 ID 写成 Num 也认；日期番号",
+      "items": [
+        {
+          "Id": "e1", "Name": "ipx-123", "Type": "Movie",
+          "Path": "/media/test/IPX-123-C.mp4"
+        },
+        {
+          "Id": "e2", "Name": "某个名字", "Type": "Movie",
+          "Path": "/media/test/IPX-123.mp4",
+          "ProviderIds": { "Num": "IPX-0123" }
+        },
+        {
+          "Id": "e3", "Name": "120115_001", "Type": "Movie",
+          "Path": "/media/test/120115_001-C.mp4",
+          "ProviderIds": { "num": "120115_001" }
+        }
+      ],
+      "works": [
+        {
+          "key": "IPX-123", "code": "IPX-123", "primaryId": "e1",
+          "versions": [
+            { "id": "e1", "marks": ["chineseSub"], "label": "中文字幕" },
+            { "id": "e2", "marks": [], "label": "原版" }
+          ],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": true, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat"
+        },
+        {
+          "key": "120115-001", "code": "120115_001", "primaryId": "e3",
+          "versions": [{ "id": "e3", "marks": ["chineseSub"], "label": "中文字幕" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": true, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat"
+        }
+      ],
+      "matches": [
+        { "query": "ipx123", "keys": ["IPX-123"] },
+        { "query": "120115", "keys": ["120115-001"] }
+      ]
+    },
+    {
+      "name": "VR 标签、360 / 上下标签、标签里的中文字幕和 4K",
+      "items": [
+        { "Id": "f1", "Name": "ABC-001", "Type": "Movie", "Path": "/media/test/ABC-001.mp4",
+          "ProviderIds": { "num": "ABC-001" }, "Tags": ["VR"] },
+        { "Id": "f2", "Name": "ABC-002", "Type": "Movie", "Path": "/media/test/ABC-002.mp4",
+          "ProviderIds": { "num": "ABC-002" }, "TagItems": [{ "Name": "VR" }, { "Name": "VR360" }] },
+        { "Id": "f3", "Name": "ABC-003", "Type": "Movie", "Path": "/media/test/ABC-003.mp4",
+          "ProviderIds": { "num": "ABC-003" }, "Genres": ["vr", "180_TB"] },
+        { "Id": "f4", "Name": "SIVR-004", "Type": "Movie", "Path": "/media/test/SIVR-004.mp4",
+          "ProviderIds": { "num": "SIVR-004" }, "Tags": ["360", "TB"] },
+        { "Id": "f5", "Name": "ABC-005", "Type": "Movie", "Path": "/media/test/ABC-005.mp4",
+          "ProviderIds": { "num": "ABC-005" }, "Tags": ["360"] },
+        { "Id": "f6", "Name": "KAVR-006", "Type": "Movie", "Path": "/media/test/KAVR-006.mp4",
+          "ProviderIds": { "num": "KAVR-006" }, "Tags": ["中文字幕", "4K"] },
+        { "Id": "f7", "Name": "DSVR-007", "Type": "Movie", "Path": "/media/test/DSVR-007.mp4",
+          "ProviderIds": { "num": "DSVR-007" }, "TagItems": [{ "Name": "vr360_tb" }] },
+        { "Id": "f8", "Name": "ABC-008", "Type": "Movie", "Path": "/media/test/ABC-008.mp4",
+          "ProviderIds": { "num": "ABC-008" }, "Tags": ["VR180"] },
+        { "Id": "f9", "Name": "ABC-009", "Type": "Movie", "Path": "/media/test/ABC-009.mp4",
+          "ProviderIds": { "num": "ABC-009" }, "Genres": ["內嵌字幕"] }
+      ],
+      "works": [
+        { "key": "ABC-1", "code": "ABC-001", "primaryId": "f1",
+          "versions": [{ "id": "f1", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": true, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "dome180Sbs",
+          "tags": ["VR"] },
+        { "key": "ABC-2", "code": "ABC-002", "primaryId": "f2",
+          "versions": [{ "id": "f2", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": true, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "sphere360Sbs",
+          "tags": ["VR", "VR360"] },
+        { "key": "ABC-3", "code": "ABC-003", "primaryId": "f3",
+          "versions": [{ "id": "f3", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": true, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "dome180Tb" },
+        { "key": "SIVR-4", "code": "SIVR-004", "primaryId": "f4",
+          "versions": [{ "id": "f4", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": true, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "sphere360Tb" },
+        { "key": "ABC-5", "code": "ABC-005", "primaryId": "f5",
+          "versions": [{ "id": "f5", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat" },
+        { "key": "KAVR-6", "code": "KAVR-006", "primaryId": "f6",
+          "versions": [{ "id": "f6", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": true, "hasChineseSub": true, "is4K": true,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "dome180Sbs" },
+        { "key": "DSVR-7", "code": "DSVR-007", "primaryId": "f7",
+          "versions": [{ "id": "f7", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": true, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "sphere360Tb" },
+        { "key": "ABC-8", "code": "ABC-008", "primaryId": "f8",
+          "versions": [{ "id": "f8", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat" },
+        { "key": "ABC-9", "code": "ABC-009", "primaryId": "f9",
+          "versions": [{ "id": "f9", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": true, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat" }
+      ],
+      "matches": [
+        { "query": "vr", "keys": ["SIVR-4", "KAVR-6", "DSVR-7"] }
+      ]
+    },
+    {
+      "name": "多段片（剧集）：看过、看到一半、进度按段数；文件夹名里的点不是扩展名",
+      "items": [
+        {
+          "Id": "g1", "Name": "MIDV-500", "Type": "Series",
+          "Path": "/media/test/MIDV-500",
+          "ProviderIds": { "num": "MIDV-500" },
+          "People": [{ "Name": "演员戊", "Id": "p5", "Type": "Actor" }],
+          "RecursiveItemCount": 3, "ChildCount": 1,
+          "UserData": { "UnplayedItemCount": 1, "PlaybackPositionTicks": 0, "Played": false }
+        },
+        {
+          "Id": "g2", "Name": "MIDV-500", "Type": "Movie",
+          "Path": "/media/test/MIDV-500-4K.mp4",
+          "ProviderIds": { "num": "MIDV-500" },
+          "UserData": { "Played": false }
+        },
+        {
+          "Id": "g3", "Name": "MIDV-501", "Type": "Series",
+          "Path": "/media/test/MIDV-501-C",
+          "ProviderIds": { "num": "MIDV-501" },
+          "ChildCount": 2,
+          "UserData": { "UnplayedItemCount": 0, "Played": true }
+        },
+        {
+          "Id": "g4", "Name": "MIDV-502", "Type": "Series",
+          "Path": "/media/test/MIDV-502.C",
+          "ProviderIds": { "num": "MIDV-502" },
+          "ChildCount": 2,
+          "UserData": { "UnplayedItemCount": 2, "Played": false }
+        },
+        {
+          "Id": "g5", "Name": "MIDV-503", "Type": "Movie",
+          "Path": "/media/test/MIDV-503.C",
+          "ProviderIds": { "num": "MIDV-503" },
+          "UserData": { "Played": false }
+        }
+      ],
+      "works": [
+        {
+          "key": "MIDV-500", "code": "MIDV-500", "primaryId": "g1",
+          "versions": [
+            { "id": "g1", "marks": [], "label": "原版" },
+            { "id": "g2", "marks": ["fourK"], "label": "4K" }
+          ],
+          "isMultiPart": true, "isVr": false, "hasChineseSub": false, "is4K": true,
+          "watched": false, "inProgress": true, "progress": 0.6666666666666666, "projection": "flat"
+        },
+        {
+          "key": "MIDV-501", "code": "MIDV-501", "primaryId": "g3",
+          "versions": [{ "id": "g3", "marks": ["chineseSub"], "label": "中文字幕" }],
+          "isMultiPart": true, "isVr": false, "hasChineseSub": true, "is4K": false,
+          "watched": true, "inProgress": false, "progress": 1.0, "projection": "flat"
+        },
+        {
+          "key": "MIDV-502", "code": "MIDV-502", "primaryId": "g4",
+          "versions": [{ "id": "g4", "marks": ["chineseSub"], "label": "中文字幕" }],
+          "isMultiPart": true, "isVr": false, "hasChineseSub": true, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat"
+        },
+        {
+          "key": "MIDV-503", "code": "MIDV-503", "primaryId": "g5",
+          "versions": [{ "id": "g5", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat"
+        }
+      ],
+      "matches": []
+    },
+    {
+      "name": "搜索：中文输入不当番号搜（「演员 B」不命中带 B 的番号）；标题、厂牌；全角空格",
+      "items": [
+        {
+          "Id": "h1", "Name": "BBB-001", "Type": "Movie", "Path": "/media/test/BBB-001.mp4",
+          "ProviderIds": { "num": "BBB-001" },
+          "People": [{ "Name": "演员甲", "Id": "p1", "Type": "Actor" }]
+        },
+        {
+          "Id": "h2", "Name": "ABP-002", "Type": "Movie", "Path": "/media/test/ABP-002.mp4",
+          "ProviderIds": { "num": "ABP-002" },
+          "OriginalTitle": "テスト作品",
+          "Studios": [{ "Name": "Test Studio" }],
+          "People": [{ "Name": "演员 B", "Id": "p2", "Type": "Actor" }]
+        }
+      ],
+      "works": [
+        {
+          "key": "BBB-1", "code": "BBB-001", "primaryId": "h1",
+          "versions": [{ "id": "h1", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat"
+        },
+        {
+          "key": "ABP-2", "code": "ABP-002", "primaryId": "h2",
+          "versions": [{ "id": "h2", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat"
+        }
+      ],
+      "matches": [
+        { "query": "演员 B", "keys": ["ABP-2"] },
+        { "query": "B", "keys": ["BBB-1", "ABP-2"] },
+        { "query": "b", "keys": ["BBB-1", "ABP-2"] },
+        { "query": "演员", "keys": ["BBB-1", "ABP-2"] },
+        { "query": "テスト", "keys": ["ABP-2"] },
+        { "query": "studio", "keys": ["ABP-2"] },
+        { "query": "ABP\u30002", "keys": ["ABP-2"] },
+        { "query": "  ", "keys": ["BBB-1", "ABP-2"] },
+        { "query": "bbb1", "keys": ["BBB-1"] },
+        { "query": "1", "keys": ["BBB-1"] },
+        { "query": "001", "keys": [] }
+      ]
+    },
+    {
+      "name": "文件名里找不到番号时看整个名字；没有路径时没有版本标记",
+      "items": [
+        { "Id": "i1", "Name": "ABC-010", "Type": "Movie", "Path": "/media/test/something-C.mp4",
+          "ProviderIds": { "num": "ABC-010" } },
+        { "Id": "i2", "Name": "XYZ-011", "Type": "Movie",
+          "ProviderIds": { "num": "XYZ-011" } }
+      ],
+      "works": [
+        { "key": "ABC-10", "code": "ABC-010", "primaryId": "i1",
+          "versions": [{ "id": "i1", "marks": ["chineseSub"], "label": "中文字幕" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": true, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat" },
+        { "key": "XYZ-11", "code": "XYZ-011", "primaryId": "i2",
+          "versions": [{ "id": "i2", "marks": [], "label": "原版" }],
+          "isMultiPart": false, "isVr": false, "hasChineseSub": false, "is4K": false,
+          "watched": false, "inProgress": false, "progress": 0.0, "projection": "flat" }
+      ],
+      "matches": []
+    }
+  ]
+}

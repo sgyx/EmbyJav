@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  只在调试包里：让这个包能装进 Mac 上的普通安卓模拟器，用 PanelPreviewActivity 在平面窗口里看片库面板。
+  Quest 没有模拟器能跑 Spatial SDK 的沉浸应用（Meta Spatial Simulator 只支持 2D 应用），
+  片库面板是纯 Compose，先在模拟器里连假 Emby（client/integration_test/demo_emby.py）把界面和逻辑看一遍。
+  装到 Quest 上的是 release 包，不受这里影响。
+-->
+<manifest
+  xmlns:android="http://schemas.android.com/apk/res/android"
+ >
+  <application>
+    <activity
+      android:name=".PanelPreviewActivity"
+      android:exported="true"
+      android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+      android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|uiMode"
+    />
+  </application>
+</manifest>

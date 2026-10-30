@@ -28,6 +28,7 @@
 | 在 Windows 上让 AI 自己测新功能 | `docs/Windows夜间测试.md`（`tools/check_emby_features.py`、`tools/make_test_sandbox.py`） |
 | 接着改 Quest 沉浸播放器（`quest_player/`，照 Skybox 的界面和手柄） | `docs/Quest播放器交接.md`（现状、待微调、踩过的坑、怎么编译调试），细节在 `docs/client/quest_players.md` |
 | 在 Windows + Quest 上让 AI 测 4XVR、排查 Emby 搜索 | `docs/Quest4XVR测试.md`（`tools/quest_test.py`、`tools/emby_progress.py`、`tools/emby_search_check.py`） |
+| Quest 沉浸应用的方案、头显里的片库、关灯无追踪；今晚的实测清单 | `docs/client/quest_vr_app.md`、`docs/Quest沉浸应用实测.md` |
 | 补演员头像（客户端「设置 → 演员头像」）/ 改 `gfriends_avatars.py` | `docs/tools/gfriends_avatars.md` |
 
 ## 项目概览
@@ -109,6 +110,7 @@ cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假�
 | `tools/series_nfo.py` 的 `has_data` | 「有演员或番号才算有资料」。放宽判据会拿空壳 NFO 替换空壳，之前真的发生过（方案审查记录第 14 条） |
 | `quest_player/…/EmbyReporter.kt` | 试验播放器自己报进度，规则必须和 `_progressBody` / `PlaybackSession` 一样（tick、Playing → Progress → Stopped、Stopped 只报一次、直连不走代理） |
 | `backend/importer/health.py` 的 `_classify_file` / `CATEGORIES` | 决定哪些东西会被移出片库。任何视频都不能进能移的类（硬约束 4）；「没有视频的文件夹」遇到不认识的文件必须不算 |
+| `client/test/fixtures/work_rules.json` 和 `quest_player/…/library/Work.kt` | 作品规则 Dart、Kotlin 各一份，靠这份共用样例保持一致。改任何一边先改样例、两边测试都要过 |
 | `client/lib/library/wants.dart` 的 `WantsStore.update` | 想要清单整份存在 Emby 里，必须「读最新的 → 改 → 写回」；直接拿内存里的旧数据写回会冲掉别的设备刚加的 |
 | `backend/importer/backups.py` 的 `delete_batch` | 真的删除（不进回收站）。类型、批次名的检查和路径校验不能放宽；导入的备份里是旧版本视频 |
 | `backend/importer/execute.py` 的 `run_batch` / `undo` | 真的移动 NAS 上的视频。每一步必须先记清单（`Manifest.add`）；去掉或调换顺序，中断后就撤回不了 |
@@ -123,7 +125,8 @@ cd backend && .venv/bin/python -m unittest -q        # 导入工具单测（假�
 - ✅ P0 ①②③ Emby 摸底、设置检查、剧集层检查（结论在 `docs/方案.md` 第 11、12 节）
 - ✅ P1 ① 关闭「视频」库 NFO 写回 ② 220 部多段片补 `tvshow.nfo`，演员 / 番号覆盖 100%
 - ✅ P0 ④ 客户端播放验证：Mac、Android 播放、上报、Infuse 续播通过；字幕已实现待实测；Windows 白屏是远程桌面导致的，本机运行正常
-- ✅ P0' Quest 播放器：2026-10-29 改为自做沉浸播放器 `quest_player/`（能播、进度报回 Emby，界面照 Skybox 微调中，`docs/Quest播放器交接.md`），4XVR 兜底（4XVR 自己连 Emby 也会报进度），DeoVR 不用了（代码已删）
+- ✅ P0' Quest 播放器：2026-10-29 改为自做沉浸播放器 `quest_player/`（能播、进度报回 Emby，`docs/Quest播放器交接.md`），4XVR 兜底，DeoVR 不用了（代码已删）
+- 🟡 Quest 沉浸应用（`docs/client/quest_vr_app.md`）：2026-10-30 方案定了；第 0–4 步（关灯清单、系统事件、躺着摆放、观看微调、头显里登录和片库）代码完成，待 Quest 实测（`docs/Quest沉浸应用实测.md`）
 - 🟡 P3-1 导航、首页、片库、详情、搜索：代码完成、测试通过，连真实 Emby 的界面验证未完成
 - 🟡 P3-2 演员、厂牌、系列、标签整理：代码完成、测试通过；映射表待用户核对；补演员头像已搬进客户端（设置 → 演员头像），待实际补一次
 - 🟡 P3-3 / P4 VR 专区、Quest 布局、交给 EmbyJav VR / 4XVR / Skybox：Quest 上实测过（侧栏布局、各播放器能拉起）；EmbyJav VR 的观看体验照 Skybox 微调中

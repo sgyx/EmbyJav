@@ -115,6 +115,8 @@ EmbyJav VR → VrHandoff.playInVrPlayer：每段取 PlaybackInfo，连同服务�
   按 Meta 键开系统菜单、「追踪丢失」弹窗 → 暂停（报 Progress `IsPaused`），关掉后原来在播就接着播；
   摘下头显 → 暂停，戴回来不自动播、亮出面板；退到后台 → 暂停并报 **Stopped**（进程在后台被关掉也不丢位置），
   回到前台重新报 Playing 再报一次暂停的 Progress。仍是 Playing → Progress → Stopped 一轮一轮的，每轮 Stopped 只报一次。
+- **EmbyJav VR 自己的片库**（2026-10-30 加，`docs/client/quest_vr_app.md`，待实测）：头显里登录、选片，播放请求在 Kotlin 里组装（`library/Library.kt` 的 `playRequest`，每段取 PlaybackInfo，续播规则照 `work_detail_page.dart`），上报还是 `EmbyReporter`。
+  播放中按 X 开片库 = 暂停（报 Progress `IsPaused`）；在片库里换一部 = 先给这部报 Stopped；点「×」= 报 Stopped 回片库。
 - 系统能力在 `client/lib/platform.dart`（Dart）和 `client/android/app/src/main/kotlin/com/localemby/localemby/MainActivity.kt`（Kotlin，方法通道 `embyjav/platform`）：
   `deviceInfo`（认 Quest）、`isInstalled`、`launch`。没引第三方插件。`AndroidManifest.xml` 的 `<queries>` 声明了三个播放器的包名（Android 11 起不声明就查不到）。
 - 实测过（2026-10-29）：EmbyJav VR 能播、进度报回 Emby；4XVR 冷启动能直接播、带标记后 180° 正常；普通片交给 Skybox 正常播放；

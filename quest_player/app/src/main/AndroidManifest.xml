@@ -17,6 +17,9 @@
     不能删掉这一条：没有它系统可能按老应用的兼容模式处理。上架商店才要求写 true，我们是侧载自用。
   -->
   <uses-feature android:name="android.hardware.vr.headtracking" android:version="1" android:required="false" />
+  <!-- 头显里登录、搜索要弹系统键盘：官方示例的清单都带这两条（docs/client/quest_vr_app.md 第 2.1 节） -->
+  <uses-feature android:name="com.oculus.feature.VIRTUAL_KEYBOARD" android:required="false" />
+  <uses-feature android:name="oculus.software.overlay_keyboard" android:required="false" />
   <uses-permission android:name="android.permission.INTERNET" />
   <!-- 要能查到、打开 EmbyJav（Android 11 起的包可见性），播完回到它 -->
   <queries>
@@ -30,7 +33,8 @@
     android:usesCleartextTraffic="true"
   >
     <meta-data android:name="com.oculus.supportedDevices" android:value="all" />
-    <uses-native-library android:name="libossdk.oculus.so" android:required="true" />
+    <!-- 调试包是 false，好装进 Mac 上的安卓模拟器看片库面板（app/build.gradle.kts 的 ossdkRequired）；装到 Quest 的 release 包是 true -->
+    <uses-native-library android:name="libossdk.oculus.so" android:required="${ossdkRequired}" />
     <!--
       configChanges 必须写：Horizon OS v85 起沉浸 Activity 不写会在 1 秒左右被关掉。
       usesCleartextTraffic：Emby 在内网 / Tailscale 上走 http。

@@ -72,6 +72,7 @@ docs/方案.md          方案与决策记录：为什么这样设计、摸底�
 | 阶段完成、路线图变化 | `architecture/overview.md` + `CLAUDE.md`「当前进度」+ `docs/方案.md` 路线图 |
 | 新增顶层目录（如 `backend/`） | `architecture/overview.md` + `CLAUDE.md` 目录表 + `docs/index.json` 加分类 |
 | 踩到新坑 | `conventions/pitfalls.md`（**带日期**） |
+| 改作品规则：`client/lib/library/work.dart`、`client/lib/ui/vr_actions.dart` 的 `projectionOf`，或 Quest 播放器的 `library/Work.kt` | 先改共用样例 `client/test/fixtures/work_rules.json`，Dart 和 Kotlin 两边的测试都要过（`docs/client/quest_vr_app.md`「代码在哪」） |
 | 用户回答了 QA_PENDING 里的问题 | 回填到对应文档，条目移到「已解决」 |
 
 ---
