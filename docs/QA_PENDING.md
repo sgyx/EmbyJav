@@ -9,6 +9,11 @@
 
 ## 待确认
 
+### [2026-10-31] 界面巡检 `run_tour.sh` 跑不通（和换图标无关）
+
+第一张截图就失败：`tour_test.dart` 的 `shot()` 找不到和窗口一样大的 `RepaintBoundary`（`Bad state: No element`），日志里还有「Failed to foreground app」。
+把字标改动撤掉再跑也一样，说明之前就坏了；`_scratch/shots/latest/` 里还是 10-28 的截图。猜是标题栏跟着界面配色那次（5b47e8c）改了窗口结构，**没查实**。
+
 ### [2026-10-30] 作品规则里三处可疑的地方（2D 版本来就这样，没改）
 
 把 `client/lib/library/work.dart` 搬到 Quest 播放器（`library/Work.kt`）、写共用测试样例时发现的。两边现在一致，样例把现在的行为锁住了，**要不要改等用户定**：
