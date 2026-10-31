@@ -4,6 +4,7 @@ import '../library/library_repository.dart';
 import '../library/work.dart';
 import '../platform.dart';
 import 'app_shell.dart';
+import 'fast_scroller.dart';
 import 'library_browser_page.dart';
 import 'widgets.dart';
 
@@ -111,23 +112,26 @@ class _VrPageState extends State<VrPage> {
                     icon: Icons.view_in_ar_outlined,
                     text: '没有符合条件的 VR 作品',
                   )
-                : GridView.builder(
-                    padding: EdgeInsets.fromLTRB(pad, 4, pad, 24),
-                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: extent,
-                      childAspectRatio: 1.22,
-                      crossAxisSpacing: 4,
-                      mainAxisSpacing: 6,
-                    ),
-                    itemCount: works.length,
-                    itemBuilder: (_, i) => WideCard(
-                      work: works[i],
-                      client: widget.services.client,
-                      subtitle: _caption(works[i]),
-                      onTap: () async {
-                        await widget.services.openWork(context, works[i]);
-                        if (mounted) setState(() {});
-                      },
+                : FastScroller(
+                    builder: (context, controller) => GridView.builder(
+                      controller: controller,
+                      padding: EdgeInsets.fromLTRB(pad, 4, pad, 24),
+                      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: extent,
+                        childAspectRatio: 1.22,
+                        crossAxisSpacing: 4,
+                        mainAxisSpacing: 6,
+                      ),
+                      itemCount: works.length,
+                      itemBuilder: (_, i) => WideCard(
+                        work: works[i],
+                        client: widget.services.client,
+                        subtitle: _caption(works[i]),
+                        onTap: () async {
+                          await widget.services.openWork(context, works[i]);
+                          if (mounted) setState(() {});
+                        },
+                      ),
                     ),
                   ),
           ),

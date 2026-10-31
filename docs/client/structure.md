@@ -64,10 +64,11 @@ AppShell（ui/app_shell.dart）
 | `client/lib/ui/wants_page.dart`、`wants_actions.dart` | 想要页（检查新片、手动添加、订阅管理、三个分组）；检查新片、演员页「库外作品」、共用的 `WantRow`。见 `docs/client/wants.md` |
 | `client/lib/ui/backups_page.dart` | 设置 → 备份（只在 Windows 上有）：按类列出导入、片库体检、补 tvshow.nfo 的备份批次，删除（有视频的要多勾一下确认） |
 | `client/lib/ui/avatar_page.dart` | 设置 → 演员头像：代理、检查（进度、四种状态统计、要补的演员列表）、补全 / 先补 20 位、撤回上一批；不是管理员时只能检查 |
-| `client/lib/ui/actors_page.dart` | 演员列表（按名字过滤、按作品数 / 最近入库 / 名字排序、头像覆盖率）、`ActorTile`、演员页（`actorPage`：头像、统计、常合作演员 + 作品网格） |
+| `client/lib/ui/actors_page.dart` | 演员列表（按名字过滤、按作品数 / 最近入库 / 名字排序、头像覆盖率；和片库一样往下滑顶部收起、往上滑一点筛选区回来）、`ActorTile`、演员页（`actorPage`：头像、统计、常合作演员 + 作品网格） |
 | `client/lib/ui/group_list_page.dart` | 厂牌、系列列表：并排三张海报的卡片，异步加载（系列要等合集读完） |
 | `client/lib/ui/work_collection_page.dart` | 一组作品的页面（演员、厂牌、系列共用）：可自定义页头 + 筛选（未看、看到一半、中文字幕、VR）+ 排序（默认发行日期）+ 网格，页头跟着网格滚 |
 | `client/lib/ui/vr_page.dart` | VR 专区 |
+| `client/lib/ui/fast_scroller.dart` | `FastScroller`：右侧快速拖动条，各端共用。滑动时出现、停下 1.5 秒淡出，桌面上鼠标移到右边也出现；按住滑块拖或点轨道直接跳，按住时变金色变粗；没出现时不拦触摸，内容不到两屏不显示；包住的滚动视图关掉 Flutter 自带的滚动条。用在 `PageScaffold` 的 slivers 模式（片库、演员）、`WorkCollectionPage`（单个演员、厂牌、系列的作品）、VR 专区、厂牌 / 系列列表 |
 | `client/lib/ui/vr_actions.dart` | `projectionOf`（按标签判断投影，JAV 约定所以放在 ui 层而不是 player 层）、`handOffVr`（跳转提示和报错） |
 | `client/lib/backend/import_settings.dart` | 导入与刮削设置（文件夹、代理、字幕、高清封面、翻译、站点地址），写成 JSON 给导入工具；`normalizeProxy`（代理存成 `127.0.0.1:7897`，不要求写 `http://`） |
 | `client/lib/backend/import_tool.dart` | 找导入工具（安装版的 `tools\embyjav-tool\embyjav-tool.exe`；开发时 `backend/cli.py`），按需运行、按行读 JSON（进度和结果） |

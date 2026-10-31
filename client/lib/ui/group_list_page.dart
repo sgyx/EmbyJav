@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../library/library_repository.dart';
 import 'app_shell.dart';
+import 'fast_scroller.dart';
 import 'widgets.dart';
 
 enum _GroupSort {
@@ -136,20 +137,24 @@ class _GroupListPageState extends State<GroupListPage> {
         Expanded(
           child: groups.isEmpty
               ? const EmptyHint(icon: Icons.search_off, text: '没有找到')
-              : GridView.builder(
-                  padding: EdgeInsets.fromLTRB(pad, 4, pad, 24),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 300,
-                    childAspectRatio: 1.42,
-                    crossAxisSpacing: 4,
-                    mainAxisSpacing: 6,
-                  ),
-                  itemCount: groups.length,
-                  itemBuilder: (_, i) => GroupTile(
-                    name: groups[i].name,
-                    works: groups[i].works,
-                    client: widget.services.client,
-                    onTap: () => widget.onOpen(context, groups[i]),
+              : FastScroller(
+                  builder: (context, controller) => GridView.builder(
+                    controller: controller,
+                    padding: EdgeInsets.fromLTRB(pad, 4, pad, 24),
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 300,
+                          childAspectRatio: 1.42,
+                          crossAxisSpacing: 4,
+                          mainAxisSpacing: 6,
+                        ),
+                    itemCount: groups.length,
+                    itemBuilder: (_, i) => GroupTile(
+                      name: groups[i].name,
+                      works: groups[i].works,
+                      client: widget.services.client,
+                      onTap: () => widget.onOpen(context, groups[i]),
+                    ),
                   ),
                 ),
         ),

@@ -6,6 +6,7 @@ import '../emby/models.dart';
 import '../library/library_repository.dart';
 import '../library/work.dart';
 import '../platform.dart';
+import 'fast_scroller.dart';
 import 'theme.dart';
 
 /// 导航切换点：窄于它（手机竖屏）用底部标签，否则用左侧导航栏。
@@ -95,6 +96,7 @@ const pageEyebrows = {
 ///
 /// 给 [slivers] 而不是 [body] 时，顶部跟着内容一起滚：往下滑整个顶部收起，
 /// 往上滑一点 [floating]（筛选区）就浮出来，不用滚回最上面（片库，手机上屏幕矮，筛选区占了快一半）。
+/// 右边带快速拖动条（[FastScroller]）。
 class PageScaffold extends StatelessWidget {
   const PageScaffold({
     super.key,
@@ -218,27 +220,30 @@ class PageScaffold extends StatelessWidget {
                   Expanded(child: body!),
                 ],
               )
-            : CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: header,
-                    ),
-                  ),
-                  if (floating != null)
-                    // 浮在网格上面时要有底色，不然边上透出底下的封面
-                    SliverFloatingHeader(
-                      child: ColoredBox(
-                        color: t.ground,
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: floating,
-                        ),
+            : FastScroller(
+                builder: (context, controller) => CustomScrollView(
+                  controller: controller,
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: header,
                       ),
                     ),
-                  ...slivers,
-                ],
+                    if (floating != null)
+                      // 浮在网格上面时要有底色，不然边上透出底下的封面
+                      SliverFloatingHeader(
+                        child: ColoredBox(
+                          color: t.ground,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: floating,
+                          ),
+                        ),
+                      ),
+                    ...slivers,
+                  ],
+                ),
               ),
       ),
     );

@@ -58,54 +58,55 @@ class _ActorsPageState extends State<ActorsPage> {
     actors.sort((a, b) => _descending ? compare(b, a) : compare(a, b));
     final pad = pagePadding(context) - 6;
 
+    // 和片库一样：往下滑整个顶部收起，往上滑一点筛选区就回来（手机上屏幕矮）
     return PageScaffold(
       title: '演员',
       subtitle: '${all.length} 位',
       onSearch: () => s.openSearch(context),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          FilterPanel(
-            filters: [
-              InlineSearchField(
-                hint: '按名字过滤',
-                onChanged: (v) => setState(() => _filter = v),
-              ),
-            ],
-            count: '${actors.length} 位 · 有头像 $withAvatar / ${all.length}',
-            sort: SortButtons(
-              values: _ActorSort.values,
-              label: (v) => v.label,
-              current: _sort,
-              descending: _descending,
-              onTap: _setSort,
-            ),
-          ),
-          Expanded(
-            child: actors.isEmpty
-                ? const EmptyHint(
-                    icon: Icons.person_search_outlined,
-                    text: '没有找到这位演员',
-                  )
-                : GridView.builder(
-                    padding: EdgeInsets.fromLTRB(pad, 4, pad, 24),
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 136,
-                          childAspectRatio: 0.74,
-                          crossAxisSpacing: 4,
-                          mainAxisSpacing: 4,
-                        ),
-                    itemCount: actors.length,
-                    itemBuilder: (_, i) => ActorTile(
-                      stat: actors[i],
-                      services: s,
-                      onTap: () => s.openActor(context, actors[i].name),
-                    ),
-                  ),
+      floating: FilterPanel(
+        filters: [
+          InlineSearchField(
+            hint: '按名字过滤',
+            onChanged: (v) => setState(() => _filter = v),
           ),
         ],
+        count: '${actors.length} 位 · 有头像 $withAvatar / ${all.length}',
+        sort: SortButtons(
+          values: _ActorSort.values,
+          label: (v) => v.label,
+          current: _sort,
+          descending: _descending,
+          onTap: _setSort,
+        ),
       ),
+      slivers: [
+        if (actors.isEmpty)
+          const SliverFillRemaining(
+            hasScrollBody: false,
+            child: EmptyHint(
+              icon: Icons.person_search_outlined,
+              text: '没有找到这位演员',
+            ),
+          )
+        else
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(pad, 4, pad, 24),
+            sliver: SliverGrid.builder(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 136,
+                childAspectRatio: 0.74,
+                crossAxisSpacing: 4,
+                mainAxisSpacing: 4,
+              ),
+              itemCount: actors.length,
+              itemBuilder: (_, i) => ActorTile(
+                stat: actors[i],
+                services: s,
+                onTap: () => s.openActor(context, actors[i].name),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
