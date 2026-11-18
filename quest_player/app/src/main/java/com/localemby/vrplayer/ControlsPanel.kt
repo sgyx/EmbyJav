@@ -419,7 +419,7 @@ private fun SettingsCard(ui: PlayerUiState, c: PlayerControls) {
   ) {
     Text("重置视角", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
   }
-  Stepper("倾角", "%.0f".format(ui.tilt.value), ui.tilt.value, -45f..90f, 5f) { c.setTilt(it) }
+  Stepper("倾角", "%.0f".format(ui.tilt.value), ui.tilt.value, TILT_MIN..TILT_MAX, 5f) { c.setTilt(it) }
   if (ui.projection.value != Projection.Flat) {
     Stepper("大小", "%+.0f".format(ui.vrZoom.value * 100), ui.vrZoom.value, VR_ZOOM_MIN..VR_ZOOM_MAX, 0.05f) {
       c.setVrZoom(it)

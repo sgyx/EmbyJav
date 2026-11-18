@@ -146,8 +146,9 @@ private fun NavRail(lib: LibraryController) {
     NavItem("演员", root == LibPage.Actors) { lib.nav(LibPage.Actors) }
     NavItem("搜索", root == LibPage.Search) { lib.nav(LibPage.Search) }
     Spacer(Modifier.weight(1f))
+    // 没在播片时片库收不起来，X 是把它重新摆到眼前（PlayerActivity.toggleLibrary）
     Text(
-        "按 X 收起片库\nB 返回上一层",
+        (if (ui.playingTitle.value.isEmpty()) "按 X 把片库摆到眼前" else "按 X 收起片库") + "\nB 返回上一层",
         color = Dim,
         fontSize = 15.sp,
         lineHeight = 22.sp,

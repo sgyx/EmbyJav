@@ -66,8 +66,6 @@ import com.localemby.vrplayer.library.LibraryPanel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -335,7 +333,8 @@ class PlayerActivity : AppSystemActivity() {
     // 字幕层不接射线，不然点画面时会点到它
     overlayEntity = Entity.create(Panel(OVERLAY_PANEL), Transform(), Visible(true), Scale(Vector3(1f)),
         Hittable(MeshCollision.NoCollision))
-    // 片库面板：握持键能抓着挪（Grabbable，FACE = 挪完自动转向人，躺着时也对着脸）
+    // 片库面板：握持键能抓着挪（Grabbable，FACE = 抓着的时候面板转向人；平时 SDK 不动它，反编译 0.14.0 看过）。
+    // 躺着抓着挪时转得对不对没试过（docs/QA_PENDING.md 2026-11-17）
     libraryEntity =
         Entity.create(Panel(LIBRARY_PANEL), Transform(), Visible(false), Grabbable(true, GrabbableType.FACE))
     sceneReady = true
@@ -357,7 +356,7 @@ class PlayerActivity : AppSystemActivity() {
       if (!placed) {
         placed = true
         recenter()
-        if (libraryVisible) placeLibrary()
+        if (libraryVisible) placeLibrary("打开应用")
       }
     }
     systemManager.registerSystem(HeadReady { main.post(placeOnce) })
@@ -546,8 +545,8 @@ class PlayerActivity : AppSystemActivity() {
         override fun resetView() {
           touch()
           Log.i(TAG, "重置视角")
-          recenter()
-          if (libraryVisible) placeLibrary()
+          recenter(byUser = true)
+          if (libraryVisible) placeLibrary("重置视角")
           hint("视角已重置")
         }
 
@@ -556,7 +555,7 @@ class PlayerActivity : AppSystemActivity() {
           setScreenWidth(PlayerPrefs.DEFAULT_WIDTH)
           setScreenHeight(0f)
           setVrZoom(0f)
-          recenter()
+          recenter(byUser = true)
         }
 
         override fun openSub(p: SubPanel) {
@@ -664,15 +663,18 @@ class PlayerActivity : AppSystemActivity() {
   override fun onRecenter(isUserInitiated: Boolean) {
     super.onRecenter(isUserInitiated)
     Log.i(TAG, "系统重置视角（${if (isUserInitiated) "用户长按 Meta 键" else "系统自己"}）")
-    // 系统先换参考空间，头的新位置下一帧才读得到，稍等一下再摆
-    main.postDelayed(
-        {
-          if (sceneReady) {
-            recenter()
-            if (libraryVisible) placeLibrary()
-          }
-        },
-        150)
+    // 系统先换参考空间，头的新位置下一帧才读得到，稍等一下再摆。
+    // 0.6 秒时再摆一次是保险：150 毫秒时读到的是不是已经换过空间的位置，没在头显里核实过
+    // （10-30 实测只看了日志，没问用户画面回没回到眼前）。两次的姿势都进日志，对一下就知道第一次准不准
+    val place = {
+      if (sceneReady) {
+        // 系统自己发起的重置（不是用户长按）：头是随便朝着的，画面照自动的规则摆
+        recenter(byUser = isUserInitiated)
+        if (libraryVisible) placeLibrary("长按 Meta 键")
+      }
+    }
+    main.postDelayed(place, 150)
+    main.postDelayed(place, 600)
   }
 
   // ── 手柄 ────────────────────────────────────────────────────
@@ -703,11 +705,16 @@ class PlayerActivity : AppSystemActivity() {
   // ── 片库面板 ──────────────────────────────────────────
 
   private fun toggleLibrary() {
-    if (!libraryVisible) showLibrary()
-    else if (request != null) hideLibrary()
+    when {
+      !libraryVisible -> showLibrary()
+      request != null -> hideLibrary()
+      // 没在播片时片库收不起来，以前这里 X 什么都不做，片库摆偏了只能靠长按 Meta 键。
+      // 改成重新摆到眼前：换了姿势（坐着打开、躺下再看）按一下 X 就回来
+      else -> placeLibrary("按 X")
+    }
   }
 
-  /** 叫出片库：视频暂停变暗，片库摆到现在看的方向（躺着也是）。 */
+  /** 叫出片库：视频暂停变暗，片库摆到现在看的方向（躺着、半躺、侧躺都是，见 [placeLibrary]）。 */
   private fun showLibrary() {
     if (request != null && player.playWhenReady) {
       pausedByLibrary = true
@@ -715,7 +722,7 @@ class PlayerActivity : AppSystemActivity() {
     }
     hideControls()
     libraryVisible = true
-    placeLibrary()
+    placeLibrary("叫出片库")
     libraryEntity?.setComponent(Visible(true))
     library.onShown()
     applyPicture()
@@ -731,12 +738,23 @@ class PlayerActivity : AppSystemActivity() {
     pausedByLibrary = false
   }
 
-  /** 片库在视线前 [LIBRARY_DISTANCE] 米、略往下：和控制条一个摆法（坐着只取水平朝向，躺着照视线）。 */
-  private fun placeLibrary() {
-    val head = headPose() ?: return
-    val (f, tilt) = gaze(head)
-    val (dir, up) = frame(f, tilt - LIBRARY_DROP_DEG)
+  /**
+   * 片库在视线前 [LIBRARY_DISTANCE] 米、略往下。照头现在真实的朝向摆（抬头多少就抬多少，侧躺时跟着头转），
+   * 不走画面那条「抬头不到 25° 当平视」的规则，原因见 [gazeFrame]。[reason] 只进日志。
+   */
+  private fun placeLibrary(reason: String) {
+    val head = headPose()
+    if (head == null) {
+      Log.w(TAG, "片库摆不了（$reason）：读不到头的位置")
+      return
+    }
+    val look = head.forward()
+    val headUp = head.up()
+    val (dir, up) = gazeFrame(look, headUp, LIBRARY_DROP_DEG)
     libraryEntity?.setComponent(Transform(Pose(head.t + dir * LIBRARY_DISTANCE, Quaternion.lookRotation(dir, up))))
+    // 姿势记进日志：头显里摆得对不对只有用户看得到，下次说「又偏了」时能对上当时头是怎么读的
+    val (pitch, roll) = headAngles(look, headUp)
+    Log.i(TAG, "片库摆到眼前（$reason）：${poseNote(head, pitch, roll)}")
   }
 
   /** 片库里按 B：先退一层页；已在首页这类根页时，有片在播就收起片库，没有就连按两次退出应用。 */
@@ -893,7 +911,7 @@ class PlayerActivity : AppSystemActivity() {
     touch()
     val a = Math.toRadians((ControllerInput.yawOf(anchorForward) + yawDeg).toDouble())
     anchorForward = Vector3(sin(a).toFloat(), 0f, cos(a).toFloat())
-    tiltDeg = (tiltDeg + pitchDeg).coerceIn(-45f, 90f)
+    tiltDeg = (tiltDeg + pitchDeg).coerceIn(TILT_MIN, TILT_MAX)
     ui.tilt.value = tiltDeg
     layout()
   }
@@ -905,16 +923,17 @@ class PlayerActivity : AppSystemActivity() {
   }
 
   /**
-   * 叫出面板：摆到现在看的方向（转过头后不用回头找面板）。坐着时只取水平朝向，和 Skybox 一样不跟着歪头；
-   * 躺着（抬头超过 [LYING_PITCH_DEG]）时照视线摆，不然面板在脚那头的墙上看不到——这是 Skybox 被用户骂了多年的地方。
+   * 叫出面板：摆到头现在朝的方向（转过头后不用回头找面板），抬头多少就抬多少、侧躺时跟着头转，和片库一个摆法
+   * （[gazeFrame]）。以前抬头不到 25° 当平视，半躺时控制条落在视线下面一大截；用户 2026-11-17 说要像 Skybox
+   * 那样「整个界面到面前」。
    */
   private fun showControls() {
     touch()
     if (controlsVisible) return
     controlsVisible = true
     headPose()?.let { head ->
-      val (f, tilt) = gaze(head)
-      val (dir, up) = frame(f, tilt)
+      // 往下多少度由 placeControls 加，这里不重复
+      val (dir, up) = gazeFrame(head.forward(), head.up(), 0f)
       placeControls(head.t, dir, up)
     }
     barEntity?.setComponent(Visible(true))
@@ -1128,53 +1147,40 @@ class PlayerActivity : AppSystemActivity() {
       if (seg.width > 0 && seg.height > 0) seg.width.toFloat() / seg.height else 16f / 9f
 
   /**
-   * 摆正：以现在头的位置和朝向为基准。坐着角度归零；躺着（抬头超过 [LYING_PITCH_DEG]）画面转到视线方向，
-   * 关灯躺床上、没开系统「躺着使用应用」时也能用。开了那个系统模式时坐标系已经转过 90°，这里读到的抬头角度接近 0，照坐着处理。
+   * 摆正：以现在头的位置和朝向为基准，画面转到视线方向。关灯躺床上、没开系统「躺着使用应用」时也能用；
+   * 开了那个系统模式时坐标系已经转过去了，这里读到的抬头角度接近 0。
+   *
+   * [byUser] = 用户自己要的重置（长按 Meta 键、设置里的「重置视角」/ 恢复默认）：抬头超过 [RESET_SNAP_DEG] 就跟，
+   * 用户 2026-11-17 定的是「像 Skybox，重置就把整个界面摆到面前」。自动摆的（打开应用、开始播一部片）抬头不到
+   * [LYING_PITCH_DEG] 当平视：那时候头是随便朝着的（刚点完下面的卡片、低头看手柄），照着摆画面会歪。
    */
-  private fun recenter() {
+  private fun recenter(byUser: Boolean = false) {
     val head = headPose() ?: return
-    val (f, tilt) = gaze(head)
+    val (f, tilt) = gaze(head, if (byUser) RESET_SNAP_DEG else LYING_PITCH_DEG)
     anchorForward = f
     anchor = head.t
     tiltDeg = tilt
     ui.tilt.value = tilt
-    Log.i(TAG, "摆正：倾角 ${tilt.roundToInt()}°")
+    val (pitch, roll) = headAngles(head.forward(), head.up())
+    Log.i(TAG, "摆正（${if (byUser) "用户重置" else "自动"}）：倾角 ${tilt.roundToInt()}°；${poseNote(head, pitch, roll)}")
     layout()
   }
 
-  /**
-   * 视线换成「水平朝向 + 上下角度」：抬头 / 低头不到 [LYING_PITCH_DEG] 当作 0。
-   * 几乎正对天花板时视线的水平分量太小、方向乱跳，改用头顶方向反推（头顶朝北、看天花板，画面上沿就朝北）。
-   */
-  private fun gaze(head: Pose): Pair<Vector3, Float> {
-    val look = head.forward().normalize()
-    val pitch = Math.toDegrees(asin(look.y.coerceIn(-1f, 1f).toDouble())).toFloat()
-    val tilt = if (abs(pitch) > LYING_PITCH_DEG) pitch.coerceIn(-45f, 90f) else 0f
-    val flatLook = Vector3(look.x, 0f, look.z)
-    val up = head.up()
-    val flatUp = Vector3(up.x, 0f, up.z) * (if (pitch > 0) -1f else 1f)
-    val f =
-        when {
-          flatLook.length() > 0.2f -> flatLook.normalize()
-          flatUp.length() > 0.01f -> flatUp.normalize()
-          else -> anchorForward
-        }
-    return f to tilt
-  }
+  /** 日志里记头的姿势和位置：没追踪时头的位置、朝向给的是什么，只有在头显里跑了才知道（不含任何账号、地址）。 */
+  private fun poseNote(head: Pose, pitch: Float, roll: Float): String =
+      "抬头 ${pitch.roundToInt()}°，歪头 ${roll.roundToInt()}°，头在 (%.2f, %.2f, %.2f)".format(head.t.x, head.t.y, head.t.z)
 
-  /** 水平朝向 [f] 往上转 [tiltDeg] 度后的「前」和「上」。 */
-  private fun frame(f: Vector3, tiltDeg: Float): Pair<Vector3, Vector3> {
-    val t = Math.toRadians(tiltDeg.toDouble())
-    val worldUp = Vector3(0f, 1f, 0f)
-    val dir = (f * cos(t).toFloat() + worldUp * sin(t).toFloat()).normalize()
-    val up = (worldUp * cos(t).toFloat() - f * sin(t).toFloat()).normalize()
-    return dir to up
+  /**
+   * 视线换成「水平朝向 + 上下角度」：抬头 / 低头不到 [snapDeg] 当作 0。算法（含平躺仰过头的情况）在 [pictureGaze]。
+   */
+  private fun gaze(head: Pose, snapDeg: Float): Pair<Vector3, Float> {
+    return pictureGaze(head.forward(), head.up(), snapDeg, anchorForward)
   }
 
   /** 按基准、上下角度、平面屏幕的距离和大小，摆画面、字幕层、控制面板。 */
   private fun layout() {
     val center = anchor ?: return
-    val (dir, up) = frame(anchorForward, tiltDeg)
+    val (dir, up) = tiltFrame(anchorForward, tiltDeg)
     val rot = Quaternion.lookRotation(dir, up)
 
     if (projection == Projection.Flat) {
@@ -1344,8 +1350,14 @@ class PlayerActivity : AppSystemActivity() {
     private const val SPHERE_RADIUS = 300f
     private const val EMBYJAV_PACKAGE = "com.localemby.localemby"
 
-    /** 抬头 / 低头超过多少度算躺着（或半躺），面板和画面照视线摆。第一版播放器用过同样的 25°。 */
+    /** 自动摆画面时（打开应用、开始播）：抬头 / 低头超过多少度才照视线摆。第一版播放器用过同样的 25°。 */
     private const val LYING_PITCH_DEG = 25f
+
+    /**
+     * 用户自己重置时：抬头 / 低头不到这么多度画面摆平。坐着长按 Meta 键时头不会正好是平的，留一点余量画面才不歪；
+     * 再大半躺时就又落在视线下面了。数值没在头显里调过。
+     */
+    private const val RESET_SNAP_DEG = 10f
 
     private const val MB = 1024L * 1024
 
