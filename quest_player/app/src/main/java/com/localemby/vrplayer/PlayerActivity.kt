@@ -675,6 +675,8 @@ class PlayerActivity : AppSystemActivity() {
     }
     main.postDelayed(place, 150)
     main.postDelayed(place, 600)
+    // 关追踪（3DoF）时系统换坐标系可能更慢（2026-11-19 用户：关灯躺着重置后还在下方），1.5 秒再摆一次，三行日志对一下哪次读到的对
+    main.postDelayed(place, 1_500)
   }
 
   // ── 手柄 ────────────────────────────────────────────────────
@@ -1167,8 +1169,18 @@ class PlayerActivity : AppSystemActivity() {
   }
 
   /** 日志里记头的姿势和位置：没追踪时头的位置、朝向给的是什么，只有在头显里跑了才知道（不含任何账号、地址）。 */
-  private fun poseNote(head: Pose, pitch: Float, roll: Float): String =
-      "抬头 ${pitch.roundToInt()}°，歪头 ${roll.roundToInt()}°，头在 (%.2f, %.2f, %.2f)".format(head.t.x, head.t.y, head.t.z)
+  private fun poseNote(head: Pose, pitch: Float, roll: Float): String {
+    val base = "抬头 ${pitch.roundToInt()}°，歪头 ${roll.roundToInt()}°，头在 (%.2f, %.2f, %.2f)".format(head.t.x, head.t.y, head.t.z)
+    // 另一个来源（头实体 / 观看者位姿）读到的，对照用：差得多就说明关追踪时两者不是一回事
+    val viewer = viewerPose()
+    val entity = localHeadPose()
+    fun brief(name: String, p: Pose?): String {
+      if (p == null) return "$name 读不到"
+      val (pp, rr) = headAngles(p.forward(), p.up())
+      return "$name 抬头 ${pp.roundToInt()}° 歪头 ${rr.roundToInt()}° (%.2f, %.2f, %.2f)".format(p.t.x, p.t.y, p.t.z)
+    }
+    return "$base｜${brief("观看者", viewer)}｜${brief("头实体", entity)}"
+  }
 
   /**
    * 视线换成「水平朝向 + 上下角度」：抬头 / 低头不到 [snapDeg] 当作 0。算法（含平躺仰过头的情况）在 [pictureGaze]。
@@ -1287,7 +1299,28 @@ class PlayerActivity : AppSystemActivity() {
     ui.battery.value = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
   }
 
-  private fun headPose(): Pose? = localHeadPose()
+  /**
+   * 头的位姿，摆界面都用它。优先取 SDK 渲染用的「观看者位姿」（`scene.getViewerPose()`，SDK 自己的手柄射线也用它，
+   * 反编译 0.14.0 的 vr/InputSystem）；以前取的是「头」实体的 Transform，那是原生代码写的，看不到怎么来的。
+   * 用户 2026-11-19：关灯躺着重置视角后界面还在视线下方，而片库已经是照读到的朝向摆的——那读到的朝向很可能和
+   * 人眼看的不一样。两个来源是不是一样只能在头显里看，所以每次摆都把两个都记进日志（[poseNote]）。
+   * 观看者位姿还没有（全是 0、单位旋转，第一帧前）时退回头实体。
+   */
+  private fun headPose(): Pose? {
+    val viewer = viewerPose()
+    if (viewer != null && !isBlank(viewer)) return viewer
+    return localHeadPose()
+  }
+
+  private fun viewerPose(): Pose? =
+      try {
+        scene.getViewerPose()
+      } catch (e: Exception) {
+        null
+      }
+
+  private fun isBlank(p: Pose): Boolean =
+      p.t.x == 0f && p.t.y == 0f && p.t.z == 0f && p.q.w == 1f && p.q.x == 0f && p.q.y == 0f && p.q.z == 0f
 
   /** 照现在的速度看完整部（这一段剩下的 + 后面各段）是几点；时长还不知道时返回空。 */
   private fun finishAt(format: SimpleDateFormat): String {

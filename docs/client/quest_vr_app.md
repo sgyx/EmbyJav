@@ -254,9 +254,10 @@ Quest 主页点「EmbyJav VR」（或在 2D 的 EmbyJav 里点「在 EmbyJav VR 
 **同一天用户看了上面的推测后补充**：感觉不是这个原因。关灯时是**关掉追踪**用的；别的应用（Skybox）重置视角会把整个界面摆到面前；
 我们的会重置（片库会动），但落在**偏下**的位置，不在眼前。据此又查、又改了：
 
-- 头的位置是不是读错了：不是。SDK 里「头」这个实体的位姿就是 `scene.getViewerPose()`（反编译 `vr/InputSystem`），和画面用的是同一个来源；
-  片库是「头的位置 + 方向 × 1.8 米」，只和头有关，没有写死的高度。所以不是 Wolvic 浏览器那种「关追踪后窗口掉到地面」的问题
-  （它是按固定高度摆的，https://github.com/Igalia/wolvic/issues/89 ）。
+- 头的位置是不是读错了：当时写的「头实体的位姿就是 `scene.getViewerPose()`」**说错了**（11-19 更正）：反编译看到的是 SDK 的手柄射线
+  （`vr/InputSystem`）用 `getViewerPose()`，「头」实体的 Transform 是原生代码写的，Java 层看不到，两者在关追踪时一不一样不知道。
+  片库是「头的位置 + 方向 × 1.8 米」，没有写死的高度，所以不是 Wolvic 浏览器那种按固定高度摆、关追踪后窗口掉到地面的问题
+  （https://github.com/Igalia/wolvic/issues/89 ）。
 - 照旧代码，「重置后片库会动、但落在视线下方」只有一种算法会这样：读到的抬头角度在 0–25° 之间被当成平视。这和关不关追踪没有直接关系。
   **仍然是读代码推的**；关追踪时系统重置到底怎么换坐标系（带不带抬头角度）、0.15 秒时读到的位姿是不是新的，没查到资料，也没法在 Mac 上试。
 - 用户要的是「整个界面」到面前，上面只改了片库。又改了：**控制条**也照头的真实朝向摆；**用户自己重置时画面**抬头超过 10° 就跟
@@ -278,6 +279,23 @@ Quest 主页点「EmbyJav VR」（或在 2D 的 EmbyJav 里点「在 EmbyJav VR 
   画面倾角的上限从 90° 放到 120°（设置里的倾角、握持键拖动同一个上限）。日志里的抬头角度也照这个算，不会再把 97° 记成 83°。
 
 Mac 上单测 25 条通过、`assembleRelease` 通过，**待 Quest 实测**（`docs/Quest沉浸应用实测.md` 第 5 节）。
+
+### 2026-11-19：装了上面的版本，两个问题
+
+用户装了 11-17 的版本（d48537a）后报：
+
+1. **打开时被强制要求开追踪**，关灯不追踪时用不了。这次提交**没动清单**，Mac 上编出的包 `aapt2 dump badging` 仍是
+   `uses-feature-not-required: android.hardware.vr.headtracking`。查到的：Horizon OS v203 起，系统设置里关了追踪再打开应用会弹窗
+   要求开追踪，清单写了 `required="false"` 也一样，拒绝就关掉应用；有人用空应用试过也这样
+   （https://communityforums.atmeta.com/discussions/Questions_Discussions/quest-3-v203-forces-6dof-headset-tracking-when-launching-an-app-but-i-need-to-us/1373300 ）。
+   Unity 的「Allow Optional 3DoF Head Tracking」据说只对商店装的应用有效、侧载的不行
+   （https://communityforums.atmeta.com/discussions/dev-unity/add-ability-to-start-app-when-tracking-disabled/1266581 ）。
+   Skybox 能用是因为它是商店应用（推断）。**应用这边没找到办法**；能试的用法：开着追踪（开着灯）打开应用，再关灯，
+   系统弹「追踪丢失」时选「不用追踪继续」。这条以前（D4）没测过。以前能直接关追踪打开、是不是系统升级后才这样，没核实。
+2. **关灯躺着重置视角后，界面还在视线下方。** 11-17 起片库已经是照读到的头的朝向摆的，还在下方，说明**读到的朝向和人眼看的不一样**
+   （或者读的时机不对），前面几轮按算法推的原因都没对上。改了：头的位姿改取 `scene.getViewerPose()`（SDK 手柄射线用的那个），
+   读不到再退回头实体；长按 Meta 键后 0.15、0.6、1.5 秒各摆一次；日志每行同时记两个来源（「观看者 … ｜头实体 …」）。
+   **这也是推断**，要实测的日志才能定（`docs/Quest沉浸应用实测.md` F9）。
 
 ### 代码在哪
 
