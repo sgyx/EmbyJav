@@ -1,17 +1,18 @@
 package com.localemby.vrplayer
 
+import com.meta.spatial.core.Pose
+import com.meta.spatial.core.Quaternion
 import com.meta.spatial.core.Vector3
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 片库面板摆在哪（PanelPlacement.kt）。头显里对不对只有用户看得到，这里把几种姿势的几何关系锁住：
- * 不管抬头多少度，面板中心都只比视线低 [DROP] 度——用户 2026-11-16 报的「躺着时片库不在视线正中间」
- * 就是半躺时被当成平视、面板比视线低了二十多度。
+ * 回归固定下移和俯仰阈值造成的偏差。关闭位置追踪时，原点上的旋转也必须能用于摆放。
  */
 class PanelPlacementTest {
   private fun angle(a: Vector3, b: Vector3): Float =
@@ -27,11 +28,13 @@ class PanelPlacementTest {
   fun followsGazeAtEveryPitch() {
     // 10°、15°、20° 是以前出问题的那一段（不到 25° 被当成平视）
     // 95°、100°、110° 是平躺、头往后仰过了正上方
-    for (pitch in listOf(-60f, -20f, 0f, 10f, 15f, 20f, 30f, 60f, 85f, 90f, 95f, 100f, 110f)) {
+    for (pitch in listOf(-60f, -20f, -8f, 0f, 6f, 10f, 15f, 20f, 30f, 60f, 85f, 90f, 95f, 100f, 110f, 130f)) {
       val (look, headUp) = pitched(pitch)
-      val (dir, up) = gazeFrame(look, headUp, DROP)
-      assertEquals("抬头 $pitch° 时面板中心离视线", DROP, angle(dir, look), 0.1f)
-      assertEquals("抬头 $pitch° 时面板在视线下方", DROP, angle(dir, headUp) - 90f, 0.1f)
+      val (dir, up) = gazeFrame(look, headUp)
+      val anchor = Pose(Vector3(0f), Quaternion.lookRotation(dir, up))
+      val (pictureDir, _) = tiltFrame(anchor.forward(), 0f, anchor.up())
+      assertEquals("抬头 $pitch° 时面板中心离视线", 0f, angle(dir, look), 0.1f)
+      assertEquals("抬头 $pitch° 时播放画面中心离视线", 0f, angle(pictureDir, look), 0.1f)
       assertEquals("抬头 $pitch° 时面板的上和朝向垂直", 90f, angle(dir, up), 0.1f)
       assertEquals(1f, dir.length(), 0.001f)
       assertEquals(1f, up.length(), 0.001f)
@@ -43,7 +46,7 @@ class PanelPlacementTest {
     // 坐着平视、头歪 10°：面板不跟着歪，「右」还是水平的
     val r = Math.toRadians(10.0)
     val headUp = Vector3(sin(r).toFloat(), cos(r).toFloat(), 0f)
-    val (dir, up) = gazeFrame(Vector3(0f, 0f, 1f), headUp, DROP)
+    val (dir, up) = gazeFrame(Vector3(0f, 0f, 1f), headUp)
     assertEquals(0f, up.cross(dir).y, 0.001f)
   }
 
@@ -51,9 +54,12 @@ class PanelPlacementTest {
   fun lyingOnSideFollowsHead() {
     // 侧躺：平视，头顶朝 +X。面板的上跟头走，不然在人眼里是横着的
     val headUp = Vector3(1f, 0f, 0f)
-    val (dir, up) = gazeFrame(Vector3(0f, 0f, 1f), headUp, DROP)
-    assertEquals(DROP, angle(up, headUp), 0.1f)
-    assertEquals(DROP, angle(dir, Vector3(0f, 0f, 1f)), 0.1f)
+    val (dir, up) = gazeFrame(Vector3(0f, 0f, 1f), headUp)
+    assertEquals(0f, angle(up, headUp), 0.1f)
+    assertEquals(0f, angle(dir, Vector3(0f, 0f, 1f)), 0.1f)
+    val (toBar, _) = tiltFrame(dir, -12f, up)
+    assertEquals(12f, angle(toBar, dir), 0.1f)
+    assertTrue(toBar.dot(headUp) < 0f)
   }
 
   @Test
@@ -63,28 +69,28 @@ class PanelPlacementTest {
     val right = levelUp.cross(look).normalize()
     val r = Math.toRadians(40.0)
     val headUp = levelUp * cos(r).toFloat() + right * sin(r).toFloat()
-    val (dir, up) = gazeFrame(look, headUp, DROP)
-    assertEquals(DROP, angle(dir, look), 0.1f)
-    assertEquals(DROP, angle(up, headUp), 0.1f)
+    val (dir, up) = gazeFrame(look, headUp)
+    assertEquals(0f, angle(dir, look), 0.1f)
+    assertEquals(0f, angle(up, headUp), 0.1f)
   }
 
   @Test
   fun straightUpUsesHeadTop() {
     // 正对天花板：世界的上在面板平面里没有分量，面板上沿朝头顶
     val headUp = Vector3(0f, 0f, -1f)
-    val (dir, up) = gazeFrame(Vector3(0f, 1f, 0f), headUp, DROP)
-    assertEquals(DROP, angle(dir, Vector3(0f, 1f, 0f)), 0.1f)
-    assertEquals(DROP, angle(up, headUp), 0.1f)
+    val (dir, up) = gazeFrame(Vector3(0f, 1f, 0f), headUp)
+    assertEquals(0f, angle(dir, Vector3(0f, 1f, 0f)), 0.1f)
+    assertEquals(0f, angle(up, headUp), 0.1f)
   }
 
   @Test
   fun badHeadTopStillGivesUsableFrame() {
     // 头顶方向和视线重合（真实位姿不会这样）：不能算出 NaN
     val look = Vector3(0f, 0f, 1f)
-    val (dir, up) = gazeFrame(look, look, DROP)
+    val (dir, up) = gazeFrame(look, look)
     assertTrue(!dir.x.isNaN() && !dir.y.isNaN() && !dir.z.isNaN())
     assertTrue(!up.x.isNaN() && !up.y.isNaN() && !up.z.isNaN())
-    assertEquals(DROP, angle(dir, look), 0.1f)
+    assertEquals(0f, angle(dir, look), 0.1f)
   }
 
   @Test
@@ -111,7 +117,7 @@ class PanelPlacementTest {
     val fallback = Vector3(1f, 0f, 0f)
     for (pitch in listOf(30f, 60f, 80f, 89f, 91f, 95f, 97f, 100f, 105f, 110f)) {
       val (look, headUp) = pitched(pitch)
-      val (f, tilt) = pictureGaze(look, headUp, RESET_SNAP, fallback)
+      val (f, tilt) = pictureGaze(look, headUp, AUTO_SNAP, fallback)
       assertEquals("抬头 $pitch° 时的倾角", pitch, tilt, 0.1f)
       assertEquals("抬头 $pitch° 时的水平朝向", 0f, angle(f, Vector3(0f, 0f, 1f)), 0.1f)
       val (dir, up) = tiltFrame(f, tilt)
@@ -125,12 +131,12 @@ class PanelPlacementTest {
     val fallback = Vector3(1f, 0f, 0f)
     // 坐着，头有几度俯仰：摆平，朝向是视线的水平方向
     val (look, headUp) = pitched(6f)
-    val (f, tilt) = pictureGaze(look, headUp, RESET_SNAP, fallback)
+    val (f, tilt) = pictureGaze(look, headUp, AUTO_SNAP, fallback)
     assertEquals(0f, tilt, 0.001f)
     assertEquals(0f, angle(f, Vector3(0f, 0f, 1f)), 0.1f)
     // 低头 40°：跟着低头，不会被当成仰过头
     val (down, downUp) = pitched(-40f)
-    val (f2, tilt2) = pictureGaze(down, downUp, RESET_SNAP, fallback)
+    val (f2, tilt2) = pictureGaze(down, downUp, AUTO_SNAP, fallback)
     assertEquals(-40f, tilt2, 0.1f)
     assertEquals(0f, angle(f2, Vector3(0f, 0f, 1f)), 0.1f)
   }
@@ -143,7 +149,7 @@ class PanelPlacementTest {
     val r = Math.toRadians(100.0)
     val headUp = levelUp * cos(r).toFloat() + right * sin(r).toFloat()
     assertTrue(headUp.y < 0f)
-    val (_, tilt) = pictureGaze(look, headUp, RESET_SNAP, Vector3(1f, 0f, 0f))
+    val (_, tilt) = pictureGaze(look, headUp, AUTO_SNAP, Vector3(1f, 0f, 0f))
     assertEquals(0f, tilt, 0.001f)
     val (pitch, roll) = headAngles(look, headUp)
     assertEquals(5f, pitch, 0.1f)
@@ -151,24 +157,28 @@ class PanelPlacementTest {
   }
 
   @Test
-  fun userResetFollowsHalfLyingGaze() {
-    // 半躺（抬头 15°、20°）时用户自己重置：画面要跟到视线（以前 25° 以内都摆平，重置多少次都在下面）
-    assertEquals(15f, snapTilt(15f, RESET_SNAP), 0.001f)
-    assertEquals(20f, snapTilt(20f, RESET_SNAP), 0.001f)
-    // 坐着重置，头有几度俯仰：画面摆平
-    assertEquals(0f, snapTilt(6f, RESET_SNAP), 0.001f)
-    assertEquals(0f, snapTilt(-8f, RESET_SNAP), 0.001f)
-    // 自动摆的还是 25° 以内当平视
-    assertEquals(0f, snapTilt(20f, 25f), 0.001f)
-    assertEquals(40f, snapTilt(40f, 25f), 0.001f)
-    // 上下限：平躺仰过头的 97° 要留着，不能卡回 90°
-    assertEquals(97f, snapTilt(97f, RESET_SNAP), 0.001f)
-    assertEquals(TILT_MAX, snapTilt(150f, RESET_SNAP), 0.001f)
-    assertEquals(TILT_MIN, snapTilt(-70f, RESET_SNAP), 0.001f)
+  fun automaticPlacementStillLevelsSmallPitchAndLimitsTilt() {
+    assertEquals(0f, snapTilt(20f, AUTO_SNAP), 0.001f)
+    assertEquals(40f, snapTilt(40f, AUTO_SNAP), 0.001f)
+    assertEquals(97f, snapTilt(97f, AUTO_SNAP), 0.001f)
+    assertEquals(TILT_MAX, snapTilt(150f, AUTO_SNAP), 0.001f)
+    assertEquals(TILT_MIN, snapTilt(-70f, AUTO_SNAP), 0.001f)
+  }
+
+  @Test
+  fun threeDofPoseCanHaveZeroTranslation() {
+    val origin = Pose()
+    assertTrue(origin.isUsableHeadPose())
+    assertTrue(origin.isNeutralHeadPose())
+    val (look, up) = pitched(90f)
+    val lyingDown = Pose(Vector3(0f), Quaternion.lookRotation(look, up))
+    assertTrue(lyingDown.isUsableHeadPose())
+    assertFalse(lyingDown.isNeutralHeadPose())
+    assertFalse(Pose(Vector3(Float.NaN), Quaternion()).isUsableHeadPose())
+    assertFalse(Pose(Vector3(0f), Quaternion(0f, 0f, 0f, 0f)).isUsableHeadPose())
   }
 
   private companion object {
-    const val RESET_SNAP = 10f
-    const val DROP = 5f
+    const val AUTO_SNAP = 25f
   }
 }

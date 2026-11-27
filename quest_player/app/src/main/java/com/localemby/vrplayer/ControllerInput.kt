@@ -229,8 +229,5 @@ class ControllerInput(
 
     /** 射线检测多远（米）：面板最远放几米，够用就行。 */
     private const val RAY_LENGTH = 10f
-
-    /** 方向向量的水平角（度），和 drag 里同一个约定，PlayerActivity 转画面时用。 */
-    fun yawOf(v: Vector3): Float = Math.toDegrees(atan2(v.x, v.z).toDouble()).toFloat()
   }
 }

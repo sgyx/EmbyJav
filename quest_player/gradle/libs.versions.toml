@@ -1,6 +1,6 @@
-# 版本照抄 Meta 官方 MediaPlayerSample（Meta-Spatial-SDK-Samples，Spatial SDK 0.14.0）
+# 其余工具链沿用 Meta 官方 MediaPlayerSample；Spatial SDK 0.15.0 修复了重置时的旧头部位姿。
 [versions]
-spatialsdk = "0.14.0"
+spatialsdk = "0.15.0"
 agp = "8.11.1"
 kotlin = "2.1.0"
 coreKtx = "1.13.1"

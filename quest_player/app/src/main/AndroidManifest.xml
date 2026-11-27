@@ -12,9 +12,8 @@
     horizonos:targetSdkVersion="69"
   />
   <!--
-    required="false"：声明没有头部追踪（3DoF）也能跑。关灯后 Quest 3 的 6DoF 一定会丢，用户要躺床上关灯看
-    （docs/client/quest_vr_app.md 第 2.4、5 节）；写 true 时系统可能要求先打开追踪才让启动（Skybox 2.0.1 就因此关灯不能用）。
-    不能删掉这一条：没有它系统可能按老应用的兼容模式处理。上架商店才要求写 true，我们是侧载自用。
+    声明应用允许 3DoF，以支持关灯躺着看。侧载的沉浸应用能否在关追踪时冷启动还取决于 Horizon OS，
+    见 docs/client/quest_vr_app.md 第 5 节。
   -->
   <uses-feature android:name="android.hardware.vr.headtracking" android:version="1" android:required="false" />
   <!-- 头显里登录、搜索要弹系统键盘：官方示例的清单都带这两条（docs/client/quest_vr_app.md 第 2.1 节） -->

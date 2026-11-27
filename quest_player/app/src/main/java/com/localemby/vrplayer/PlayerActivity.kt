@@ -32,7 +32,6 @@ import com.meta.spatial.core.Vector3
 import com.meta.spatial.core.Vector4
 import com.meta.spatial.runtime.LayerFilters
 import com.meta.spatial.runtime.PanelSceneObject
-import com.meta.spatial.core.SystemBase
 import com.meta.spatial.runtime.ReferenceSpace
 import com.meta.spatial.runtime.SessionState
 import com.meta.spatial.runtime.StereoMode
@@ -66,10 +65,8 @@ import com.localemby.vrplayer.library.LibraryPanel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,6 +117,7 @@ class PlayerActivity : AppSystemActivity() {
   private var tickJob: Job? = null
   private var hintJob: Job? = null
   private var seekJob: Job? = null
+  private var recenterJob: Job? = null
 
   /** 摇杆快进还没真的跳过去的目标位置（ms）；有它时进度条显示它，不显示播放器的位置。 */
   private var pendingSeek: Long? = null
@@ -130,9 +128,9 @@ class PlayerActivity : AppSystemActivity() {
   private var lastSeekAt = 0L
   private var lastSeekSign = 0
 
-  /** 画面摆放的基准：摆正那一刻头的位置和水平朝向。上下转、拉近推远、拖动都相对它，不再读头（不然一转头画面就跟着跑）。 */
-  private var anchor: Vector3? = null
-  private var anchorForward = Vector3(0f, 0f, -1f)
+  /** 画面固定在重置那一刻的位姿；手动调倾角时，以那一刻的画面上沿为基准。 */
+  private var anchor: Pose? = null
+  private var anchorTiltDeg = 0f
   private var tiltDeg = 0f
 
   private var controlsVisible = true
@@ -346,21 +344,9 @@ class PlayerActivity : AppSystemActivity() {
       // 从 Quest 主页打开：直接进片库（用户 2026-10-30 定），控制条先藏着
       hideControls()
       libraryVisible = true
-      libraryEntity?.setComponent(Visible(true))
     }
     library.start()
-    // 头的位置第一帧以后才有：等读到了再摆（PremiumMediaSample 的 HeadCheckerSystem 写法），
-    // 以前是固定等 0.8 秒，慢的时候摆在原点。读不到（没追踪时也许一直是 0）就 3 秒后照摆
-    var placed = false
-    val placeOnce = {
-      if (!placed) {
-        placed = true
-        recenter()
-        if (libraryVisible) placeLibrary("打开应用")
-      }
-    }
-    systemManager.registerSystem(HeadReady { main.post(placeOnce) })
-    main.postDelayed(placeOnce, 3_000)
+    requestRecenter("打开应用")
     startTicking()
   }
 
@@ -544,10 +530,7 @@ class PlayerActivity : AppSystemActivity() {
 
         override fun resetView() {
           touch()
-          Log.i(TAG, "重置视角")
-          recenter(byUser = true)
-          if (libraryVisible) placeLibrary("重置视角")
-          hint("视角已重置")
+          requestRecenter("重置视角", byUser = true, showHint = true)
         }
 
         override fun resetScreen() {
@@ -555,7 +538,7 @@ class PlayerActivity : AppSystemActivity() {
           setScreenWidth(PlayerPrefs.DEFAULT_WIDTH)
           setScreenHeight(0f)
           setVrZoom(0f)
-          recenter(byUser = true)
+          requestRecenter("恢复默认", byUser = true)
         }
 
         override fun openSub(p: SubPanel) {
@@ -662,21 +645,11 @@ class PlayerActivity : AppSystemActivity() {
   /** 长按 Meta 键（或系统自己）重置朝向：画面、面板摆回眼前。没追踪（3DoF）时画面会慢慢漂，只能靠它拉回来。 */
   override fun onRecenter(isUserInitiated: Boolean) {
     super.onRecenter(isUserInitiated)
-    Log.i(TAG, "系统重置视角（${if (isUserInitiated) "用户长按 Meta 键" else "系统自己"}）")
-    // 系统先换参考空间，头的新位置下一帧才读得到，稍等一下再摆。
-    // 0.6 秒时再摆一次是保险：150 毫秒时读到的是不是已经换过空间的位置，没在头显里核实过
-    // （10-30 实测只看了日志，没问用户画面回没回到眼前）。两次的姿势都进日志，对一下就知道第一次准不准
-    val place = {
-      if (sceneReady) {
-        // 系统自己发起的重置（不是用户长按）：头是随便朝着的，画面照自动的规则摆
-        recenter(byUser = isUserInitiated)
-        if (libraryVisible) placeLibrary("长按 Meta 键")
-      }
+    val reason = if (isUserInitiated) "长按 Meta 键" else "系统重置"
+    Log.i(TAG, "系统重置视角（$reason）")
+    main.post {
+      if (sceneReady) requestRecenter(reason, byUser = isUserInitiated)
     }
-    main.postDelayed(place, 150)
-    main.postDelayed(place, 600)
-    // 关追踪（3DoF）时系统换坐标系可能更慢（2026-11-19 用户：关灯躺着重置后还在下方），1.5 秒再摆一次，三行日志对一下哪次读到的对
-    main.postDelayed(place, 1_500)
   }
 
   // ── 手柄 ────────────────────────────────────────────────────
@@ -712,7 +685,7 @@ class PlayerActivity : AppSystemActivity() {
       request != null -> hideLibrary()
       // 没在播片时片库收不起来，以前这里 X 什么都不做，片库摆偏了只能靠长按 Meta 键。
       // 改成重新摆到眼前：换了姿势（坐着打开、躺下再看）按一下 X 就回来
-      else -> placeLibrary("按 X")
+      else -> requestRecenter("按 X", byUser = true)
     }
   }
 
@@ -724,8 +697,7 @@ class PlayerActivity : AppSystemActivity() {
     }
     hideControls()
     libraryVisible = true
-    placeLibrary("叫出片库")
-    libraryEntity?.setComponent(Visible(true))
+    headPose()?.let { placeLibrary("叫出片库", it) } ?: requestRecenter("叫出片库")
     library.onShown()
     applyPicture()
   }
@@ -741,19 +713,14 @@ class PlayerActivity : AppSystemActivity() {
   }
 
   /**
-   * 片库在视线前 [LIBRARY_DISTANCE] 米、略往下。照头现在真实的朝向摆（抬头多少就抬多少，侧躺时跟着头转），
-   * 不走画面那条「抬头不到 25° 当平视」的规则，原因见 [gazeFrame]。[reason] 只进日志。
+   * 片库中心对准视线，侧躺时上沿也朝头顶。重置时用和播放界面同一份头部位姿。
    */
-  private fun placeLibrary(reason: String) {
-    val head = headPose()
-    if (head == null) {
-      Log.w(TAG, "片库摆不了（$reason）：读不到头的位置")
-      return
-    }
+  private fun placeLibrary(reason: String, head: Pose) {
     val look = head.forward()
     val headUp = head.up()
-    val (dir, up) = gazeFrame(look, headUp, LIBRARY_DROP_DEG)
+    val (dir, up) = gazeFrame(look, headUp)
     libraryEntity?.setComponent(Transform(Pose(head.t + dir * LIBRARY_DISTANCE, Quaternion.lookRotation(dir, up))))
+    libraryEntity?.setComponent(Visible(true))
     // 姿势记进日志：头显里摆得对不对只有用户看得到，下次说「又偏了」时能对上当时头是怎么读的
     val (pitch, roll) = headAngles(look, headUp)
     Log.i(TAG, "片库摆到眼前（$reason）：${poseNote(head, pitch, roll)}")
@@ -909,10 +876,9 @@ class PlayerActivity : AppSystemActivity() {
 
   /** 握持键拖动：画面（连同字幕、面板）绕头转，手柄转多少画面转多少。 */
   private fun dragView(yawDeg: Float, pitchDeg: Float) {
-    if (anchor == null) return
+    val pose = anchor ?: return
     touch()
-    val a = Math.toRadians((ControllerInput.yawOf(anchorForward) + yawDeg).toDouble())
-    anchorForward = Vector3(sin(a).toFloat(), 0f, cos(a).toFloat())
+    anchor = Pose(pose.t, (Quaternion(0f, yawDeg, 0f) * pose.q).normalize())
     tiltDeg = (tiltDeg + pitchDeg).coerceIn(TILT_MIN, TILT_MAX)
     ui.tilt.value = tiltDeg
     layout()
@@ -935,7 +901,7 @@ class PlayerActivity : AppSystemActivity() {
     controlsVisible = true
     headPose()?.let { head ->
       // 往下多少度由 placeControls 加，这里不重复
-      val (dir, up) = gazeFrame(head.forward(), head.up(), 0f)
+      val (dir, up) = gazeFrame(head.forward(), head.up())
       placeControls(head.t, dir, up)
     }
     barEntity?.setComponent(Visible(true))
@@ -956,9 +922,7 @@ class PlayerActivity : AppSystemActivity() {
    * 圆钮在控制条上方，弹出卡片见 [placeCard]。[dir] / [up] 是视线方向和它的「上」。
    */
   private fun placeControls(eye: Vector3, dir: Vector3, up: Vector3) {
-    val drop = Math.toRadians(CONTROLS_DROP_DEG.toDouble())
-    val toBar = (dir * cos(drop).toFloat() - up * sin(drop).toFloat()).normalize()
-    val barUpVec = (up * cos(drop).toFloat() + dir * sin(drop).toFloat()).normalize()
+    val (toBar, barUpVec) = tiltFrame(dir, -CONTROLS_DROP_DEG, up)
     barCenter = eye + toBar * CONTROLS_DISTANCE
     barUp = barUpVec
     barRight = barUpVec.cross(toBar).normalize()
@@ -1111,7 +1075,7 @@ class PlayerActivity : AppSystemActivity() {
     videoEntity =
         Entity.create(Panel(id), Transform(), Visible(true), Scale(Vector3(1f)), Hittable(MeshCollision.NoCollision))
     ui.projection.value = projection
-    if (anchor == null) recenter() else layout()
+    layout()
     // 画面层建好要一点时间：现在试一次，一秒后再补一次
     applyPicture()
     main.postDelayed({ applyPicture() }, 1_000)
@@ -1132,7 +1096,7 @@ class PlayerActivity : AppSystemActivity() {
       systemManager.findSystem<SceneObjectSystem>().getSceneObject(entity)?.thenAccept { obj ->
         main.post {
           try {
-            val layer = (obj as? PanelSceneObject)?.getLayer() ?: return@post
+            val layer = (obj as? PanelSceneObject)?.layer ?: return@post
             layer.setColorScaleBias(Vector4(scale, scale, scale, 1f), Vector4(bias, bias, bias, 0f))
             layer.setFilters(filters)
           } catch (e: Exception) {
@@ -1148,24 +1112,47 @@ class PlayerActivity : AppSystemActivity() {
   private fun aspectOf(seg: PlayRequest.Segment): Float =
       if (seg.width > 0 && seg.height > 0) seg.width.toFloat() / seg.height else 16f / 9f
 
-  /**
-   * 摆正：以现在头的位置和朝向为基准，画面转到视线方向。关灯躺床上、没开系统「躺着使用应用」时也能用；
-   * 开了那个系统模式时坐标系已经转过去了，这里读到的抬头角度接近 0。
-   *
-   * [byUser] = 用户自己要的重置（长按 Meta 键、设置里的「重置视角」/ 恢复默认）：抬头超过 [RESET_SNAP_DEG] 就跟，
-   * 用户 2026-11-17 定的是「像 Skybox，重置就把整个界面摆到面前」。自动摆的（打开应用、开始播一部片）抬头不到
-   * [LYING_PITCH_DEG] 当平视：那时候头是随便朝着的（刚点完下面的卡片、低头看手柄），照着摆画面会歪。
-   */
-  private fun recenter(byUser: Boolean = false) {
-    val head = headPose() ?: return
-    val (f, tilt) = gaze(head, if (byUser) RESET_SNAP_DEG else LYING_PITCH_DEG)
-    anchorForward = f
-    anchor = head.t
-    tiltDeg = tilt
-    ui.tilt.value = tilt
-    val (pitch, roll) = headAngles(head.forward(), head.up())
-    Log.i(TAG, "摆正（${if (byUser) "用户重置" else "自动"}）：倾角 ${tilt.roundToInt()}°；${poseNote(head, pitch, roll)}")
+  /** 一次重置只采样一次可用位姿，避免延迟任务在用户已经转头后再次挪动界面。 */
+  private fun requestRecenter(reason: String, byUser: Boolean = false, showHint: Boolean = false) {
+    recenterJob?.cancel()
+    recenterJob = scope.launch {
+      val deadline = SystemClock.uptimeMillis() + 3_000
+      var head = headPose(allowOrigin = anchor != null)
+      while (head == null && SystemClock.uptimeMillis() < deadline) {
+        delay(16)
+        head = headPose(allowOrigin = false)
+      }
+      val current = head ?: headPose(allowOrigin = true)
+      if (current == null) {
+        Log.w(TAG, "重置视角失败（$reason）：读不到头部位姿")
+        if (showHint) hint("暂时读不到视角，请重试")
+        return@launch
+      }
+      recenter(current, reason, byUser)
+      if (showHint) hint("视角已重置")
+    }
+  }
+
+  private fun recenter(head: Pose, reason: String, byUser: Boolean) {
+    val look = head.forward()
+    val headUp = head.up()
+    val (pitch, roll) = headAngles(look, headUp)
+    val (dir, up) = if (byUser) {
+      // 显式重置以视线为准，倾角旋钮仍可在重置后微调。平面屏原先的高度偏移只在本次使用中归零。
+      tiltDeg = pitch.coerceIn(TILT_MIN, TILT_MAX)
+      if (projection == Projection.Flat) ui.screenHeight.value = 0f
+      gazeFrame(look, headUp)
+    } else {
+      val (forward, tilt) = pictureGaze(look, headUp, LYING_PITCH_DEG, Vector3(0f, 0f, -1f))
+      tiltDeg = tilt
+      tiltFrame(forward, tilt)
+    }
+    anchorTiltDeg = tiltDeg
+    anchor = Pose(head.t, Quaternion.lookRotation(dir, up))
+    ui.tilt.value = tiltDeg
+    Log.i(TAG, "摆正（$reason）：倾角 ${tiltDeg.roundToInt()}°；${poseNote(head, pitch, roll)}")
     layout()
+    if (libraryVisible) placeLibrary(reason, head)
   }
 
   /** 日志里记头的姿势和位置：没追踪时头的位置、朝向给的是什么，只有在头显里跑了才知道（不含任何账号、地址）。 */
@@ -1175,24 +1162,18 @@ class PlayerActivity : AppSystemActivity() {
     val viewer = viewerPose()
     val entity = localHeadPose()
     fun brief(name: String, p: Pose?): String {
-      if (p == null) return "$name 读不到"
+      if (p == null || !p.isUsableHeadPose()) return "$name 读不到"
       val (pp, rr) = headAngles(p.forward(), p.up())
       return "$name 抬头 ${pp.roundToInt()}° 歪头 ${rr.roundToInt()}° (%.2f, %.2f, %.2f)".format(p.t.x, p.t.y, p.t.z)
     }
     return "$base｜${brief("观看者", viewer)}｜${brief("头实体", entity)}"
   }
 
-  /**
-   * 视线换成「水平朝向 + 上下角度」：抬头 / 低头不到 [snapDeg] 当作 0。算法（含平躺仰过头的情况）在 [pictureGaze]。
-   */
-  private fun gaze(head: Pose, snapDeg: Float): Pair<Vector3, Float> {
-    return pictureGaze(head.forward(), head.up(), snapDeg, anchorForward)
-  }
-
   /** 按基准、上下角度、平面屏幕的距离和大小，摆画面、字幕层、控制面板。 */
   private fun layout() {
-    val center = anchor ?: return
-    val (dir, up) = tiltFrame(anchorForward, tiltDeg)
+    val pose = anchor ?: return
+    val center = pose.t
+    val (dir, up) = tiltFrame(pose.forward(), tiltDeg - anchorTiltDeg, pose.up())
     val rot = Quaternion.lookRotation(dir, up)
 
     if (projection == Projection.Flat) {
@@ -1304,12 +1285,13 @@ class PlayerActivity : AppSystemActivity() {
    * 反编译 0.14.0 的 vr/InputSystem）；以前取的是「头」实体的 Transform，那是原生代码写的，看不到怎么来的。
    * 用户 2026-11-19：关灯躺着重置视角后界面还在视线下方，而片库已经是照读到的朝向摆的——那读到的朝向很可能和
    * 人眼看的不一样。两个来源是不是一样只能在头显里看，所以每次摆都把两个都记进日志（[poseNote]）。
-   * 观看者位姿还没有（全是 0、单位旋转，第一帧前）时退回头实体。
+   * 首次摆放先等有效帧，避免把 SDK 初值当作位姿。3DoF 下原点或单位旋转都可能是有效数据。
    */
-  private fun headPose(): Pose? {
-    val viewer = viewerPose()
-    if (viewer != null && !isBlank(viewer)) return viewer
-    return localHeadPose()
+  private fun headPose(allowOrigin: Boolean = true): Pose? {
+    val viewer = viewerPose()?.takeIf { it.isUsableHeadPose() }
+    if (viewer != null && (allowOrigin || !viewer.isNeutralHeadPose())) return viewer
+    val head = localHeadPose()?.takeIf { it.isUsableHeadPose() }
+    return head?.takeIf { allowOrigin || !it.isNeutralHeadPose() }
   }
 
   private fun viewerPose(): Pose? =
@@ -1318,9 +1300,6 @@ class PlayerActivity : AppSystemActivity() {
       } catch (e: Exception) {
         null
       }
-
-  private fun isBlank(p: Pose): Boolean =
-      p.t.x == 0f && p.t.y == 0f && p.t.z == 0f && p.q.w == 1f && p.q.x == 0f && p.q.y == 0f && p.q.z == 0f
 
   /** 照现在的速度看完整部（这一段剩下的 + 后面各段）是几点；时长还不知道时返回空。 */
   private fun finishAt(format: SimpleDateFormat): String {
@@ -1342,6 +1321,8 @@ class PlayerActivity : AppSystemActivity() {
   }
 
   override fun onSpatialShutdown() {
+    sceneReady = false
+    recenterJob?.cancel()
     // 用户直接从系统菜单关掉时也要报 Stopped，不然 Emby 一直显示「正在播放」
     reporter?.stop(player.currentPosition)
     reporter?.flush()
@@ -1358,10 +1339,9 @@ class PlayerActivity : AppSystemActivity() {
     private const val CARD_PANEL = 4
     private const val LIBRARY_PANEL = 5
 
-    /** 片库面板：每米 600 dp（比控制条的 850 稀，字更大），1.8 米外、视线下方 5°，约占视野 60°。数值要在头显里调。 */
+    /** 片库面板：每米 600 dp（比控制条的 850 稀，字更大），1.8 米外，约占视野 60°。 */
     private const val LIBRARY_DP_PER_METER = 600f
     private const val LIBRARY_DISTANCE = 1.8f
-    private const val LIBRARY_DROP_DEG = 5f
     private const val OVERLAY_WIDTH = 1.6f
 
     /**
@@ -1386,12 +1366,6 @@ class PlayerActivity : AppSystemActivity() {
     /** 自动摆画面时（打开应用、开始播）：抬头 / 低头超过多少度才照视线摆。第一版播放器用过同样的 25°。 */
     private const val LYING_PITCH_DEG = 25f
 
-    /**
-     * 用户自己重置时：抬头 / 低头不到这么多度画面摆平。坐着长按 Meta 键时头不会正好是平的，留一点余量画面才不歪；
-     * 再大半躺时就又落在视线下面了。数值没在头显里调过。
-     */
-    private const val RESET_SNAP_DEG = 10f
-
     private const val MB = 1024L * 1024
 
     /**
@@ -1415,14 +1389,3 @@ private fun localHeadPose(): Pose? =
     } catch (e: Exception) {
       null
     }
-
-/** 等头的位置读到了（不再是原点）回调一次，然后把自己注销。照 PremiumMediaSample 的 HeadCheckerSystem（MIT 许可）。 */
-private class HeadReady(private val onReady: () -> Unit) : SystemBase() {
-  override fun execute() {
-    val t = localHeadPose()?.t ?: return
-    if (t.x != 0f || t.y != 0f || t.z != 0f) {
-      systemManager.unregisterSystem(HeadReady::class)
-      onReady()
-    }
-  }
-}

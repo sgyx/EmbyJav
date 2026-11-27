@@ -1,6 +1,6 @@
 # EmbyJav VR 做成完整的 Quest 沉浸应用：方案
 
-> 类别：client · 更新：2026-11-17 · 状态：**用户确认后按第 6 节开工，第 0–4 步代码已写完（Mac 上编译、单测、模拟器里看过片库面板），待 Quest 实测**（`docs/Quest沉浸应用实测.md`）
+> 类别：client · 更新：2026-11-27 · 状态：居中改动已编译并通过单测，关追踪冷启动和关闭后的操作与重置待 Quest 实测（`docs/Quest沉浸应用实测.md` 第 6 节）
 > 现状和踩过的坑见 `docs/Quest播放器交接.md`；第三方播放器调研和试验播放器的设计见 `docs/client/quest_players.md`。本篇只写「接下来怎么做、为什么」。
 > 调研原始笔记（四份，带全部链接）在本机会话笔记目录，没进仓库；本篇第 8 节列了主要来源。
 
@@ -35,7 +35,7 @@ Quest 主页点「EmbyJav VR」（或在 2D 的 EmbyJav 里点「在 EmbyJav VR 
 
 | 要点 | 对我们意味着什么 |
 |---|---|
-| Spatial SDK 最新就是 0.14.0（2026-09），官方示例的工具链和 `quest_player` 一样 | **不用升级 SDK** |
+| 初版沿用官方示例的 Spatial SDK 0.14.0；2026-11-27 已更新到 0.15.0 | 0.15.0 修复重置事件重复回调及读取旧位姿，见本篇 2026-11-27 记录 |
 | 官方 **PremiumMediaSample** 就是「一个沉浸 Activity 管到底」：状态机（片库 / 电视 / 180°）切换片库面板和视频面板；整个应用一个 ExoPlayer，每次播放运行时注册视频面板、退出时注销；处理了摘头显、Meta 键、recenter。它的片库只有写死的 3 张海报 | **结构照它做**；片库网格版式参考 UISetSample 的 `HorizonPatternOne`（左侧导航 + 顶部筛选 + 自适应网格） |
 | 面板开销：同进程的 Compose 面板（`ComposeViewPanelRegistration`）能开 15–40 块；Activity 面板 2 块就开始掉帧。合成层每帧最多 16 层，超了不显示；单块面板不要超过 2064×2208 像素 | **片库做成一块 Compose 大面板，里面自己切页**，不能每张海报一块面板 |
 | 设计规范：窗口默认 1024×640 dp、最大 1440×1000；字号至少 14、舒适 18 以上；可点区域至少 48 dp；菜单放约 1 米、略低于视线；射线舒适距离 0.8–3 米，避开 0.5–0.8 米 | 片库面板尺寸、字号按这个定（第 4.4 节） |
@@ -83,7 +83,7 @@ Quest 主页点「EmbyJav VR」（或在 2D 的 EmbyJav 里点「在 EmbyJav VR 
 ### 2.4 关灯、没有追踪
 
 - **关灯后 Quest 3 的 6DoF 一定会丢**：Quest 3 没有红外补光（3S 有）。系统弹「追踪丢失」，可选「不用追踪继续」（切到 3DoF：只认转头、不认走动）或「旅行模式」（旅行模式还是靠摄像头，黑暗里没用）。也可以事先在「设置 → 动作追踪 → 头显追踪」里关掉追踪（[Meta 帮助](https://www.meta.com/help/quest/598701621088668/)）。
-- **应用能不能在 3DoF 下跑，看清单**：`android.hardware.vr.headtracking` 写 `required="false" version="1"` 就是声明「没追踪也能跑，比如暗光」（Meta 的 Unity 文档原话，[链接](https://developers.meta.com/horizon/documentation/unity/unity-ovrcamerarig/)）。我们现在写的是 `true`。上架商店才要求写 `true`，我们是侧载自用，不受影响。这一条不能删，删了系统可能按老应用的兼容模式处理。
+- **清单已声明支持 3DoF**：`android.hardware.vr.headtracking` 的值为 `required="false" version="1"`。沉浸应用侧载后的冷启动还取决于 Horizon OS；Meta 的商店提交清单对沉浸应用另有 6DoF 要求。[可选 3DoF 配置](https://developers.meta.com/vr/documentation/unity/unity-ovrcamerarig/) · [商店清单要求](https://developers.meta.com/vr/resources/publish-mobile-manifest/)
 - **有风险，必须实测**：开发者的说法互相矛盾——有人说侧载的包关追踪能启动，有人说只有商店装的行；2026-04 有人在 Quest 3 上报告清单写了 `false` 启动时仍被要求打开追踪（[Meta 论坛](https://communityforums.atmeta.com/discussions/Questions_Discussions/quest-3-v203-forces-6dof-headset-tracking-when-launching-an-app-but-i-need-to-us/1373300)，没有官方答复）。
 - **Skybox 证明这件事由应用决定，而且容易被一次升级搞坏**：2019 年专门支持关灯 3DoF；2023-05 升级后变成必须开追踪，几天后修好；2025-09 的 v2.0.1 又坏了，用户「没法睡前看片」，官方让回滚（[Skybox 论坛](https://forum.skybox.xyz/d/2861)）。
 - **躺着用是另一个系统功能**：「躺着使用应用」（Quest 3 从 v64 起，原在实验功能，新版移到「辅助功能」）。开了以后躺着长按 Meta 键，整个虚拟空间转 90°，天花板变成「前方」（[UploadVR](https://www.uploadvr.com/quest-v63-lying-down/)）。4XVR 说的「系统自带躺平模式」就是它。它管姿势、不管黑暗，和 3DoF 应该能一起用（推断，要实测）。应用可以声明退出这个模式，我们不加。
@@ -192,26 +192,16 @@ Quest 主页点「EmbyJav VR」（或在 2D 的 EmbyJav 里点「在 EmbyJav VR 
 | 项 | 做法 | 为什么 |
 |---|---|---|
 | 清单 | `android.hardware.vr.headtracking` 改成 `required="false" android:version="1"`，注释写原因 | 声明没追踪也能跑（第 2.4 节） |
-| 系统重置（长按 Meta 键） | 接 `onRecenter`，把**整个界面**（画面、片库、控制条）摆到头现在朝的方向；0.15 秒、0.6 秒各摆一次 | 3DoF 下画面会慢慢漂，用户只能靠长按 Meta 键拉回来。用户 2026-11-17：关灯时是关追踪用的，要像 Skybox 那样「重置就把整个界面摆到面前」 |
+| 系统重置（长按 Meta 键） | 长按 Meta 键与应用内「重置视角」共用一次摆放，画面、片库、控制条和字幕取同一份观看者位姿 | 用户 2026-11-17、11-27 确认关追踪时要像 Skybox 一样把整套界面摆到面前 |
 | 片库叫出来摆在哪 | 摆到**头现在真实的朝向**前方：抬头 / 低头多少就跟多少，没有「不到 25° 当平视」；歪头不到 20° 面板保持水平，侧躺（头横过来）时面板跟着头转；几乎正对天花板时上沿朝头顶。算法在 `PanelPlacement.kt` 的 `gazeFrame`，单测 `PanelPlacementTest` | 躺着时最重要的一条（Skybox 被骂 8 年的地方）。2026-11-17 以前片库和画面共用「抬头超过 25° 才跟视线」，半躺着视线只抬十几度时片库落在视野下半截，重置也没用（用户 11-16 晚实测报的） |
 | 控制条叫出来摆在哪 | 和片库一样照头的真实朝向摆（`gazeFrame`），再往下 12° | 2026-11-17 以前抬头不到 25° 当平视，半躺时控制条落在视线下面 |
-| 画面摆在哪 | **用户自己重置**（长按 Meta 键、设置里「重置视角」/ 恢复默认）：抬头 / 低头超过 10° 就跟视线，不到 10° 摆平。**自动摆的**（打开应用、开始播一部片）：超过 25° 才跟。规则在 `PanelPlacement.kt` 的 `pictureGaze` / `snapTilt`。倾角范围 -45°–120°（超过 90° 是平躺、头往后仰过了正上方）。画面不跟歪头，侧躺时要用握持键自己拖 | 画面不能抬头多少跟多少：坐着看时头总有几度俯仰，照着摆 VR 片的地平线是斜的。自动摆时头是随便朝着的（刚点完卡片、低头看手柄），所以余量留大；用户自己重置时是对着想看的方向按的，余量留小。10° 没在头显里调过（`docs/QA_PENDING.md`） |
-| 画面「上」是哪 | 继续用参考空间的 +Y | 系统躺着模式转过坐标系后它就是对的 |
+| 画面摆在哪 | 手动重置时画面中心对准视线，平面屏本次使用中的高度偏移归零。自动摆放的 25° 阈值和倾角调节范围 -45°–120° 仍适用 | 自动摆时用户可能正低头点卡片；手动重置时用当前视线确定观看方向 |
+| 画面「上」是哪 | 显式重置时与片库一致，轻微歪头仍摆平，侧躺或正对天花板时用头顶方向 | 坐姿和躺姿下可读方向不同，控制条和字幕随这一组位姿移动 |
 | 弹窗失焦 | `onSessionStateChanged` 变 VISIBLE 时暂停，FOCUSED 时恢复（第 3.1 节同一处） | 「追踪丢失」弹窗期间手柄进不来，视频不该自己往下播 |
 | 关灯时的操作 | 常用操作都有按键（A 暂停、X 片库、B 返回、摇杆快进）；面板按钮不小于 60 dp | 射线起点在 3DoF 下可能偏 |
 | 外观 | 背景纯黑、面板不刺眼 | 关灯看不晃眼 |
 
-**实测步骤**（第 0 步，在 Windows 上交给那边的 AI，菜单要用户点）：
-
-1. 用现在的包（`true`）：播放中关灯，看弹窗、视频停不停、选「继续」后应用还在不在、手柄能不能用；先在设置里关追踪，再从 EmbyJav 拉起，看会不会被要求打开追踪或被关掉。
-2. 改成 `false` 重编，重做第 1 步。**关键是侧载包在关追踪时能不能启动**。
-3. 对照 Skybox、4XVR 关追踪时能不能启动；`aapt2 dump badging` 看它们清单里 headtracking 写的什么。
-4. 3DoF 下长按 Meta 键：画面能不能回到前方，漂得快不快。
-5. 「躺着使用应用」+ 3DoF 一起开，躺下后画面能不能到天花板方向。
-6. 全黑时手柄射线准不准、能不能点中按钮。
-7. `adb logcat -s EmbyJavVr` 看会话状态变化顺序（先加日志）；弹窗期间 Emby 的进度对不对。
-
-如果侧载包写了 `false` 还是被要求打开追踪：先查有没有别的办法（比如换启动方式），实在不行，用法上只能先关追踪再开应用，或者买红外补光灯。这种情况要回来和用户商量。
+本轮实测按 `docs/Quest沉浸应用实测.md` 第 6 节执行，分别记录关追踪后的冷启动、运行中进入 3DoF，以及两种重置入口的居中表现。
 
 ---
 
@@ -297,6 +287,12 @@ Mac 上单测 25 条通过、`assembleRelease` 通过，**待 Quest 实测**（`
    读不到再退回头实体；长按 Meta 键后 0.15、0.6、1.5 秒各摆一次；日志每行同时记两个来源（「观看者 … ｜头实体 …」）。
    **这也是推断**，要实测的日志才能定（`docs/Quest沉浸应用实测.md` F9）。
 
+### 2026-11-27：关闭追踪和正中间重置复查
+
+- 代码确认片库原来固定下移 5°，播放画面手动重置有 10° 俯仰阈值，平面片还会叠加之前设置的高度。现在片库和显式重置的画面按视线中心摆放，当前播放的控制条、卡片、字幕以同一位姿移动，保持各自相对画面的布局。重置时平面高度偏移在当前应用会话归零，已保存的设置在重新打开应用时读取。
+- 升到 Spatial SDK 0.15.0，使用 Meta 对 `onRecenter` 重复回调和旧位姿的修复。应用每次重置采用一次位姿，取消之前待执行的重置；首次摆放等待 SDK 就绪，头部平移为零也可以使用。日志继续记录观看者和头实体两份位姿。[Meta Spatial SDK 0.15.0 发布说明](https://developers.meta.com/vr/downloads/package/meta-spatial-sdk/)
+- APK 仍声明可选 3DoF。2026-11-19 的冷启动强制开追踪有真机记录；Horizon OS v203 的类似报告来自开发者论坛。这轮没有连接 Quest，冷启动、运行中关闭追踪以及躺着重置的实际效果都待测。[Horizon OS v203 报告](https://communityforums.atmeta.com/discussions/Questions_Discussions/quest-3-v203-forces-6dof-headset-tracking-when-launching-an-app-but-i-need-to-us/1373300)
+
 ### 代码在哪
 
 都在 `quest_player/app/src/main/java/com/localemby/vrplayer/` 下：
@@ -306,7 +302,7 @@ Mac 上单测 25 条通过、`assembleRelease` 通过，**待 Quest 实测**（`
 | `PlayerActivity.kt` | 整个应用唯一的沉浸 Activity：播放、画面摆放、控制条显隐、系统事件、片库面板的显隐和摆放（「片库面板」一节）、从 EmbyJav 交片 / 片库选片都走 `startRequest` |
 | `ControlsPanel.kt` | 控制条、圆钮（关闭、片库、分段）、弹出卡片、字幕层；配色常量（片库也用） |
 | `ControllerInput.kt` | 手柄：A 暂停、X 片库、B 返回、扳机（带射线检测）、摇杆、握持；片库开着时让出摇杆和握持 |
-| `PanelPlacement.kt` | 片库、控制条照头的朝向摆在哪，画面抬头多少度才跟（纯计算，能在 Mac 上单测） |
+| `PanelPlacement.kt` | 视线居中、布局朝向、自动摆放和 3DoF 位姿校验，可在 Mac 上单测 |
 | `emby/EmbyApi.kt`、`EmbyModels.kt`、`VrSession.kt` | 连 Emby（照 `client/lib/emby/emby_client.dart`）、条目和播放信息、本机登录信息（不存密码） |
 | `library/Work.kt`、`Library.kt` | 作品规则（照 `client/lib/library/work.dart`）、内存里的片库、续播从哪段开始、组装播放请求 |
 | `library/LibraryController.kt`、`LibraryPanel.kt` | 片库的状态和操作、片库面板的界面（Compose） |

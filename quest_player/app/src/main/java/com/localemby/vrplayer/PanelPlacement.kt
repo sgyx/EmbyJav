@@ -1,5 +1,6 @@
 package com.localemby.vrplayer
 
+import com.meta.spatial.core.Pose
 import com.meta.spatial.core.Vector3
 import kotlin.math.abs
 import kotlin.math.acos
@@ -8,23 +9,21 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * 片库面板摆在哪：照头现在的朝向算，返回「面板中心在哪个方向」和「面板的上」。
- *
- * 为什么不用 PlayerActivity 的 gaze()（抬头不到 25° 当平视）：那条规则是给画面定的（坐着看时画面要摆平）。
- * 片库用它时，半躺着视线只抬十几度，面板就按平视摆，落在视野下半截；「重置」走的是同一条规则，怎么重置都一样
- * （用户 2026-11-16 晚关灯躺床上实测：片库不在视线正中间，重置也不行）。方案里定的本来就是
- * 「叫出来摆到当前视线方向，含抬头 / 低头角度」（docs/client/quest_vr_app.md 第 5 节）。
- *
- * [look] 视线方向，[headUp] 头顶方向（都不要求是单位向量），[dropDeg] 面板中心比视线低多少度。
+ * 片库以及手动重置的播放画面都以视线为中心，避免俯仰阈值或固定下移让画面落到眼前下方。
+ * [look] 是视线方向，[headUp] 是头顶方向。
  */
-internal fun gazeFrame(look: Vector3, headUp: Vector3, dropDeg: Float): Pair<Vector3, Vector3> {
+internal fun gazeFrame(look: Vector3, headUp: Vector3): Pair<Vector3, Vector3> {
   val l = look.normalize()
-  val up = panelUp(l, headUp)
-  val d = Math.toRadians(dropDeg.toDouble())
-  val dir = (l * cos(d).toFloat() - up * sin(d).toFloat()).normalize()
-  val dirUp = (up * cos(d).toFloat() + l * sin(d).toFloat()).normalize()
-  return dir to dirUp
+  return l to panelUp(l, headUp)
 }
+
+/** 3DoF 时平移可以为零，判断位姿能否用于投影时只排除非有限数和无效旋转。 */
+internal fun Pose.isUsableHeadPose(): Boolean =
+    t.x.isFinite() && t.y.isFinite() && t.z.isFinite() && q.norm().let { it.isFinite() && it > 0.001f }
+
+/** SDK 初值和 3DoF 的中性位姿可能相同，首次摆放时才需要等待额外的帧。 */
+internal fun Pose.isNeutralHeadPose(): Boolean =
+    t.x == 0f && t.y == 0f && t.z == 0f && abs(q.w) == 1f && q.x == 0f && q.y == 0f && q.z == 0f
 
 /**
  * 面板的「上」。头基本是正的（歪头不到 [ROLL_LEVEL_DEG]）时用世界的上，面板不跟着歪头晃；
@@ -79,7 +78,7 @@ private fun truePitch(look: Vector3, headUp: Vector3): Float {
 }
 
 /**
- * 画面用的视线：换成「水平朝向 + 上下角度」（画面只认这两个量，握持键拖、设置里的倾角改的也是它们）。
+ * 自动摆放时才把视线换成「水平朝向 + 上下角度」，避免刚点完卡片就把几度低头当作观看姿势。
  * 上下角度不到 [snapDeg] 当作 0（见 [snapTilt]）。水平朝向是「坐起来时脸朝的方向」：平视时就是视线的水平方向；
  * 几乎正对天花板、或者仰过头时，视线的水平分量太小或者反过来了，改用头顶方向反推（头顶朝北、看天花板，画面上沿就朝北）。
  * 都读不出来时用 [fallback]（上一次的朝向）。
@@ -99,12 +98,12 @@ internal fun pictureGaze(look: Vector3, headUp: Vector3, snapDeg: Float, fallbac
   return f to snapTilt(pitch, snapDeg)
 }
 
-/** 水平朝向 [f] 往上转 [tiltDeg] 度后的「前」和「上」（超过 90° 就是仰过头，照样成立）。 */
-internal fun tiltFrame(f: Vector3, tiltDeg: Float): Pair<Vector3, Vector3> {
+/** 围绕画面自己的水平轴调倾角，侧躺居中后微调也沿着画面的上下方向。 */
+internal fun tiltFrame(forward: Vector3, tiltDeg: Float, up: Vector3 = WORLD_UP): Pair<Vector3, Vector3> {
   val t = Math.toRadians(tiltDeg.toDouble())
-  val dir = (f * cos(t).toFloat() + WORLD_UP * sin(t).toFloat()).normalize()
-  val up = (WORLD_UP * cos(t).toFloat() - f * sin(t).toFloat()).normalize()
-  return dir to up
+  val c = cos(t).toFloat()
+  val s = sin(t).toFloat()
+  return (forward * c + up * s).normalize() to (up * c - forward * s).normalize()
 }
 
 /**
@@ -132,5 +131,5 @@ private val WORLD_UP = Vector3(0f, 1f, 0f)
 /** 歪头不到这么多度当作头是正的。坐着看时头会自然歪几度，侧躺至少歪 40–50°。 */
 private const val ROLL_LEVEL_DEG = 20f
 
-/** 视线离正上 / 正下不到约 12°（cos 78° ≈ 0.2）算「几乎垂直」。和 PlayerActivity.gaze() 用的是同一个界。 */
+/** 视线离正上 / 正下不到约 12°（cos 78° ≈ 0.2）时，水平投影过小，改用头顶方向。 */
 private const val NEAR_VERTICAL = 0.2f

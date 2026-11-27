@@ -1,6 +1,6 @@
 # 构建环境与网络
 
-> 类别：architecture · 更新：2026-10-26 · 状态：macOS、Android 已跑通；Windows 未验证
+> 类别：architecture · 更新：2026-11-27 · 状态：macOS、Android 已跑通；Quest 的 Spatial SDK 0.15.0 待真机验证
 
 ## 版本矩阵
 
@@ -15,7 +15,7 @@
 | Android | compileSdk / minSdk / targetSdk / ndkVersion 全部跟随 Flutter 默认值；包名 `com.localemby.localemby` | `client/android/app/build.gradle.kts` |
 | Android NDK | **28.2.13676358**（media_kit 要求），另需 CMake 3.22.1 | 见 `docs/conventions/pitfalls.md` |
 | 工具脚本 | Python 3.9+，只用标准库 | `run_survey.bat` |
-| Quest 试验播放器（`quest_player/`，独立安卓工程） | Meta Spatial SDK 0.14.0、AGP 8.11.1、Kotlin 2.1.0、Gradle 9.4.1、media3 1.4.1；compile / min / target SDK 34；只打 arm64；调试签名；包名 `com.localemby.vrplayer`。版本照抄官方 MediaPlayerSample，故意不跟客户端（AGP 9.1 / Kotlin 2.4）合在一起 | `quest_player/gradle/libs.versions.toml` |
+| Quest 试验播放器（`quest_player/`，独立安卓工程） | Meta Spatial SDK 0.15.0、AGP 8.11.1、Kotlin 2.1.0、Gradle 9.4.1、media3 1.4.1；compile / min / target SDK 34；只打 arm64；调试签名；包名 `com.localemby.vrplayer`。构建工具链沿用官方 MediaPlayerSample，与 Flutter 客户端独立 | `quest_player/gradle/libs.versions.toml` |
 
 ## 三条必须知道的环境事实
 
