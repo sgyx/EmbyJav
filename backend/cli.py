@@ -30,7 +30,7 @@ import os
 import re
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -104,14 +104,6 @@ def _scrape_log(directory: Path):
 
 
 def main(argv: list[str] | None = None) -> int:
-    # 打包成无窗口程序（避免每次调用都闪一个黑色命令行窗口）时，Python 可能没给 sys.stdout；
-    # 客户端是用管道启动的，句柄其实在，直接按文件描述符打开
-    for name, fd in (("stdout", 1), ("stderr", 2)):
-        if getattr(sys, name) is None:
-            try:
-                setattr(sys, name, open(fd, "w", encoding="utf-8", closefd=False))
-            except OSError:
-                setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
     # Windows 控制台默认 GBK；客户端按 UTF-8 读（stderr 也是：出错时客户端显示它的最后一行）
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -184,8 +176,11 @@ def main(argv: list[str] | None = None) -> int:
             emit(service.delete_backup(args.kind, args.name))
     except Exception as e:  # 客户端只认 {"error"}；详细堆栈打到 stderr 方便排查
         import traceback
-        traceback.print_exc()
-        emit({"error": str(e)})
+        # 输出管道断开时尽量从另一条管道报告错误，避免在处理原错误时再次抛异常。
+        with suppress(OSError):
+            traceback.print_exc()
+        with suppress(OSError):
+            emit({"error": str(e)})
         return 1
     return 0
 

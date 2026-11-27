@@ -63,6 +63,11 @@ jobs:
         run: python -m unittest -q
       - name: 打包导入工具
         run: pyinstaller backend/embyjav-tool.spec --distpath build_tool --workpath build_tool_work --noconfirm
+      - name: 验证打包后的导入工具
+        working-directory: backend
+        env:
+          EMBYJAV_TEST_TOOL: '${{ github.workspace }}\build_tool\embyjav-tool\embyjav-tool.exe'
+        run: python -m unittest -q tests.test_cli
 
       # ---- 客户端 ----
       - uses: subosito/flutter-action@v2

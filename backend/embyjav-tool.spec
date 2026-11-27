@@ -32,8 +32,8 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name='embyjav-tool',
-    # 无窗口：客户端调用时不闪黑色命令行窗口；输出走客户端给的管道（cli.py 里有兜底）
-    console=False,
+    # CLI 依赖正常的 stdout/stderr。Dart 在 Windows 用 CREATE_NO_WINDOW 启动，仍不会弹出控制台。
+    console=True,
     upx=False,
 )
 coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name='embyjav-tool')

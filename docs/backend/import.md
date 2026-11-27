@@ -35,20 +35,20 @@ embyjav-tool.exe（= backend/cli.py，PyInstaller 打包，Python 和依赖都�
 设置文件、请求文件按 `utf-8-sig` 读：手写的带 BOM（Windows PowerShell 5.1 的 `Out-File -Encoding utf8`）也能用。
 `sites` 子命令列出刮削站点和默认地址（设置页「站点地址」用），设置文件没填文件夹也能跑。
 
-在 PowerShell 里手动跑导入工具时**要接管道**（`& $TOOL … | ForEach-Object { $_ }`）：它是无窗口程序，不接管道时 PowerShell 不等它结束、也收不到输出（2026-10-28 Windows 实测，见 `conventions/pitfalls.md`）。
+在 PowerShell 里可直接运行 `& $TOOL --settings $S status`，工具会把 JSON 输出到当前终端。客户端用管道启动同一个工具，Windows 上不会弹出控制台。
 
 ## 文件
 
 | 文件 | 职责 |
 |------|------|
-| `backend/cli.py` | 命令行入口，`--settings 设置.json` + 子命令。打包成无窗口程序时自己接上管道（不然每次调用都闪黑窗口） |
+| `backend/cli.py` | 命令行入口，`--settings 设置.json` + 子命令。用 UTF-8 输出，客户端按行接收进度和结果 |
 | `backend/importer/service.py` | `ImportService`；`settings_from_json`（客户端的设置 → `Settings`）；`scraper_overrides`（设置页的几个开关 → 刮削设置）；`normalize_proxy`；`sites`（站点列表） |
 | `backend/importer/codes.py` | 番号、版本（`4K` / `UC` / `C`）、分段（字母、partN、`_1`、S01E0n）、VR 标记识别。合并用户 `重命名.py` 和 peach 的规则 |
 | `backend/importer/plan.py` | 导入预览 `build_plan` |
 | `backend/importer/execute.py` | 执行 `run_batch`（`javsp_scraper` 调刮削）、清单 `Manifest`、撤回 `undo` |
 | `backend/importer/nfo.py` | `as_movie`、`as_tvshow`、`split_joined`（和 tools/series_nfo.py 同规则，单独一份免得打包依赖 tools/） |
 | `backend/javsp/` | **刮削**：用户 fork 的 JavSP 拷进来改的（sgyx/JavSP @ f127b05，GPL-3.0，保留 `LICENSE`）。入口 `scrape.py`；设置 `config.py` 的 `configure()`；抓取器在 `web/` |
-| `backend/embyjav-tool.spec` | PyInstaller 打包配置（文件夹模式、无窗口、带 `javsp/data` 和 cloudscraper 数据、抓取器按文件名列成隐式导入） |
+| `backend/embyjav-tool.spec` | PyInstaller 打包配置（文件夹模式、控制台子系统以保留标准流、带 `javsp/data` 和 cloudscraper 数据、抓取器按文件名列成隐式导入） |
 | `backend/requirements.txt` | 打包用的固定版本依赖 |
 | `backend/check_codes.py` | 开发用：番号规则对 Emby 现有文件的回归检查（读 `.env`，不进安装包） |
 | `backend/tests/fake_scraper.py` | 假刮削（不联网）；单测直接用，命令行和客户端测试用 `EMBYJAV_TEST_SCRAPER` 指向它 |
@@ -123,9 +123,11 @@ FC2 番号在导入工具里写成 `FC2-PPV-1234567`，传给刮削时转成 Jav
 
 ```bash
 cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # 第一次
-cd backend && .venv/bin/python -m unittest -q        # 55 条：番号、预览、执行与撤回、体检、备份、检查新片、命令行、设置转换
+cd backend && .venv/bin/python -m unittest -q        # 番号、预览、执行与撤回、体检、备份、检查新片、命令行、设置转换
 cd client && ~/flutter-sdks/flutter/bin/flutter test test/import_tool_test.dart   # 客户端 → 真的 cli.py → 假刮削
 ```
+
+Windows CI 打包后用 `EMBYJAV_TEST_TOOL` 指向实际的 exe，再跑 `tests.test_cli`。测试用无控制台窗口和重定向管道启动它，核对检查新片的中文进度、导入结果、刮削日志和错误响应。
 
 真实刮削和打包（2026-10-28 在 Mac 上做过）：`.venv/bin/pip install pyinstaller` 后
 `.venv/bin/pyinstaller embyjav-tool.spec --distpath /tmp/x`，用打包出的程序对一个真实番号跑 `import`，资料、封面、字幕都对。

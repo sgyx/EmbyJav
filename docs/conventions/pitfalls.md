@@ -336,12 +336,11 @@ Gradle（包括下载 Gradle 本体的 wrapper）是 Java 程序，**不读 `HTT
 
 **根因**
 
-`embyjav-tool.exe` 打包成无窗口程序（为了客户端调用时不闪黑窗口）。PowerShell 对无窗口程序不等它结束，也不接它的输出，
-除非接了管道。为什么后台那次什么都没做没查清（猜是写 stdout 出错后退出）。客户端用管道启动，不受影响。
+当时 `embyjav-tool.exe` 打包成 Windows GUI 子系统程序，为了避免客户端调用时闪出控制台。PowerShell 对这类程序的等待和输出捕获行为跟控制台工具不同。那次后台没有导入的直接原因未确认。
 
 **结论**
 
-命令行手动跑时一律接管道：`& $TOOL --settings $S import | ForEach-Object { $_ }`，或用 `Start-Process -Wait -RedirectStandardOutput`。
+当时的用法是显式接管道或用 `Start-Process -Wait -RedirectStandardOutput`。2026-11-27 用户又遇到「检查新片」的进度写入和异常处理分别在 stdout、stderr 报 `OSError: [Errno 22] Invalid argument`。PyInstaller 的 GUI 启动器不会初始化 Python 标准流，旧代码按文件描述符重新打开，无法保证读到可用的管道。工具现改用控制台子系统，Dart 负责以 `CREATE_NO_WINDOW` 启动并重定向标准流。PowerShell 中可直接运行 `& $TOOL --settings $S status`，Windows CI 在打包后运行实际工具检查管道输出。
 
 ---
 
