@@ -74,6 +74,21 @@ class Cli(unittest.TestCase):
         code, [res] = self.cli("status")
         self.assertEqual((code, res["error"]), (1, "还没设置下载文件夹"))
 
+    def test_每次导入单独写本地刮削日志(self):
+        incoming = self.add("NOPE-001.mp4")
+        logs = self.settings_file.parent / "logs"
+        self.cli("plan")
+        self.assertFalse(logs.exists())
+
+        for _ in range(2):
+            code, lines = self.cli("import")
+            self.assertEqual((code, lines[-1]["results"][0]["status"]), (0, "failed"))
+        paths = list(logs.glob("scrape-*.log"))
+        self.assertEqual(len(paths), 2)
+        for path in paths:
+            self.assertIn("NOPE-001 刮削失败：3 个站点都没找到这部片", path.read_text(encoding="utf-8"))
+        self.assertTrue(incoming.exists())
+
     def test_设置文件带_BOM_也能读(self):
         # Windows PowerShell 5.1 的 Out-File -Encoding utf8 会写 BOM（2026-10-28 Windows 实测）
         self.settings_file.write_bytes(b"\xef\xbb\xbf" + json.dumps(self.settings).encode("utf-8"))

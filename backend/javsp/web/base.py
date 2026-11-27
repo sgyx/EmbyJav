@@ -7,6 +7,7 @@ import threading
 import logging
 import requests
 import contextlib
+from contextvars import ContextVar
 from urllib.parse import urlsplit
 import cloudscraper
 import lxml.html
@@ -65,11 +66,35 @@ def host_slot(url: str):
 
 
 _original_session_request = requests.Session.request
+_request_trace = ContextVar('scrape_request_trace', default=None)
+_request_logger = logging.getLogger('javsp.scrape.http')
+
+
+@contextlib.contextmanager
+def trace_scrape_requests(label: str):
+    """给同一个抓取任务的请求加上番号和站点，避开翻译等无关请求。"""
+    token = _request_trace.set(label)
+    try:
+        yield
+    finally:
+        _request_trace.reset(token)
 
 
 def _limited_session_request(self, method, url, *args, **kwargs):
     with host_slot(url):
-        return _original_session_request(self, method, url, *args, **kwargs)
+        label = _request_trace.get()
+        if label is None or not _request_logger.isEnabledFor(logging.DEBUG):
+            return _original_session_request(self, method, url, *args, **kwargs)
+        verb = method.upper()
+        _request_logger.debug('%s 请求 %s %s', label, verb, url)
+        try:
+            response = _original_session_request(self, method, url, *args, **kwargs)
+        except Exception as e:
+            _request_logger.debug('%s 请求失败 %s %s：%r', label, verb, url, e)
+            raise
+        statuses = ' → '.join(f'{r.status_code} {r.url}' for r in (*response.history, response))
+        _request_logger.debug('%s 响应 %s：%s', label, verb, statuses)
+        return response
 
 
 requests.Session.request = _limited_session_request

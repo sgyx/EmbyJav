@@ -31,6 +31,7 @@ embyjav-tool.exe（= backend/cli.py，PyInstaller 打包，Python 和依赖都�
 ```
 
 命令行输出约定：stdout 每行一个 JSON；`import` 执行中打印 `{"progress": "…"}`，最后一行是结果；出错打印 `{"error": "原因"}`、退出码 1。日志打到 stderr（UTF-8），客户端出错时取最后一行显示。
+每次执行 `import` 还会在设置文件旁的 `logs/` 写一个 UTF-8 的 `scrape-日期-时间-随机后缀.log`，便于按批次复查。Windows 上可在资源管理器地址栏粘贴 `%APPDATA%\com.localemby\EmbyJav\logs`，按修改日期找最新日志。它记录番号、所选站点、每次请求的方法与地址、HTTP 状态及跳转、重试和各站点的抓取结果。请求头、Cookie 和请求体不写入日志，URL 会省略查询参数、片段和登录信息。预览和查看站点列表不创建日志。
 设置文件、请求文件按 `utf-8-sig` 读：手写的带 BOM（Windows PowerShell 5.1 的 `Out-File -Encoding utf8`）也能用。
 `sites` 子命令列出刮削站点和默认地址（设置页「站点地址」用），设置文件没填文件夹也能跑。
 
@@ -148,6 +149,8 @@ cd client && ~/flutter-sdks/flutter/bin/flutter test test/import_tool_test.dart 
   android   dist/EmbyJav-{版本}-android-{arm64-v8a|armeabi-v7a|x86_64}.apk（发布签名）
   release   packaging/release_notes.py 生成说明 → 「最新构建」删旧建新 / 正式版新建
 ```
+
+Windows 覆盖升级：退出旧版 EmbyJav，运行新的 `EmbyJav-Setup-*.exe` 并安装到原目录。默认程序目录是 `%LOCALAPPDATA%\Programs\EmbyJav`，登录和导入设置存在用户数据目录，直接覆盖即可保留。
 
 | 事项 | 怎么做 / 为什么 |
 |---|---|

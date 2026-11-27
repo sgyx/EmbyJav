@@ -19,6 +19,7 @@ accept_language = 'zh-CN,zh;q=0.9,zh-TW;q=0.8,en-US;q=0.7,en;q=0.6,ja;q=0.5'
 request.headers['Accept-Language'] = accept_language
 
 logger = logging.getLogger(__name__)
+scrape_logger = logging.getLogger('javsp.scrape.javdb')
 genre_map = GenreMap('data/genre_javdb.csv')
 permanent_url = 'https://javdb.com'
 if custom_site_url('javdb'):  # EmbyJav：设置里改过地址就用改的
@@ -113,6 +114,8 @@ def parse_data(movie: MovieInfo):
     movie_urls = html.xpath("//a[@class='box']/@href")
     match_count = len([i for i in ids if i == movie.dvdid.lower()])
     if match_count == 0:
+        scrape_logger.debug('%s [javdb] 网页解析出 %s 个搜索番号，前十个：%s',
+                            movie.dvdid, len(ids), '、'.join(ids[:10]) or '无')
         raise MovieNotFoundError(__name__, movie.dvdid, ids)
     elif match_count == 1:
         index = ids.index(movie.dvdid.lower())
@@ -122,8 +125,9 @@ def parse_data(movie: MovieInfo):
         new_url = movie_urls[index]
         try:
             html2 = get_html_wrapper(new_url)
-        except (SitePermissionError, CredentialError):
+        except (SitePermissionError, CredentialError) as e:
             # 不开VIP不让看，过分。决定榨出能获得的信息，毕竟有时候只有这里能找到标题和封面
+            scrape_logger.debug('%s [javdb] 详情页受限，改读搜索结果：%s', movie.dvdid, e)
             boxes = html.xpath("//a[@class='box']")
             if index >= len(boxes):
                 raise WebsiteError(f'JavDB: 网页结构可能已变化，找不到搜索结果: {search_url}')

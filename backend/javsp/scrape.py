@@ -30,7 +30,7 @@ from javsp.image import valid_pic
 from javsp.lib import resource_path
 from javsp.nfo import write_nfo
 from javsp.subtitle import download_subtitle
-from javsp.web.base import download
+from javsp.web.base import download, trace_scrape_requests
 from javsp.web.exceptions import (CredentialError, MovieDuplicateError, MovieNotFoundError,
                                   SiteBlocked, SitePermissionError)
 from javsp.web.translate import translate_movie_info
@@ -90,32 +90,37 @@ def _parallel_crawler(movie: Movie, unreachable: Dict[str, str] | None = None) -
     """
     def wrapper(parser, info: MovieInfo, retry):
         name = threading.current_thread().name
+        label = f'{avid} [{name}]'
         for cnt in range(retry):
             try:
-                parser(info)
+                logger.debug('%s 开始抓取 %s（第 %s/%s 次）', label, info.dvdid or info.cid, cnt + 1, retry)
+                with trace_scrape_requests(label):
+                    parser(info)
                 setattr(info, 'success', True)
-                logger.debug(f"{name}: 抓取成功: '{info.dvdid or info.cid}': '{info.url}'")
+                logger.debug('%s 抓取完成：%s %s（标题%s，封面%s）', label, info.dvdid or info.cid,
+                             info.url or '', '有' if info.title else '缺失', '有' if info.cover else '缺失')
                 break
             except MovieNotFoundError as e:
-                logger.debug(e)
+                logger.debug('%s %s', label, e)
                 break
             except MovieDuplicateError as e:
-                logger.warning(e)
+                logger.warning('%s %s', label, e)
                 break
             except (SiteBlocked, SitePermissionError, CredentialError) as e:
-                logger.warning(e)
+                logger.warning('%s %s：%s', label, type(e).__name__, e)
                 break
             except requests.exceptions.RequestException as e:
-                logger.debug(f'{name}: 网络错误，正在重试 ({cnt+1}/{retry}): {e!r}')
+                logger.debug('%s 请求异常（第 %s/%s 次）：%r', label, cnt + 1, retry, e)
                 if cnt + 1 == retry:
-                    logger.warning(f'{name}: 连不上: {e!r}')
+                    logger.warning('%s 请求重试用尽：%r', label, e)
                     if unreachable is not None:
                         unreachable[name] = _short_error(e)
             except Exception as e:
                 # 解析错误通常是网页改版，重试也不会成功
-                logger.warning(f'{name}: 抓取出错: {e!r}')
+                logger.warning('%s 抓取出错：%r', label, e)
                 break
 
+    avid = movie.dvdid or movie.cid
     crawler_mods: List[CrawlerID] = Cfg().crawler.selection[movie.data_src]
     all_info = {i.value: MovieInfo(movie) for i in crawler_mods}
     if movie.data_src == 'cid' and movie.dvdid:
@@ -124,6 +129,7 @@ def _parallel_crawler(movie: Movie, unreachable: Dict[str, str] | None = None) -
             i.dvdid = None
         for i in Cfg().crawler.selection.normal:
             all_info[i.value] = MovieInfo(movie.dvdid)
+    logger.debug('%s 按 %s 类别刮削，候选站点：%s', avid, movie.data_src, '、'.join(all_info) or '无')
     threads = []
     for name, info in all_info.items():
         mod = sys.modules[f'javsp.web.{name}']
@@ -135,6 +141,8 @@ def _parallel_crawler(movie: Movie, unreachable: Dict[str, str] | None = None) -
     timeout = Cfg().network.retry * Cfg().network.timeout.total_seconds()
     for th in threads:
         th.join(timeout=timeout)
+        if th.is_alive():
+            logger.warning('%s [%s] 等待抓取结果超时', avid, th.name)
     if movie.data_src == 'cid' and movie.dvdid:
         titles = [all_info[i].title for i in Cfg().crawler.selection[movie.data_src]]
         if any(titles):
@@ -336,7 +344,8 @@ def scrape(code: str, dest: Path, *, versions: tuple[str, ...] = (),
     info.nfo_title = Cfg().summarizer.nfo.title_pattern.format(**info.get_info_dic())
 
     say('下载封面')
-    got = _download_cover(info.covers, dest / 'fanart', info.big_covers if Cfg().summarizer.cover.highres else [])
+    with trace_scrape_requests(f'{javsp_code} [封面]'):
+        got = _download_cover(info.covers, dest / 'fanart', info.big_covers if Cfg().summarizer.cover.highres else [])
     if got is None:
         return ScrapeResult(False, code, '封面下载失败', sources=sources)
     info.cover, fanart = got
@@ -353,7 +362,9 @@ def scrape(code: str, dest: Path, *, versions: tuple[str, ...] = (),
         say('下载字幕')
         movie.new_paths = [str(dest / f'{subtitle_stem}.mp4')]
         try:
-            if download_subtitle(movie):
+            with trace_scrape_requests(f'{javsp_code} [字幕]'):
+                downloaded = download_subtitle(movie)
+            if downloaded:
                 found = sorted(dest.glob(f'{subtitle_stem}*.srt'))
                 subtitle = found[0] if found else None
         except Exception as e:  # 字幕只是附加的，失败不影响导入

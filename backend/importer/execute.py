@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import time
@@ -27,6 +28,7 @@ from .plan import MIN_VIDEO_BYTES, PlanItem
 MANIFEST = "manifest.json"
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp")
 SUBTITLE_SUFFIXES = (".srt", ".ass", ".ssa", ".vtt")
+scrape_logger = logging.getLogger("javsp.scrape.batch")
 
 
 @dataclass
@@ -125,6 +127,7 @@ def run_batch(settings: Settings, items: list[PlanItem], scraper: Scraper | None
             result.items.append(ItemResult(i.id, i.code or "", "skipped", i.status))
     if not todo:
         return result
+    scrape_logger.debug("批次 %s，共 %s 部待刮削", batch, len(todo))
     scraper = scraper or javsp_scraper(settings)
 
     manifest = Manifest(settings.backup / batch / MANIFEST, batch)
@@ -132,14 +135,17 @@ def run_batch(settings: Settings, items: list[PlanItem], scraper: Scraper | None
     for n, item in enumerate(todo, start=1):
         say(f"{item.code}（{n}/{len(todo)}）")
         out = work / item.id
+        scrape_logger.debug("%s 开始刮削（%s/%s）", item.code, n, len(todo))
         try:
             scraped = scraper(item, out, say)
         except Exception as e:  # 刮削出错只影响这一部
             scraped = Scraped(False, f"刮削出错：{e}")
         if not scraped.ok:
+            scrape_logger.debug("%s 刮削失败：%s", item.code, scraped.message or "刮不到资料")
             result.items.append(ItemResult(item.id, item.code, "failed",
                                            f"{scraped.message or '刮不到资料'}，文件留在待导入"))
             continue
+        scrape_logger.debug("%s 刮削成功", item.code)
         try:
             _import_one(settings, item, out / "movie.nfo", manifest)
             result.items.append(ItemResult(item.id, item.code, "done"))

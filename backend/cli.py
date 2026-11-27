@@ -27,9 +27,13 @@ import importlib.util
 import json
 import logging
 import os
+import re
 import sys
+import time
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -59,6 +63,46 @@ def _read_json(path: str):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
 
 
+class _ScrapeLogFormatter(logging.Formatter):
+    # 站点异常也可能带完整 URL。保留域名和路径供排查，避免把 URL 中的凭据和签名留在可分享的日志里。
+    _url = re.compile(
+        r"(https?|socks[45]h?)://([^/?#\s\x22\x27<>]+)(/[^?#\s\x22\x27<>]*)?(?:[?#][^\s\x22\x27<>]*)?",
+        re.I)
+    _relative_request_url = re.compile(r"(\burl: /[^?#\s]*)[?#]\S+")
+
+    def format(self, record: logging.LogRecord) -> str:
+        message = self._url.sub(
+            lambda m: f"{m[1]}://{m[2].rsplit('@', 1)[-1]}{m[3] or ''}", super().format(record))
+        return self._relative_request_url.sub(r"\1", message)
+
+
+@contextmanager
+def _scrape_log(directory: Path):
+    """每批用一个独立文件，同时运行的导入不会争用同一个日志。"""
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        stream = NamedTemporaryFile(mode="w", encoding="utf-8", errors="backslashreplace",
+                                    dir=directory, prefix=time.strftime("scrape-%Y%m%d-%H%M%S-"),
+                                    suffix=".log", delete=False)
+    except OSError as e:
+        logging.getLogger("javsp.scrape").warning("无法写入本地刮削日志：%s", e)
+        yield
+        return
+    with stream:
+        handler = logging.StreamHandler(stream)
+        handler.setFormatter(_ScrapeLogFormatter("%(asctime)s %(levelname)s %(message)s"))
+        logger = logging.getLogger("javsp.scrape")
+        level = logger.level
+        logger.addHandler(handler)
+        logger.setLevel(logging.DEBUG)
+        try:
+            yield
+        finally:
+            logger.removeHandler(handler)
+            logger.setLevel(level)
+            handler.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     # 打包成无窗口程序（避免每次调用都闪一个黑色命令行窗口）时，Python 可能没给 sys.stdout；
     # 客户端是用管道启动的，句柄其实在，直接按文件描述符打开
@@ -71,8 +115,10 @@ def main(argv: list[str] | None = None) -> int:
     # Windows 控制台默认 GBK；客户端按 UTF-8 读（stderr 也是：出错时客户端显示它的最后一行）
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-    # 刮削的日志写到 stderr，客户端出错时取最后一行显示
-    logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(name)s %(levelname)s %(message)s")
+    # 逐请求的 DEBUG 只留在本地文件，客户端继续从 stderr 读取原有的诊断信息。
+    console = logging.StreamHandler(sys.stderr)
+    console.setLevel(logging.INFO)
+    logging.basicConfig(level=logging.INFO, handlers=[console], format="%(name)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description="EmbyJav 导入")
     parser.add_argument("--settings", required=True, help="客户端写的设置文件（JSON）")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -118,7 +164,8 @@ def main(argv: list[str] | None = None) -> int:
             emit({"items": [i.to_json() for i in items]})
         elif args.cmd == "import":
             ids = args.ids.split(",") if args.ids else None
-            result = service.run(ids, progress=lambda s: emit({"progress": s}))
+            with _scrape_log(Path(args.settings).resolve().parent / "logs"):
+                result = service.run(ids, progress=lambda s: emit({"progress": s}))
             emit({"batch": result.batch, "results": [asdict(r) for r in result.items]})
         elif args.cmd == "undo":
             emit(service.undo_latest())

@@ -1,5 +1,10 @@
 """设置页的开关 → 刮削设置。"""
+import sys
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from importer.service import normalize_proxy, scraper_overrides
 
@@ -66,6 +71,57 @@ class NotFoundMessage(unittest.TestCase):
         self.assertEqual(msg, "刮削网站大多连不上（2/2 个，代理连不上：jav321、javdb），请检查代理（现在是 http://127.0.0.1:7897）")
         self.assertIn("其中 1 个连不上：javdb", scrape._not_found_message(3, {"javdb": "超时"}))
         config.configure({})
+
+
+class ScrapeRequestLog(unittest.TestCase):
+    def test_逐站记录响应跳转和失败原因(self):
+        import requests
+
+        from cli import _scrape_log
+        from javsp import config, scrape
+        from javsp.datatype import Movie
+        from javsp.web import base
+        from javsp.web.exceptions import MovieNotFoundError
+
+        def search(info):
+            requests.get("https://user:password@search.example/search?q=private-query")
+            raise MovieNotFoundError("javdb", info.dvdid)
+
+        def lookup(info):
+            requests.get("https://lookup.example/ABP-123")
+
+        def respond(session, method, url, **kwargs):
+            if "lookup.example" in url:
+                raise requests.exceptions.ConnectTimeout("测试连接超时 with url: /ABP-123?token=private-retry")
+            redirect = requests.Response()
+            redirect.url = url
+            redirect.status_code = 302
+            response = requests.Response()
+            response.url = "https://search.example/login?token=private-token"
+            response.status_code = 200
+            response.history = [redirect]
+            return response
+
+        config.configure({"crawler": {"selection": {"normal": ["javdb", "javbus"]}}})
+        self.addCleanup(config.configure, {})
+        movie = Movie("ABP-123")
+        movie.data_src = "normal"
+        crawlers = {"javsp.web.javdb": SimpleNamespace(parse_data=search),
+                    "javsp.web.javbus": SimpleNamespace(parse_data=lookup)}
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            with (patch.dict(sys.modules, crawlers), patch.object(base, "_original_session_request", respond),
+                  _scrape_log(directory)):
+                self.assertEqual(scrape._parallel_crawler(movie, {}), {})
+            content = next(directory.glob("*.log")).read_text(encoding="utf-8")
+
+        self.assertIn("ABP-123 [javdb] 请求 GET https://search.example/search", content)
+        self.assertIn("302 https://search.example/search → 200 https://search.example/login", content)
+        self.assertIn("未找到影片", content)
+        self.assertIn("ABP-123 [javbus] 请求重试用尽：ConnectTimeout('测试连接超时 with url: /ABP-123", content)
+        self.assertEqual(content.count("[javbus] 请求 GET"), 3)
+        for secret in ("password", "private-query", "private-token", "private-retry"):
+            self.assertNotIn(secret, content)
 
 
 if __name__ == "__main__":
