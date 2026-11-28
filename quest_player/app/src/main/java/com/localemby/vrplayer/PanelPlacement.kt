@@ -133,3 +133,23 @@ private const val ROLL_LEVEL_DEG = 20f
 
 /** 视线离正上 / 正下不到约 12°（cos 78° ≈ 0.2）时，水平投影过小，改用头顶方向。 */
 private const val NEAR_VERTICAL = 0.2f
+
+/**
+ * 两次采样之间头的位姿是不是「跳」了：转得比人头快（[JUMP_DEG_PER_SEC]，且至少 [JUMP_MIN_DEG]），或者一下挪了
+ * [JUMP_MIN_METERS] 以上。人自己转头、躺下都到不了这个速度，跳了只能是系统换了坐标系（长按 Meta 键重置的那一下）。
+ * 为什么要认这个：`onRecenter` 回调时系统可能还没换完坐标系，读到的还是旧坐标系里的头，照它摆的界面在新坐标系里
+ * 就偏了；换完那一帧位姿会突变，看到突变再按新位姿摆一次。朝向和头顶都比：平躺看天花板时系统只转水平朝向，
+ * 视线几乎不动，变的是头顶方向。
+ */
+internal fun poseJumped(before: Pose, after: Pose, elapsedMs: Long): Boolean {
+  val deg = maxOf(angleDeg(before.forward(), after.forward()), angleDeg(before.up(), after.up()))
+  val sec = (elapsedMs.coerceAtLeast(1L)) / 1000f
+  if (deg >= JUMP_MIN_DEG && deg / sec >= JUMP_DEG_PER_SEC) return true
+  return (after.t - before.t).length() >= JUMP_MIN_METERS
+}
+
+/** 人转头很少超过每秒 400°；取 900° 留足余量，免得猛一转头被当成重置。 */
+private const val JUMP_DEG_PER_SEC = 900f
+private const val JUMP_MIN_DEG = 8f
+/** 两帧之间（几十毫秒）头不可能自己挪 25 厘米。 */
+private const val JUMP_MIN_METERS = 0.25f

@@ -178,6 +178,26 @@ class PanelPlacementTest {
     assertFalse(Pose(Vector3(0f), Quaternion(0f, 0f, 0f, 0f)).isUsableHeadPose())
   }
 
+  /** 长按 Meta 键换坐标系会让位姿突变；人自己转头、躺下不算。 */
+  @Test
+  fun spaceChangeIsAJumpButHeadTurnsAreNot() {
+    val (look, up) = pitched(88f)
+    val lying = Pose(Vector3(0f, 1.2f, 0f), Quaternion.lookRotation(look, up))
+    // 平躺时系统只转水平朝向：视线几乎不动，头顶方向转了 90°
+    val yawed = Pose(lying.t, (Quaternion(0f, 90f, 0f) * lying.q).normalize())
+    assertTrue(poseJumped(lying, yawed, 16))
+    // 系统把坐标原点挪到头下面：位置一下差半米
+    assertTrue(poseJumped(lying, Pose(Vector3(0.5f, 1.2f, 0f), lying.q), 16))
+    // 转头每秒 300°：一帧 5°，不算
+    val (look2, up2) = pitched(83f)
+    assertFalse(poseJumped(lying, Pose(lying.t, Quaternion.lookRotation(look2, up2)), 16))
+    // 卡了 200 毫秒，这期间转了 40°（每秒 200°），也不算
+    val (look3, up3) = pitched(48f)
+    assertFalse(poseJumped(lying, Pose(lying.t, Quaternion.lookRotation(look3, up3)), 200))
+    // 3DoF 的颈部模型：头转动时位置挪几厘米，不算
+    assertFalse(poseJumped(lying, Pose(Vector3(0f, 1.25f, 0.03f), lying.q), 16))
+  }
+
   private companion object {
     const val AUTO_SNAP = 25f
   }

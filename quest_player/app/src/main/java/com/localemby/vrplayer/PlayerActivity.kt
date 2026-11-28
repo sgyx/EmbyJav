@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import androidx.compose.ui.platform.ComposeView
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -168,6 +167,7 @@ class PlayerActivity : AppSystemActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    VrLog.init(this)
     prefs = PlayerPrefs(this)
     audio = getSystemService(AUDIO_SERVICE) as AudioManager
     ui.screenDistance.value = prefs.screenDistance
@@ -181,7 +181,7 @@ class PlayerActivity : AppSystemActivity() {
     refreshVolume()
     val bufferBytes = bufferBytes()
     // 只记大小，方便实测时对照（docs/client/quest_vr_app.md 第 2.3 节）
-    Log.i(TAG, "堆上限 ${Runtime.getRuntime().maxMemory() / MB} MB，缓冲上限 ${bufferBytes / MB} MB")
+    VrLog.i("堆上限 ${Runtime.getRuntime().maxMemory() / MB} MB，缓冲上限 ${bufferBytes / MB} MB")
     player =
         ExoPlayer.Builder(this)
             // 跳转后攒 0.5 秒就开播（默认 2.5 秒，用户觉得摇杆快进后「顿一下」，Skybox 是无缝接上的）。
@@ -218,7 +218,7 @@ class PlayerActivity : AppSystemActivity() {
 
           override fun onPlayerError(error: PlaybackException) {
             ui.message.value = "播放出错：${error.errorCodeName}"
-            Log.w(TAG, "播放出错", error)
+            VrLog.w("播放出错", error)
             showControls()
           }
 
@@ -275,7 +275,7 @@ class PlayerActivity : AppSystemActivity() {
         try {
           PlayRequest.parse(intent?.data)
         } catch (e: Exception) {
-          Log.w(TAG, "读不懂交过来的参数：${e.javaClass.simpleName}")
+          VrLog.w("读不懂交过来的参数：${e.javaClass.simpleName}")
           null
         }
     // 从 Quest 主页直接打开（没带片）：进片库（onSceneReady 里打开）
@@ -321,9 +321,9 @@ class PlayerActivity : AppSystemActivity() {
     // 整个去掉，不只是 enableLocomotion(false)：文档没写它关掉了哪些，摇杆上下的瞬移瞄准可能还在
     try {
       systemManager.unregisterSystem(LocomotionSystem::class)
-      Log.i(TAG, "已去掉摇杆移动")
+      VrLog.i("已去掉摇杆移动")
     } catch (e: Exception) {
-      Log.w(TAG, "去不掉摇杆移动：${e.javaClass.simpleName}")
+      VrLog.w("去不掉摇杆移动：${e.javaClass.simpleName}")
     }
     barEntity = Entity.create(Panel(BAR_PANEL), Transform(), Visible(true))
     buttonsEntity = Entity.create(Panel(BUTTONS_PANEL), Transform(), Visible(true))
@@ -473,7 +473,7 @@ class PlayerActivity : AppSystemActivity() {
           touch()
           prefs.screenWidth = meters
           ui.screenWidth.value = meters
-          Log.i(TAG, "屏幕宽 $meters")
+          VrLog.i("屏幕宽 $meters")
           layout()
         }
 
@@ -524,7 +524,7 @@ class PlayerActivity : AppSystemActivity() {
           touch()
           prefs.vrZoom = zoom.coerceIn(VR_ZOOM_MIN, VR_ZOOM_MAX)
           ui.vrZoom.value = prefs.vrZoom
-          Log.i(TAG, "VR 缩放 ${prefs.vrZoom}")
+          VrLog.i("VR 缩放 ${prefs.vrZoom}")
           layout()
         }
 
@@ -572,7 +572,7 @@ class PlayerActivity : AppSystemActivity() {
 
   override fun onSessionStateChanged(state: SessionState) {
     super.onSessionStateChanged(state)
-    Log.i(TAG, "会话状态 $state")
+    VrLog.i("会话状态 $state")
     main.post {
       when (state) {
         // 按 Meta 键开系统菜单、「追踪丢失」这类系统弹窗：应用还看得见但收不到手柄，视频不该自己往下播
@@ -593,7 +593,7 @@ class PlayerActivity : AppSystemActivity() {
 
   override fun onHMDUnmounted() {
     super.onHMDUnmounted()
-    Log.i(TAG, "摘下头显")
+    VrLog.i("摘下头显")
     main.post {
       heldByUnmount = true
       player.pause()
@@ -602,7 +602,7 @@ class PlayerActivity : AppSystemActivity() {
 
   override fun onHMDMounted() {
     super.onHMDMounted()
-    Log.i(TAG, "戴上头显")
+    VrLog.i("戴上头显")
     main.post {
       if (!heldByUnmount) return@post
       heldByUnmount = false
@@ -617,7 +617,7 @@ class PlayerActivity : AppSystemActivity() {
   /** 退到后台（回 Quest 主页、切到别的应用）：暂停并报 Stopped，Emby 存下位置；进程在后台被关掉也不丢进度。 */
   override fun onVRPause() {
     super.onVRPause()
-    Log.i(TAG, "退到后台")
+    VrLog.i("退到后台")
     main.post {
       if (!::player.isInitialized) return@post
       player.pause()
@@ -630,7 +630,7 @@ class PlayerActivity : AppSystemActivity() {
 
   override fun onVRReady() {
     super.onVRReady()
-    Log.i(TAG, "回到前台")
+    VrLog.i("回到前台")
     main.post {
       if (!stoppedInBackground) return@post
       stoppedInBackground = false
@@ -646,9 +646,11 @@ class PlayerActivity : AppSystemActivity() {
   override fun onRecenter(isUserInitiated: Boolean) {
     super.onRecenter(isUserInitiated)
     val reason = if (isUserInitiated) "长按 Meta 键" else "系统重置"
-    Log.i(TAG, "系统重置视角（$reason）")
+    VrLog.i("系统重置视角（$reason）")
     main.post {
-      if (sceneReady) requestRecenter(reason, byUser = isUserInitiated)
+      if (sceneReady) {
+        requestRecenter(reason, byUser = isUserInitiated, showHint = isUserInitiated, watchSpaceChange = true)
+      }
     }
   }
 
@@ -656,7 +658,7 @@ class PlayerActivity : AppSystemActivity() {
 
   private fun onPad(action: PadAction) {
     // 查手柄问题用（「放大闪一下」这类，要知道到底触发了什么），不含令牌和地址
-    Log.i(TAG, "手柄 $action")
+    VrLog.i("手柄 $action")
     if (libraryVisible) {
       when (action) {
         PadAction.Back -> libraryBack()
@@ -723,7 +725,7 @@ class PlayerActivity : AppSystemActivity() {
     libraryEntity?.setComponent(Visible(true))
     // 姿势记进日志：头显里摆得对不对只有用户看得到，下次说「又偏了」时能对上当时头是怎么读的
     val (pitch, roll) = headAngles(look, headUp)
-    Log.i(TAG, "片库摆到眼前（$reason）：${poseNote(head, pitch, roll)}")
+    VrLog.i("片库摆到眼前（$reason）：${poseNote(head, pitch, roll)}")
   }
 
   /** 片库里按 B：先退一层页；已在首页这类根页时，有片在播就收起片库，没有就连按两次退出应用。 */
@@ -788,7 +790,7 @@ class PlayerActivity : AppSystemActivity() {
    */
   private fun onTrigger(hit: Entity?) {
     val onPanel = hit != null && (hit == barEntity || hit == buttonsEntity || hit == cardEntity)
-    Log.i(TAG, "手柄 扳机（${if (onPanel) "点在面板上" else if (hit == null) "没指着东西" else "指着别的"}）")
+    VrLog.i("手柄 扳机（${if (onPanel) "点在面板上" else if (hit == null) "没指着东西" else "指着别的"}）")
     when {
       // 片库开着：扳机只用来点片库，不叫出 / 收起控制条
       libraryVisible -> {}
@@ -855,7 +857,7 @@ class PlayerActivity : AppSystemActivity() {
   private fun zoomEnd() {
     prefs.screenWidth = ui.screenWidth.value
     prefs.vrZoom = ui.vrZoom.value
-    Log.i(TAG, "缩放结束：屏幕宽 ${prefs.screenWidth}，VR 缩放 ${prefs.vrZoom}")
+    VrLog.i("缩放结束：屏幕宽 ${prefs.screenWidth}，VR 缩放 ${prefs.vrZoom}")
   }
 
   /** B / Y：先收子面板，再收面板，面板藏着时按两次退出。 */
@@ -1100,20 +1102,33 @@ class PlayerActivity : AppSystemActivity() {
             layer.setColorScaleBias(Vector4(scale, scale, scale, 1f), Vector4(bias, bias, bias, 0f))
             layer.setFilters(filters)
           } catch (e: Exception) {
-            Log.w(TAG, "调画面失败：${e.javaClass.simpleName}")
+            VrLog.w("调画面失败：${e.javaClass.simpleName}")
           }
         }
       }
     } catch (e: Exception) {
-      Log.w(TAG, "找不到画面层：${e.javaClass.simpleName}")
+      VrLog.w("找不到画面层：${e.javaClass.simpleName}")
     }
   }
 
   private fun aspectOf(seg: PlayRequest.Segment): Float =
       if (seg.width > 0 && seg.height > 0) seg.width.toFloat() / seg.height else 16f / 9f
 
-  /** 一次重置只采样一次可用位姿，避免延迟任务在用户已经转头后再次挪动界面。 */
-  private fun requestRecenter(reason: String, byUser: Boolean = false, showHint: Boolean = false) {
+  /**
+   * 重置视角：先按现在读到的位姿摆一次；[watchSpaceChange] 时再盯 [SPACE_CHANGE_WATCH_MS]，位姿突变（[poseJumped]）
+   * 就按突变后的位姿再摆。
+   *
+   * 为什么要盯：长按 Meta 键时 `onRecenter` 先到，系统换坐标系可能晚几帧。用户 2026-11-19、11-27 两次关灯平躺重置都
+   * 「偏下」，中间改过算法、改过位姿来源都没好，而照读到的视线摆、读到的又和人眼一致的话不可能偏，剩下最可能的就是
+   * 读到的是旧坐标系的头（推断，见 docs/QA_PENDING.md）。11-19 的版本固定在 0.15 / 0.6 / 1.5 秒各摆一次，转头后
+   * 会把界面挪走；这里只认突变，人自己转头不会触发。盯的过程中每 250 ms 记一行姿势，下次偏了能看出来到底跳没跳。
+   */
+  private fun requestRecenter(
+      reason: String,
+      byUser: Boolean = false,
+      showHint: Boolean = false,
+      watchSpaceChange: Boolean = false,
+  ) {
     recenterJob?.cancel()
     recenterJob = scope.launch {
       val deadline = SystemClock.uptimeMillis() + 3_000
@@ -1124,13 +1139,52 @@ class PlayerActivity : AppSystemActivity() {
       }
       val current = head ?: headPose(allowOrigin = true)
       if (current == null) {
-        Log.w(TAG, "重置视角失败（$reason）：读不到头部位姿")
+        VrLog.w("重置视角失败（$reason）：读不到头部位姿")
         if (showHint) hint("暂时读不到视角，请重试")
         return@launch
       }
       recenter(current, reason, byUser)
-      if (showHint) hint("视角已重置")
+      if (showHint) resetHint(current)
+      if (!watchSpaceChange) return@launch
+
+      val start = SystemClock.uptimeMillis()
+      var last: Pose = current
+      var lastAt = start
+      var nextTrace = 0L
+      var jumps = 0
+      while (SystemClock.uptimeMillis() - start < SPACE_CHANGE_WATCH_MS) {
+        delay(16)
+        val now = SystemClock.uptimeMillis()
+        val p = headPose(allowOrigin = true) ?: continue
+        val t = now - start
+        if (poseJumped(last, p, now - lastAt)) {
+          jumps++
+          // 换坐标系可能要两三帧才稳：等一帧再取
+          delay(32)
+          val settled = headPose(allowOrigin = true) ?: p
+          VrLog.i("重置后 ${t}ms 位姿突变（第 $jumps 次），按新位姿再摆")
+          recenter(settled, "$reason·坐标系换过后", byUser)
+          if (showHint) resetHint(settled)
+          last = settled
+          lastAt = SystemClock.uptimeMillis()
+          continue
+        }
+        if (t >= nextTrace) {
+          val (pp, rr) = headAngles(p.forward(), p.up())
+          VrLog.i("重置后 ${t}ms：抬头 ${pp.roundToInt()}° 歪头 ${rr.roundToInt()}° (%.2f, %.2f, %.2f)".format(p.t.x, p.t.y, p.t.z))
+          nextTrace = t + 250
+        }
+        last = p
+        lastAt = now
+      }
+      VrLog.i("重置（$reason）盯完 ${SPACE_CHANGE_WATCH_MS}ms，位姿突变 $jumps 次")
     }
+  }
+
+  /** 重置后提示里带上读到的抬头角度：关灯躺着时用户看一眼就能告诉我们读数和实际姿势对不对得上（平躺应接近 90°）。 */
+  private fun resetHint(head: Pose) {
+    val (pitch, _) = headAngles(head.forward(), head.up())
+    hint("视角已重置 · 抬头 ${pitch.roundToInt()}°")
   }
 
   private fun recenter(head: Pose, reason: String, byUser: Boolean) {
@@ -1150,7 +1204,7 @@ class PlayerActivity : AppSystemActivity() {
     anchorTiltDeg = tiltDeg
     anchor = Pose(head.t, Quaternion.lookRotation(dir, up))
     ui.tilt.value = tiltDeg
-    Log.i(TAG, "摆正（$reason）：倾角 ${tiltDeg.roundToInt()}°；${poseNote(head, pitch, roll)}")
+    VrLog.i("摆正（$reason）：倾角 ${tiltDeg.roundToInt()}°；${poseNote(head, pitch, roll)}")
     layout()
     if (libraryVisible) placeLibrary(reason, head)
   }
@@ -1332,7 +1386,6 @@ class PlayerActivity : AppSystemActivity() {
   }
 
   companion object {
-    private const val TAG = "EmbyJavVr"
     private const val BAR_PANEL = 1
     private const val OVERLAY_PANEL = 2
     private const val BUTTONS_PANEL = 3
@@ -1365,6 +1418,8 @@ class PlayerActivity : AppSystemActivity() {
 
     /** 自动摆画面时（打开应用、开始播）：抬头 / 低头超过多少度才照视线摆。第一版播放器用过同样的 25°。 */
     private const val LYING_PITCH_DEG = 25f
+    /** 长按 Meta 键后盯位姿突变多久（[requestRecenter]）。系统换坐标系一般在几帧内，2 秒留足余量。 */
+    private const val SPACE_CHANGE_WATCH_MS = 2_000L
 
     private const val MB = 1024L * 1024
 

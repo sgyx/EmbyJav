@@ -92,7 +92,7 @@
 | `SystemBase.execute` 在帧循环里调 | 碰 ExoPlayer 前要 `post` 回主线程 |
 | 球面以头为中心时缩放没效果 | VR 片「放大缩小」只能把球沿视线前后挪 |
 
-**排查方法**：先加日志再改，别连猜。手柄问题看 `adb logcat -s EmbyJavVr EmbyReporter AndroidRuntime`。
+**排查方法**：先加日志再改，别连猜。手柄问题看 `adb logcat -s EmbyJavVr EmbyReporter AndroidRuntime`。2026-11-28 起 `EmbyJavVr` 的日志同时写进头显上的 `/sdcard/Android/data/com.localemby.vrplayer/files/vr_log.txt`（logcat 只留几十分钟，隔夜的实测要从这个文件取）。
 
 ---
 

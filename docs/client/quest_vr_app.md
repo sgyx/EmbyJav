@@ -1,6 +1,6 @@
 # EmbyJav VR 做成完整的 Quest 沉浸应用：方案
 
-> 类别：client · 更新：2026-11-27 · 状态：居中改动已编译并通过单测，关追踪冷启动和关闭后的操作与重置待 Quest 实测（`docs/Quest沉浸应用实测.md` 第 6 节）
+> 类别：client · 更新：2026-11-28 · 状态：关追踪能用（11-27 晚实测）；平躺重置仍偏下，加了位姿突变重摆和文件日志，待实测（`docs/Quest沉浸应用实测.md` 第 7 节）
 > 现状和踩过的坑见 `docs/Quest播放器交接.md`；第三方播放器调研和试验播放器的设计见 `docs/client/quest_players.md`。本篇只写「接下来怎么做、为什么」。
 > 调研原始笔记（四份，带全部链接）在本机会话笔记目录，没进仓库；本篇第 8 节列了主要来源。
 
@@ -293,6 +293,16 @@ Mac 上单测 25 条通过、`assembleRelease` 通过，**待 Quest 实测**（`
 - 升到 Spatial SDK 0.15.0，使用 Meta 对 `onRecenter` 重复回调和旧位姿的修复。应用每次重置采用一次位姿，取消之前待执行的重置；首次摆放等待 SDK 就绪，头部平移为零也可以使用。日志继续记录观看者和头实体两份位姿。[Meta Spatial SDK 0.15.0 发布说明](https://developers.meta.com/vr/downloads/package/meta-spatial-sdk/)
 - APK 仍声明可选 3DoF。2026-11-19 的冷启动强制开追踪有真机记录；Horizon OS v203 的类似报告来自开发者论坛。这轮没有连接 Quest，冷启动、运行中关闭追踪以及躺着重置的实际效果都待测。[Horizon OS v203 报告](https://communityforums.atmeta.com/discussions/Questions_Discussions/quest-3-v203-forces-6dof-headset-tracking-when-launching-an-app-but-i-need-to-us/1373300)
 
+### 2026-11-28：关追踪能用了，平躺重置还是偏下
+
+用户 11-27 晚装 2348614 实测：关追踪的问题没了；平躺重置后界面还在偏下的位置。当晚日志第二天早上已被 logcat 冲掉。改了：
+
+- 长按 Meta 键后先照读到的位姿摆，再盯 2 秒：两次采样之间转得比人头快（每秒 900° 以上、至少 8°）或一下挪了 25 厘米以上，
+  就当作系统刚换完坐标系，按新位姿再摆（`PanelPlacement.kt` 的 `poseJumped`）。人自己转头不触发，所以不会像 11-19 版本那样定时重摆把界面挪走。
+  这是按排除法推的（`docs/QA_PENDING.md`），不是确认的原因。
+- 日志另写进头显上的文件（`VrLog.kt`，`/sdcard/Android/data/com.localemby.vrplayer/files/vr_log.txt`），盯的 2 秒里每 250 ms 记一行姿势。
+- 重置提示里带读到的抬头角度，用户躺着看一眼就能说读数对不对。
+
 ### 代码在哪
 
 都在 `quest_player/app/src/main/java/com/localemby/vrplayer/` 下：
@@ -302,7 +312,8 @@ Mac 上单测 25 条通过、`assembleRelease` 通过，**待 Quest 实测**（`
 | `PlayerActivity.kt` | 整个应用唯一的沉浸 Activity：播放、画面摆放、控制条显隐、系统事件、片库面板的显隐和摆放（「片库面板」一节）、从 EmbyJav 交片 / 片库选片都走 `startRequest` |
 | `ControlsPanel.kt` | 控制条、圆钮（关闭、片库、分段）、弹出卡片、字幕层；配色常量（片库也用） |
 | `ControllerInput.kt` | 手柄：A 暂停、X 片库、B 返回、扳机（带射线检测）、摇杆、握持；片库开着时让出摇杆和握持 |
-| `PanelPlacement.kt` | 视线居中、布局朝向、自动摆放和 3DoF 位姿校验，可在 Mac 上单测 |
+| `PanelPlacement.kt` | 视线居中、布局朝向、自动摆放、3DoF 位姿校验、重置后的位姿突变判断，可在 Mac 上单测 |
+| `VrLog.kt` | 日志同时写 logcat 和头显上的 `vr_log.txt`（隔夜实测后还能取） |
 | `emby/EmbyApi.kt`、`EmbyModels.kt`、`VrSession.kt` | 连 Emby（照 `client/lib/emby/emby_client.dart`）、条目和播放信息、本机登录信息（不存密码） |
 | `library/Work.kt`、`Library.kt` | 作品规则（照 `client/lib/library/work.dart`）、内存里的片库、续播从哪段开始、组装播放请求 |
 | `library/LibraryController.kt`、`LibraryPanel.kt` | 片库的状态和操作、片库面板的界面（Compose） |
