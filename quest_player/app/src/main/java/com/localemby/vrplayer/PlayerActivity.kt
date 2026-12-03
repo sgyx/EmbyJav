@@ -145,6 +145,9 @@ class PlayerActivity : AppSystemActivity() {
     }
   }
   private var libraryEntity: Entity? = null
+  private var libraryHasRenderPosition = false
+  private var libraryPlacementJob: Job? = null
+  private var controlsPlacementJob: Job? = null
 
   /** 片库开着：帧循环里的手柄读它，摇杆和握持让给面板。 */
   @Volatile private var libraryVisible = false
@@ -310,6 +313,7 @@ class PlayerActivity : AppSystemActivity() {
       loadSegment(req.startIndex.coerceIn(0, req.segments.lastIndex), req.startTicks / 10_000)
       controlsVisible = false
       showControls()
+      requestRecenter("开始播放")
     }
   }
 
@@ -570,6 +574,10 @@ class PlayerActivity : AppSystemActivity() {
   /** 退到后台时报过 Stopped（Emby 据此存下位置），回来要重新报 Playing。 */
   private var stoppedInBackground = false
 
+  private var placementNeedsRefocus = false
+  private var anchorHasRenderPosition = false
+  private var anchorPositionTracked = false
+
   override fun onSessionStateChanged(state: SessionState) {
     super.onSessionStateChanged(state)
     VrLog.i("会话状态 $state")
@@ -585,6 +593,18 @@ class PlayerActivity : AppSystemActivity() {
         SessionState.FOCUSED -> {
           if (pausedBySystem && !heldByUnmount) player.play()
           pausedBySystem = false
+          // 「关闭追踪并继续」会停止并恢复会话，旧会话里摆的片库可能已不在新视图中央。
+          if (placementNeedsRefocus && sceneReady) {
+            if (libraryVisible) placeLibrary("追踪会话恢复")
+            if (request != null) restorePlaybackPosition()
+          }
+          placementNeedsRefocus = false
+        }
+        SessionState.STOPPING -> {
+          placementNeedsRefocus = true
+          recenterJob?.cancel()
+          libraryPlacementJob?.cancel()
+          controlsPlacementJob?.cancel()
         }
         else -> {}
       }
@@ -604,6 +624,11 @@ class PlayerActivity : AppSystemActivity() {
     super.onHMDMounted()
     VrLog.i("戴上头显")
     main.post {
+      // 摘着头显冷启动时渲染器可能没有眼位，戴回后补正一次，避免片库留在 SDK 的零高度。
+      if (sceneReady) {
+        if (libraryVisible && !libraryHasRenderPosition) placeLibrary("戴上头显")
+        if (request != null && !anchorHasRenderPosition) restorePlaybackPosition()
+      }
       if (!heldByUnmount) return@post
       heldByUnmount = false
       pausedBySystem = false
@@ -699,7 +724,7 @@ class PlayerActivity : AppSystemActivity() {
     }
     hideControls()
     libraryVisible = true
-    headPose()?.let { placeLibrary("叫出片库", it) } ?: requestRecenter("叫出片库")
+    placeLibrary("叫出片库")
     library.onShown()
     applyPicture()
   }
@@ -708,6 +733,7 @@ class PlayerActivity : AppSystemActivity() {
   private fun hideLibrary(resume: Boolean = true) {
     if (!libraryVisible) return
     libraryVisible = false
+    libraryPlacementJob?.cancel()
     libraryEntity?.setComponent(Visible(false))
     applyPicture()
     if (resume && pausedByLibrary) player.play()
@@ -715,17 +741,27 @@ class PlayerActivity : AppSystemActivity() {
   }
 
   /**
-   * 片库中心对准视线，侧躺时上沿也朝头顶。重置时用和播放界面同一份头部位姿。
+   * 优先用渲染帧的双眼中心摆片库。关追踪时 SDK 的观看者和头实体可能共享同一份失准的位置。
    */
-  private fun placeLibrary(reason: String, head: Pose) {
-    val look = head.forward()
-    val headUp = head.up()
+  private fun placeLibrary(reason: String) {
+    libraryPlacementJob?.cancel()
+    libraryPlacementJob = scope.launch {
+      val view = awaitViewPose() ?: return@launch
+      if (sceneReady && libraryVisible) applyLibraryPose(reason, view)
+    }
+  }
+
+  private fun applyLibraryPose(reason: String, sample: RenderViewPose.Sample) {
+    val view = sample.pose
+    val look = view.forward()
+    val headUp = view.up()
     val (dir, up) = gazeFrame(look, headUp)
-    libraryEntity?.setComponent(Transform(Pose(head.t + dir * LIBRARY_DISTANCE, Quaternion.lookRotation(dir, up))))
+    libraryEntity?.setComponent(Transform(Pose(view.t + dir * LIBRARY_DISTANCE, Quaternion.lookRotation(dir, up))))
     libraryEntity?.setComponent(Visible(true))
-    // 姿势记进日志：头显里摆得对不对只有用户看得到，下次说「又偏了」时能对上当时头是怎么读的
+    libraryHasRenderPosition = sample.hasPosition
+    // 同一次摆放记录双眼视图和 SDK 两路位姿，便于对照录屏判断偏差在朝向还是位置。
     val (pitch, roll) = headAngles(look, headUp)
-    VrLog.i("片库摆到眼前（$reason）：${poseNote(head, pitch, roll)}")
+    VrLog.i("片库摆到眼前（$reason，${sample.source}）：${poseNote(view, pitch, roll)}")
   }
 
   /** 片库里按 B：先退一层页；已在首页这类根页时，有片在播就收起片库，没有就连按两次退出应用。 */
@@ -901,10 +937,16 @@ class PlayerActivity : AppSystemActivity() {
     touch()
     if (controlsVisible) return
     controlsVisible = true
-    headPose()?.let { head ->
+    controlsPlacementJob?.cancel()
+    controlsPlacementJob = scope.launch {
+      val sample = awaitViewPose() ?: return@launch
+      if (!sceneReady || !controlsVisible) return@launch
+      val head = sample.pose
       // 往下多少度由 placeControls 加，这里不重复
       val (dir, up) = gazeFrame(head.forward(), head.up())
       placeControls(head.t, dir, up)
+      val (pitch, roll) = headAngles(dir, up)
+      VrLog.i("叫出控制条（${sample.source}）：${poseNote(head, pitch, roll)}")
     }
     barEntity?.setComponent(Visible(true))
     buttonsEntity?.setComponent(Visible(true))
@@ -913,6 +955,7 @@ class PlayerActivity : AppSystemActivity() {
 
   private fun hideControls() {
     controlsVisible = false
+    controlsPlacementJob?.cancel()
     ui.sub.value = SubPanel.None
     barEntity?.setComponent(Visible(false))
     buttonsEntity?.setComponent(Visible(false))
@@ -1114,6 +1157,26 @@ class PlayerActivity : AppSystemActivity() {
   private fun aspectOf(seg: PlayRequest.Segment): Float =
       if (seg.width > 0 && seg.height > 0) seg.width.toFloat() / seg.height else 16f / 9f
 
+  /** 追踪恢复时重新取眼位。正在观看的角度和用户调过的屏幕高度仍沿用当前布局。 */
+  private fun restorePlaybackPosition() {
+    recenterJob?.cancel()
+    recenterJob = scope.launch {
+      val sample = awaitViewPose() ?: return@launch
+      if (!sceneReady || request == null) return@launch
+      val previous = anchor
+      if (previous == null) {
+        recenter(sample, "追踪会话恢复", byUser = false)
+      } else if (sample.hasPosition && (!sample.positionTracked || !anchorPositionTracked)) {
+        anchor = Pose(sample.pose.t, previous.q)
+        anchorHasRenderPosition = true
+        anchorPositionTracked = sample.positionTracked
+        controlsPlacementJob?.cancel()
+        layout()
+        VrLog.i("播放眼位恢复（${sample.source}）：${sample.pose.t}")
+      }
+    }
+  }
+
   /**
    * 重置视角：先按现在读到的位姿摆一次；[watchSpaceChange] 时再盯 [SPACE_CHANGE_WATCH_MS]，位姿突变（[poseJumped]）
    * 就按突变后的位姿再摆。
@@ -1131,40 +1194,45 @@ class PlayerActivity : AppSystemActivity() {
   ) {
     recenterJob?.cancel()
     recenterJob = scope.launch {
-      val deadline = SystemClock.uptimeMillis() + 3_000
-      var head = headPose(allowOrigin = anchor != null)
-      while (head == null && SystemClock.uptimeMillis() < deadline) {
-        delay(16)
-        head = headPose(allowOrigin = false)
-      }
-      val current = head ?: headPose(allowOrigin = true)
+      val current = awaitViewPose()
       if (current == null) {
         VrLog.w("重置视角失败（$reason）：读不到头部位姿")
         if (showHint) hint("暂时读不到视角，请重试")
         return@launch
       }
       recenter(current, reason, byUser)
-      if (showHint) resetHint(current)
+      if (showHint) resetHint(current.pose)
       if (!watchSpaceChange) return@launch
 
       val start = SystemClock.uptimeMillis()
-      var last: Pose = current
+      var last: RenderViewPose.Sample = current
       var lastAt = start
       var nextTrace = 0L
       var jumps = 0
+      var usedRenderPosition = current.hasPosition
       while (SystemClock.uptimeMillis() - start < SPACE_CHANGE_WATCH_MS) {
         delay(16)
         val now = SystemClock.uptimeMillis()
-        val p = headPose(allowOrigin = true) ?: continue
+        val sample = readViewPose() ?: continue
+        // 已有有效眼位时，短暂掉帧不应让再次摆放回退到 SDK 的零高度。
+        if (usedRenderPosition && !sample.hasPosition) continue
+        val p = sample.pose
         val t = now - start
-        if (poseJumped(last, p, now - lastAt)) {
+        if (!usedRenderPosition && sample.hasPosition) {
+          usedRenderPosition = true
+          recenter(sample, "$reason·眼位就绪", byUser)
+          if (showHint) resetHint(p)
+        }
+        // SDK 与渲染眼位的来源变化不算参考空间突变。
+        if (last.hasPosition == sample.hasPosition && poseJumped(last.pose, p, now - lastAt)) {
           jumps++
           // 换坐标系可能要两三帧才稳：等一帧再取
           delay(32)
-          val settled = headPose(allowOrigin = true) ?: p
+          val settled = awaitViewPose()?.takeIf { it.hasPosition || !usedRenderPosition } ?: sample
+          usedRenderPosition = settled.hasPosition
           VrLog.i("重置后 ${t}ms 位姿突变（第 $jumps 次），按新位姿再摆")
           recenter(settled, "$reason·坐标系换过后", byUser)
-          if (showHint) resetHint(settled)
+          if (showHint) resetHint(settled.pose)
           last = settled
           lastAt = SystemClock.uptimeMillis()
           continue
@@ -1174,7 +1242,7 @@ class PlayerActivity : AppSystemActivity() {
           VrLog.i("重置后 ${t}ms：抬头 ${pp.roundToInt()}° 歪头 ${rr.roundToInt()}° (%.2f, %.2f, %.2f)".format(p.t.x, p.t.y, p.t.z))
           nextTrace = t + 250
         }
-        last = p
+        last = sample
         lastAt = now
       }
       VrLog.i("重置（$reason）盯完 ${SPACE_CHANGE_WATCH_MS}ms，位姿突变 $jumps 次")
@@ -1187,7 +1255,8 @@ class PlayerActivity : AppSystemActivity() {
     hint("视角已重置 · 抬头 ${pitch.roundToInt()}°")
   }
 
-  private fun recenter(head: Pose, reason: String, byUser: Boolean) {
+  private fun recenter(sample: RenderViewPose.Sample, reason: String, byUser: Boolean) {
+    val head = sample.pose
     val look = head.forward()
     val headUp = head.up()
     val (pitch, roll) = headAngles(look, headUp)
@@ -1203,10 +1272,16 @@ class PlayerActivity : AppSystemActivity() {
     }
     anchorTiltDeg = tiltDeg
     anchor = Pose(head.t, Quaternion.lookRotation(dir, up))
+    anchorHasRenderPosition = sample.hasPosition
+    anchorPositionTracked = sample.positionTracked
     ui.tilt.value = tiltDeg
-    VrLog.i("摆正（$reason）：倾角 ${tiltDeg.roundToInt()}°；${poseNote(head, pitch, roll)}")
+    VrLog.i("摆正（$reason，${sample.source}）：倾角 ${tiltDeg.roundToInt()}°；${poseNote(head, pitch, roll)}")
+    controlsPlacementJob?.cancel()
     layout()
-    if (libraryVisible) placeLibrary(reason, head)
+    if (libraryVisible) {
+      libraryPlacementJob?.cancel()
+      applyLibraryPose(reason, sample)
+    }
   }
 
   /** 日志里记头的姿势和位置：没追踪时头的位置、朝向给的是什么，只有在头显里跑了才知道（不含任何账号、地址）。 */
@@ -1334,18 +1409,29 @@ class PlayerActivity : AppSystemActivity() {
     ui.battery.value = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
   }
 
-  /**
-   * 头的位姿，摆界面都用它。优先取 SDK 渲染用的「观看者位姿」（`scene.getViewerPose()`，SDK 自己的手柄射线也用它，
-   * 反编译 0.14.0 的 vr/InputSystem）；以前取的是「头」实体的 Transform，那是原生代码写的，看不到怎么来的。
-   * 用户 2026-11-19：关灯躺着重置视角后界面还在视线下方，而片库已经是照读到的朝向摆的——那读到的朝向很可能和
-   * 人眼看的不一样。两个来源是不是一样只能在头显里看，所以每次摆都把两个都记进日志（[poseNote]）。
-   * 首次摆放先等有效帧，避免把 SDK 初值当作位姿。3DoF 下原点或单位旋转都可能是有效数据。
-   */
-  private fun headPose(allowOrigin: Boolean = true): Pose? {
+  /** 会话刚恢复时，SDK 可能已给出位姿，OpenXR 却还未交出有效眼位。先等几帧再决定是否回退。 */
+  private suspend fun awaitViewPose(): RenderViewPose.Sample? {
+    val start = SystemClock.uptimeMillis()
+    var sample = readViewPose()
+    while (sample?.hasPosition != true && SystemClock.uptimeMillis() - start < VIEW_POSE_WAIT_MS) {
+      delay(16)
+      sample = readViewPose() ?: sample
+    }
+    return sample
+  }
+
+  /** 片库、播放画面与控制条都在 OpenXR 双眼中心摆放。SDK 头位姿是双眼数据暂不可用时的回退。 */
+  private fun readViewPose(): RenderViewPose.Sample? {
+    val render = RenderViewPose.read(scene)
+    if (render?.hasPosition == true) return render
     val viewer = viewerPose()?.takeIf { it.isUsableHeadPose() }
-    if (viewer != null && (allowOrigin || !viewer.isNeutralHeadPose())) return viewer
-    val head = localHeadPose()?.takeIf { it.isUsableHeadPose() }
-    return head?.takeIf { allowOrigin || !it.isNeutralHeadPose() }
+    val sdk = if (viewer == null || viewer.isNeutralHeadPose()) {
+      localHeadPose()?.takeIf { it.isUsableHeadPose() } ?: viewer
+    } else {
+      viewer
+    }
+    if (sdk == null) return render
+    return if (render == null) RenderViewPose.Sample(sdk) else render.copy(pose = Pose(sdk.t, render.pose.q))
   }
 
   private fun viewerPose(): Pose? =
@@ -1377,6 +1463,8 @@ class PlayerActivity : AppSystemActivity() {
   override fun onSpatialShutdown() {
     sceneReady = false
     recenterJob?.cancel()
+    libraryPlacementJob?.cancel()
+    controlsPlacementJob?.cancel()
     // 用户直接从系统菜单关掉时也要报 Stopped，不然 Emby 一直显示「正在播放」
     reporter?.stop(player.currentPosition)
     reporter?.flush()
@@ -1395,6 +1483,7 @@ class PlayerActivity : AppSystemActivity() {
     /** 片库面板：每米 600 dp（比控制条的 850 稀，字更大），1.8 米外，约占视野 60°。 */
     private const val LIBRARY_DP_PER_METER = 600f
     private const val LIBRARY_DISTANCE = 1.8f
+    private const val VIEW_POSE_WAIT_MS = 400L
     private const val OVERLAY_WIDTH = 1.6f
 
     /**

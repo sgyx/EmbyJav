@@ -31,7 +31,7 @@
     {
       "file": "pitfalls.md",
       "summary": "真实踩过的坑：代理导致 502、旧 Flutter SDK、CocoaPods 与 SPM、Android NDK 与 sdkmanager、小米天气日志、Tailscale 中转、Emby 搜索不到、NFO 写回选项位置、JavSP 脏标签、番号前导零、zsh 的 = 展开。",
-      "keywords": ["502", "HTTP_PROXY", "flutter-sdks", "CocoaPods", "SPM", "NDK 28.2", "CMake", "sdkmanager", "cmdline-tools", "WeatherContentProvider", "DERP", "VPN", "元数据存储方式", "custom_tags_fields", "前导零", "zsh"],
+      "keywords": ["502", "HTTP_PROXY", "flutter-sdks", "CocoaPods", "SPM", "NDK 28.2", "CMake", "sdkmanager", "cmdline-tools", "WeatherContentProvider", "DERP", "VPN", "元数据存储方式", "custom_tags_fields", "前导零", "zsh", "Quest", "3DoF", "OpenXR", "眼位", "偏下"],
       "sections": [
         { "title": "带日期的条目", "about": "每条含现象、根因、结论；新坑追加到末尾" }
       ]

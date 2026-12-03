@@ -15,7 +15,7 @@
 | Android | compileSdk / minSdk / targetSdk / ndkVersion 全部跟随 Flutter 默认值；包名 `com.localemby.localemby` | `client/android/app/build.gradle.kts` |
 | Android NDK | **28.2.13676358**（media_kit 要求），另需 CMake 3.22.1 | 见 `docs/conventions/pitfalls.md` |
 | 工具脚本 | Python 3.9+，只用标准库 | `run_survey.bat` |
-| Quest 试验播放器（`quest_player/`，独立安卓工程） | Meta Spatial SDK 0.15.0、AGP 8.11.1、Kotlin 2.1.0、Gradle 9.4.1、media3 1.4.1；compile / min / target SDK 34；只打 arm64；调试签名；包名 `com.localemby.vrplayer`。构建工具链沿用官方 MediaPlayerSample，与 Flutter 客户端独立 | `quest_player/gradle/libs.versions.toml` |
+| Quest 试验播放器（`quest_player/`，独立安卓工程） | Meta Spatial SDK 0.15.0、AGP 8.11.1、Kotlin 2.1.0、Gradle 9.4.1、media3 1.4.1、NDK 28.2.13676358、CMake 3.22.1；compile / min / target SDK 34；只打 arm64；调试签名；包名 `com.localemby.vrplayer` | `quest_player/gradle/libs.versions.toml`、`quest_player/app/build.gradle.kts` |
 
 ## 三条必须知道的环境事实
 
@@ -68,6 +68,8 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" \
 JAVA_TOOL_OPTIONS="-Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=7890 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=7890" \
 ./gradlew assembleRelease    # → app/build/outputs/apk/release/app-release.apk
 ```
+
+Quest 构建需要通过 Android SDK Manager 安装上表的 NDK 和 CMake。OpenXR 头文件取自 [Khronos OpenXR SDK 1.1.53](https://github.com/KhronosGroup/OpenXR-SDK/tree/release-1.1.53/include/openxr)，随 Quest 工程提供。双眼视图模块复用 Spatial SDK 已加载的 OpenXR 会话。
 
 ## 怎么改 / 怎么新增
 

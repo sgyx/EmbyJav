@@ -306,6 +306,8 @@
         "PremiumMediaSample",
         "onRecenter",
         "onSessionStateChanged",
+        "xrLocateViews",
+        "OpenXR 双眼眼位",
         "无追踪",
         "3DoF",
         "关灯",
@@ -336,6 +338,10 @@
         {
           "title": "关灯、躺着看",
           "about": "清单、系统行为、面板跟视线、实测步骤"
+        },
+        {
+          "title": "2026-12-04：关追踪平躺重置偏下复盘",
+          "about": "SDK 零平移与 OpenXR 渲染眼位的高度差，之前的角度和时序修正为何未解决，以及 Quest 3 验收证据"
         },
         {
           "title": "分几步做",

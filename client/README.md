@@ -12,6 +12,7 @@ Flutter + media_kit。当前是 P0 播放验证版：登录 Emby、列出媒体�
 
 - Flutter SDK：`~/flutter-sdks/flutter`（3.47.8）。旧的 `~/flutter`（3.13.1）保留不动，不要用它构建本项目。
 - 本项目关闭了 Swift Package Manager（`pubspec.yaml` 的 `flutter.config`），因为本机 CocoaPods 1.12.1 读不了 SPM 引用，而 media_kit 的 macOS 插件走 CocoaPods。
+- Quest 沉浸播放器是独立的 `quest_player/` 工程，构建环境见 [架构与环境](../docs/architecture/build_and_env.md)。
 
 ## 命令行
 
